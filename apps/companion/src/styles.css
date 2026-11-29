@@ -361,6 +361,7 @@ button:focus-visible {
 .stat {
   display: grid;
   gap: 0.15rem;
+  min-width: 0;
   padding: 0.75rem 0.8rem;
   border-radius: var(--r);
   background: var(--surface);
@@ -377,13 +378,14 @@ button:focus-visible {
 
 .stat-num {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem;
+  gap: 0 0.25rem;
   min-width: 0;
 }
 
 .stat-value {
-  font-size: clamp(1.75rem, 9vw, 2.75rem);
+  font-size: clamp(1.5rem, 8vw, 2.75rem);
   font-variant-numeric: tabular-nums;
   font-weight: 750;
   letter-spacing: -0.03em;
@@ -396,8 +398,21 @@ button:focus-visible {
 
 .stat-unit {
   color: var(--text-2);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Three tiles on a narrow phone: the unit goes under the number instead of into the next tile. */
+@media (max-width: 26rem) {
+  .stats-big .stat-num {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .stats-big .stat-unit {
+    margin-top: -0.1rem;
+  }
 }
 
 .progress {
@@ -514,4 +529,183 @@ button:focus-visible {
   font-size: 0.6875rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ───────── chalk on the road ───────── */
+
+:root {
+  --chalk-white: #5b5b63;
+  --chalk-yellow: #b07d00;
+  --chalk-pink: #c0437a;
+  --chalk-blue: #2b70bd;
+  --chalk-green: #2e8a44;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chalk-white: #ecece6;
+    --chalk-yellow: #f3d36b;
+    --chalk-pink: #f29ac0;
+    --chalk-blue: #8cc6f3;
+    --chalk-green: #9fe09b;
+  }
+}
+
+.chalk-white {
+  --chalk-c: var(--chalk-white);
+}
+
+.chalk-yellow {
+  --chalk-c: var(--chalk-yellow);
+}
+
+.chalk-pink {
+  --chalk-c: var(--chalk-pink);
+}
+
+.chalk-blue {
+  --chalk-c: var(--chalk-blue);
+}
+
+.chalk-green {
+  --chalk-c: var(--chalk-green);
+}
+
+.route-row .member-text {
+  gap: 0.05rem;
+}
+
+.profile-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--bg);
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.profile {
+  display: block;
+  width: 100%;
+  height: 9rem;
+}
+
+.profile-area {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.profile-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.pick-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pick-dot {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.mine-mark {
+  stroke: var(--chalk-c);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.pick-label {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.compose-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.swatches {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.swatch {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chalk-c);
+  box-shadow: 0 0 0 1px var(--separator);
+  cursor: pointer;
+}
+
+.swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.outbox {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+
+.outbox:empty {
+  display: none;
+}
+
+.outbox-row {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.65rem 0.9rem;
+}
+
+.outbox-row + .outbox-row {
+  box-shadow: inset 0 1px 0 var(--separator);
+}
+
+.outbox-text {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outbox-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+
+.outbox-state::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.outbox-state.is-delivered {
+  color: var(--ok);
 }

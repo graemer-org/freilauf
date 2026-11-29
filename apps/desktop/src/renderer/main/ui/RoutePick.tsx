@@ -34,6 +34,8 @@ export interface JumpConfirmProps {
   style?: CSSProperties;
   /** Focus the confirm button when it opens (default true). */
   autoFocus?: boolean;
+  /** A second action at the same point (e.g. "Write on the road here", ADR 0014). */
+  extra?: { label: string; testId: string; onClick: () => void };
 }
 
 /** "Jump to km 42.3 · 812 m · +3.1 %" with Jump / Cancel (before the ride: "Start here"). */
@@ -44,6 +46,7 @@ export function JumpConfirm({
   onCancel,
   style,
   autoFocus = true,
+  extra,
 }: JumpConfirmProps) {
   const textId = useId();
   const okRef = useRef<HTMLButtonElement>(null);
@@ -82,6 +85,16 @@ export function JumpConfirm({
         >
           {prompt.confirm}
         </button>
+        {extra && (
+          <button
+            type="button"
+            className="btn btn-small"
+            data-testid={extra.testId}
+            onClick={extra.onClick}
+          >
+            {extra.label}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-small"
@@ -208,6 +221,8 @@ export interface ProfilePickerProps {
   disabled?: boolean;
   className?: string;
   testId?: string;
+  /** A second action offered at the chosen point (next to Start here / Jump). */
+  extraAction?: { label: string; testId: string; onPick: (distanceM: number) => void };
   children: ReactNode;
 }
 
@@ -228,6 +243,7 @@ export function ProfilePicker({
   disabled = false,
   className,
   testId,
+  extraAction,
   children,
 }: ProfilePickerProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -373,6 +389,18 @@ export function ProfilePicker({
             setPending(null);
             onPick(pending.info.distanceM);
           }}
+          {...(extraAction
+            ? {
+                extra: {
+                  label: extraAction.label,
+                  testId: extraAction.testId,
+                  onClick: () => {
+                    setPending(null);
+                    extraAction.onPick(pending.info.distanceM);
+                  },
+                },
+              }
+            : {})}
         />
       )}
     </div>

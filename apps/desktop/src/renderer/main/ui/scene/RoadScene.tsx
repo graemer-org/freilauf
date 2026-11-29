@@ -10,6 +10,9 @@ import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powe
 import { gapsHidden } from '../../../../shared/powerUps';
 import { cameraFor, curveLean, riderLateralM } from './roadMath';
 import { RoadRenderer, type RoadFrame, type RoadRider } from './roadRender';
+import { chalkRouteId } from '@freilauf/p2p';
+import { chalkInView, type RoadChalk } from '../../../core/chalk';
+import type { RoadChalkDraw } from './chalkRoad';
 import {
   curvatureAt,
   gradeAt,
@@ -91,7 +94,8 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * (jumps along the route seen; each one cuts to the new place, see CUT_MS), and for power-ups
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
- * data-trees (drawn in the last frame). The OSM attribution shows whenever scenery is drawn.
+ * data-trees (drawn in the last frame), and for chalk messages data-chalk (texts drawn) and
+ * data-chalk-ahead (m to the nearest, or ''). The OSM attribution shows whenever scenery is drawn.
  */
 export function RoadScene({ track, toolbar }: { track: RouteTrack; toolbar?: ReactNode }) {
   const app = useApp();
@@ -145,6 +149,7 @@ export function RoadScene({ track, toolbar }: { track: RouteTrack; toolbar?: Rea
       data-effect=""
       data-gate-ahead=""
       data-scenery="off"
+      data-chalk="0"
     >
       <div className="scene-view">
         <canvas ref={viewRef} className="scene-canvas" aria-hidden="true" />
@@ -255,10 +260,22 @@ function startRoadScene(
     scenery = next && next.routeId === track.id ? next : null;
     dirty = true;
   };
+  // Chalk messages on this road (ADR 0014), spaced by the companion service.
+  const chalkId = chalkRouteId(track.id);
+  const chalkOf = (route: { routeId: string; items: RoadChalk[] } | null | undefined) =>
+    route && route.routeId === chalkId ? route.items : [];
+  let chalk: readonly RoadChalk[] = chalkOf(app.store.getState().companion?.chalk?.route);
+  const onChalk = (route: { routeId: string; items: RoadChalk[] } | null | undefined): void => {
+    const next = chalkOf(route);
+    if (next === chalk || (next.length === 0 && chalk.length === 0)) return;
+    chalk = next;
+    dirty = true;
+  };
   onLive(app.store.getState().live);
   const unsubscribe = app.store.subscribe((s) => {
     onLive(s.live);
     onScenery(sceneScenery(s));
+    onChalk(s.companion?.chalk?.route);
   });
 
   const keys = steerKeyboard(app, () => wake());
@@ -311,7 +328,7 @@ function startRoadScene(
   let lastAttr = 0;
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
-  let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '' };
+  let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '', chalk: '' };
   const frame: RoadFrame = {
     track,
     camera: cameraFor(track, distance, 0),
@@ -411,6 +428,23 @@ function startRoadScene(
     frame.reducedMotion = reducedMotion;
     frame.powerUps = boost.update(distance, t);
     frame.scenery = scenery;
+    let chalkKey = '';
+    if (chalk.length > 0) {
+      const draws: RoadChalkDraw[] = chalkInView(chalk, distance, {
+        lengthM: total,
+        loop: track.loop,
+      }).map((v) => ({
+        key: v.item.key,
+        text: v.item.text,
+        author: v.item.author,
+        style: v.item.style,
+        more: v.item.more,
+        aheadM: v.aheadM,
+        alpha: v.alpha,
+      }));
+      frame.chalk = draws;
+      chalkKey = draws.map((c) => c.key).join(',');
+    } else frame.chalk = undefined;
     const pu = frame.powerUps;
     const boostKey = `${pu.gates.map((g) => Math.round(g)).join(',')}|${pu.effect}|${pu.phase}|${pu.flash >= 0}|${rumbleKey(pu.rumble)}|${others.map((o) => (o.fx ? `${o.fx.hit}${o.fx.cape}${o.fx.protected}${o.fx.repair}` : '')).join(',')}`;
 
@@ -420,7 +454,8 @@ function startRoadScene(
       dirty ||
       drawn.d !== distance ||
       drawn.lat !== lat.pos ||
-      drawn.state !== state;
+      drawn.state !== state ||
+      drawn.chalk !== chalkKey;
     if (changed) {
       const t0 = performance.now();
       view.draw(frame);
@@ -428,7 +463,7 @@ function startRoadScene(
       frameMs = frames === 0 ? cost : frameMs * 0.95 + cost * 0.05;
       frames++;
       dirty = false;
-      drawn = { d: distance, lat: lat.pos, state, boost: boostKey };
+      drawn = { d: distance, lat: lat.pos, state, boost: boostKey, chalk: chalkKey };
     }
 
     if (t - lastAttr >= ATTR_MS) {
@@ -458,6 +493,9 @@ function startRoadScene(
       ds.scenery = view.sceneryShown ? 'on' : 'off';
       ds.buildings = String(view.drawnBuildings);
       ds.trees = String(view.drawnTrees);
+      ds.chalk = String(view.drawnChalk);
+      const nearest = frame.chalk?.at(-1);
+      ds.chalkAhead = nearest ? nearest.aheadM.toFixed(0) : '';
       if (attribution) attribution.hidden = !view.sceneryShown;
       ds.nextSign = frame.next
         ? `${frame.next.gradePercent.toFixed(1)}@${Math.round(frame.next.inM)}`

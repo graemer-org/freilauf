@@ -7866,3 +7866,226 @@ div.server-note {
   font-size: var(--text-md);
   font-weight: 550;
 }
+
+/* ───────── chalk messages on the road (docs/companion.md, ADR 0014) ───────── */
+
+:root {
+  --chalk-white: #5b5b63;
+  --chalk-yellow: #b07d00;
+  --chalk-pink: #c0437a;
+  --chalk-blue: #2b70bd;
+  --chalk-green: #2e8a44;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chalk-white: #ecece6;
+    --chalk-yellow: #f3d36b;
+    --chalk-pink: #f29ac0;
+    --chalk-blue: #8cc6f3;
+    --chalk-green: #9fe09b;
+  }
+}
+
+.chalk-pill {
+  position: fixed;
+  top: 8rem;
+  left: 50%;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: min(32rem, 84vw);
+  padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--text-md);
+  transform: translateX(-50%);
+  animation: chalk-pill-in 4s var(--ease) both;
+  pointer-events: none;
+}
+
+.chalk-pill-mark {
+  color: var(--chalk-white);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.chalk-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chalk-pill-more {
+  color: var(--text-2);
+}
+
+@keyframes chalk-pill-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0.5rem);
+  }
+  8%,
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -0.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chalk-pill {
+    animation: none;
+  }
+}
+
+.chalk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--s-4);
+  background: var(--backdrop);
+}
+
+.chalk-compose {
+  display: grid;
+  gap: var(--s-3);
+  width: min(28rem, 100%);
+  padding: var(--s-5);
+  box-shadow: var(--shadow-pop);
+}
+
+.chalk-field {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.chalk-label {
+  font-weight: 550;
+}
+
+.chalk-count.is-over {
+  color: var(--warn);
+}
+
+.chalk-styles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chalk-styles legend {
+  float: left;
+  margin-right: var(--s-2);
+}
+
+.chalk-swatch {
+  position: relative;
+  display: inline-block;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--chalk-c);
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+}
+
+.chalk-swatch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chalk-swatch:has(input:checked) {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--accent);
+}
+
+.chalk-swatch:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.chalk-white {
+  --chalk-c: var(--chalk-white);
+}
+
+.chalk-yellow {
+  --chalk-c: var(--chalk-yellow);
+}
+
+.chalk-pink {
+  --chalk-c: var(--chalk-pink);
+}
+
+.chalk-blue {
+  --chalk-c: var(--chalk-blue);
+}
+
+.chalk-green {
+  --chalk-c: var(--chalk-green);
+}
+
+.chalk-list {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.chalk-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+
+.chalk-row.is-hidden .chalk-row-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.chalk-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--chalk-c);
+}
+
+.chalk-row-main {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.chalk-row-text {
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chalk-row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.rt-profile-chalk {
+  stroke: var(--chalk-c, var(--chalk-white));
+  stroke-width: 3;
+  stroke-linecap: round;
+}

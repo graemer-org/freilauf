@@ -599,6 +599,57 @@ other than 1 ignored, every field validated (`sanitizePresence`), at most 32 pee
 peer 1 message/s on average (bursts of 6) and one watch request per 10 s (bursts of 2), a record
 expires 20 s after its last announcement. Nothing is stored; the list is in memory only.
 
+## Chalk messages (ADR 0014)
+
+Short texts written on the road of a route (`chalk.ts`, `chalkSync.ts`), carried over the
+circle's meeting point — no other path. A member that speaks the protocol adds `"chalk":1` to its
+presence; only such members are sent the messages below, and the meeting point hands them to the
+sync engine **before** its presence rate limit (they have their own). Step-1 apps never announce
+it, so they never receive them (and would ignore the unknown types).
+
+The record (validated field by field on arrival; ≤ 40 code points of text, one line, no control
+or format characters):
+
+```jsonc
+{
+  "v": 1, // record version; others are refused
+  "id": "k3x9q2m1v8abcd", // [a-z0-9]{10,20}, random
+  "routeId": "builtin-rolling-loop", // base id: builtin-… or route-<content hash>; "-20m" copies map to it
+  "atM": 3210.5, // metres along the route (0.1 m)
+  "text": "Auf geht’s!",
+  "author": "Anna", // ≤ 24 code points
+  "authorId": "anna0000000001", // the author's member id in the circle
+  "createdAt": 1795000000000, // author's clock; refused if > 90 days old or > 1 day ahead
+  "style": "yellow", // optional: white (default) | yellow | pink | blue | green
+}
+```
+
+Wire messages (JSON text, ≤ 8 KiB each, `v` = 1):
+
+| Message                                                   | Who → whom             | Meaning                                                            |
+| --------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------ |
+| `{"t":"chalk-sum","d":"<16×8 hex>","n":123}`              | app → app              | FNV-1a hash per bucket (16) of the ids held or refused             |
+| `{"t":"chalk-ids","b":3,"i":0,"last":true,"ids":[…]}`     | app → app              | the ids of one differing bucket (≤ 300 per chunk, ≤ 8 chunks)      |
+| `{"t":"chalk","m":[record,…]}`                            | app → app, phone → app | records the other lacks (≤ 40 per message)                         |
+| `{"t":"chalk-ack","ids":[…]}`                             | app → sender           | "I have these now" (≤ 200 ids) — the source of "delivered to"      |
+| `{"t":"routes","r":[{"id","n","l","o","e0","es","p"},…]}` | app → phone            | route catalogue: ≤ 30 routes; profile ≤ 200 points, 2 symbols each |
+
+Reconciliation: each app sends its summary to each app it meets every 20 s and 2 s after a
+change; for each bucket whose hash differs the receiver sends its ids; whoever gets the other's
+ids pushes what the other lacks and, if the other holds unknown ids, sends its own ids of that
+bucket. One round converges two apps. Every app relays all messages of the circle (store and
+forward), whatever routes it has. A phone is an **outbox**: it offers its own unconfirmed
+messages to every app it meets (again after 15 s until acknowledged) and never receives the
+circle's messages.
+
+**Bounds.** Stored per installation: 30 per author and route, 200 per route, 300 per author,
+2000 in total, 200 pinned; the oldest unpinned message of an overfull scope is evicted (so all
+members keep the same ones). Expiry after 90 days unless pinned by the recipient (pinned ones
+are no longer offered). Deleted ids and hidden authors are refused (and their ids counted as
+"known" in summaries so nobody resends them). Traffic per peer: ≤ 4 messages/s sent (bursts of
+8), ≤ 5/s accepted (bursts of 16), outgoing queue ≤ 200. Phones remember ≤ 300 own messages and
+≤ 60 routes.
+
 ## Limits
 
 | What                    | Limit                                                                               |
@@ -619,6 +670,7 @@ expires 20 s after its last announcement. Nothing is stored; the list is in memo
 | Cheers                  | 1 per 5 s, bursts of 3 (sender and per sender)                                      |
 | Meeting point           | 16 peers per relay room (8 on an own server), 32 tracked, records expire after 20 s |
 | Presence message        | 1 KiB, ≥ 1 s apart, every 5 s                                                       |
+| Chalk messages          | 8 KiB per wire message, 4/s per peer; 2000 stored, 200 per route, 90 days           |
 
 A full mesh of 8 means 7 connections per rider; that is fine for a few hundred bytes per
 second each but would not scale to large groups (that would need an SFU-like relay).

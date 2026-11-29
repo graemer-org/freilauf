@@ -476,6 +476,8 @@ export interface LiveSocial {
   watching: number;
   /** The cheer to show now (one at a time, throttled); null when none. */
   cheer: { id: number; emoji: string; text: string; from: string; count: number } | null;
+  /** A chalk message just ridden over: "✎ Anna: Auf geht’s!" (ADR 0014); absent on old apps. */
+  chalk?: { id: number; text: string } | null;
 }
 
 /** The wind the rider feels on a route ridden with a day's weather (docs/adr/0012-historical-wind.md). */

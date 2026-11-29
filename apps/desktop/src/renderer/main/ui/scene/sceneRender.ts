@@ -13,6 +13,8 @@ import {
 } from '@freilauf/routes';
 import { css, mix, parseColor, type ScenePalette } from './palette';
 import { roofOf } from './roadScenery';
+import type { ChalkStyle } from '@freilauf/p2p';
+import { chalkColour } from './chalkRoad';
 import { GATE_DRAW_M, type PowerUpSceneFrame } from './powerUpScene';
 import {
   arcPoint,
@@ -66,6 +68,8 @@ export interface SceneFrame {
   /** Stored scenery of the route and the rider's route position (unwrapped, m). */
   scenery?: SceneryModel | null;
   routeM?: number;
+  /** Chalk messages ahead on the road (ADR 0014), m ahead of the rider; absent = none. */
+  chalk?: readonly { aheadM: number; style: ChalkStyle }[];
 }
 
 /** Side view: the scenery on the far (left) side of the road, as background silhouettes. */
@@ -142,6 +146,8 @@ export class SceneRenderer {
   } | null = null;
   /** Scenery drawn in the last frame (test hooks). */
   drawnBuildings = 0;
+  /** Chalk marks drawn in the last frame (test hook data-chalk). */
+  drawnChalk = 0;
   sceneryShown = false;
 
   private readonly canvas: HTMLCanvasElement;
@@ -274,6 +280,7 @@ export class SceneRenderer {
     }
 
     this.road(d, slope, p);
+    this.drawnChalk = f.chalk && f.chalk.length > 0 ? this.chalkMarks(f.chalk, slope, p) : 0;
     const pu = f.powerUps;
     if (pu) this.boostRoad(f, pu, slope, p);
 
@@ -696,6 +703,47 @@ export class SceneRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, this.w / 2, y + ph / 2 + 0.5);
+  }
+
+  // ─────────── chalk messages (ADR 0014) ───────────
+
+  /**
+   * A subtle mark where friends wrote on the road: a few wavy chalk strokes across the road
+   * surface (the text itself is only legible in the road view). Returns how many were drawn.
+   */
+  private chalkMarks(
+    items: readonly { aheadM: number; style: ChalkStyle }[],
+    slope: number,
+    p: ScenePalette,
+  ): number {
+    const ctx = this.ctx;
+    const k = this.px;
+    let n = 0;
+    for (const c of items) {
+      const x = this.aheadX(c.aheadM);
+      if (x < -3 * k || x > this.w + 3 * k) continue;
+      const y = this.roadY(x, slope);
+      const len = 2.6 * k;
+      ctx.save();
+      ctx.strokeStyle = chalkColour(c.style, p.dark);
+      ctx.globalAlpha = 0.8;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.5, 0.05 * k);
+      for (let row = -1; row <= 1; row++) {
+        const yy = y + row * this.halfDepth * 0.42;
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const xx = x + (i / 8) * len - len / 2 + row * 0.25 * k;
+          const wy = yy + Math.sin(i * 1.7 + row) * this.halfDepth * 0.08;
+          if (i === 0) ctx.moveTo(xx, wy);
+          else ctx.lineTo(xx, wy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      n++;
+    }
+    return n;
   }
 
   // ─────────── power-ups ───────────

@@ -41,9 +41,16 @@ export function overlayWindPill(
 export function overlaySocialPills(live: LiveState | null | undefined): {
   watching: string | null;
   cheer: { id: number; text: string; detail: string } | null;
+  /** A chalk message just ridden over: "✎ Anna: Auf geht’s!" (ADR 0014). */
+  chalk?: { id: number; text: string } | null;
 } {
   const social = live?.social;
   if (!social) return { watching: null, cheer: null };
+  const k = social.chalk;
+  const chalk =
+    k && Number.isFinite(k.id) && typeof k.text === 'string' && k.text.trim()
+      ? { id: k.id, text: [...k.text.replace(/[\u0000-\u001f\u007f]/g, ' ')].slice(0, 80).join('') }
+      : null;
   const n = Number.isFinite(social.watching) ? Math.max(0, Math.floor(social.watching)) : 0;
   const c = social.cheer;
   return {
@@ -55,6 +62,7 @@ export function overlaySocialPills(live: LiveState | null | undefined): {
           detail: c.count > 1 ? `${c.text} ×${c.count}` : c.text,
         }
       : null,
+    ...(chalk ? { chalk } : {}),
   };
 }
 

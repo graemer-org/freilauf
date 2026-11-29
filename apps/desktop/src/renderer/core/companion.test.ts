@@ -31,7 +31,12 @@ describe('stored circles', () => {
     const store = new CompanionStore(storage);
     const memberId = store.data.memberId;
     expect(memberId).toMatch(/^[a-z0-9]{16}$/);
-    expect(store.data.prefs).toEqual({ presence: false, allowWatch: false, muteCheers: false });
+    expect(store.data.prefs).toEqual({
+      presence: false,
+      allowWatch: false,
+      muteCheers: false,
+      showChalk: true,
+    });
     const a = store.add({ name: 'Crew', secret: generateCircleSecret() }, 1);
     const b = store.add({ name: 'Club', secret: generateCircleSecret() }, 2);
     if (a === 'too-many' || b === 'too-many') throw new Error('unexpected');
@@ -73,7 +78,12 @@ describe('stored circles', () => {
     expect(data.circles.map((c) => c.name)).toEqual(['Ok']);
     expect(data.circles[0]!.signallingUrl).toBeUndefined();
     expect(data.activeId).toBe('abcd1234');
-    expect(data.prefs).toEqual({ presence: false, allowWatch: false, muteCheers: true });
+    expect(data.prefs).toEqual({
+      presence: false,
+      allowWatch: false,
+      muteCheers: true,
+      showChalk: true,
+    });
     expect(parseCompanionData('{').circles).toEqual([]);
     expect(COMPANION_STORAGE_KEY).toBe('freilauf.companion.v1');
   });

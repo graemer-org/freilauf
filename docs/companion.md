@@ -21,6 +21,7 @@ phones talk to each other the same way group rides do ([group-rides.md](group-ri
 - [On a phone: Android](#on-a-phone-android)
 - [On a phone: iPhone](#on-a-phone-iphone)
 - [Watching and cheering](#watching-and-cheering)
+- [Chalk messages on the road](#chalk-messages-on-the-road)
 - [Privacy: who sees what](#privacy-who-sees-what)
 - [Troubleshooting](#troubleshooting)
 - [Hosting the page yourself](#hosting-the-page-yourself)
@@ -101,6 +102,59 @@ target, not part of "Start together").
 
 When the ride ends, the page says so and goes back to the meeting point on **‹**.
 
+## Chalk messages on the road
+
+Like fans chalking names on the tarmac of a mountain pass, friends in your circle can **write
+on the road** of a route ("Auf geht's!", "Anna 🔥"). When you ride that route you see the text
+painted on the road ahead, with the writer's name small beneath it.
+
+**Writing in the app.** Open a route's details (Routes) or, during a ride, the route card's
+profile; click a point → **Write on the road here**. Up to 40 characters on one line, and a
+chalk colour (white, yellow, pink, blue, green). The message goes to your active circle.
+
+**Writing on a phone.** On the companion page tap **Write on the road**. The routes listed are the
+ones your friends' apps offer while they are online in the meeting point (the page remembers
+them). Pick a route, tap a point on its elevation profile, write, **Write on the road**. Your
+messages are listed with their state:
+
+- **Waiting to be delivered** — no friend's app has it yet. It is kept on the phone and goes out
+  as soon as a friend's app is online in the meeting point **while the page is open**.
+- **Delivered to Anna, Ben** — exactly those apps confirmed having it. They pass it on to the
+  rest of the circle when they meet (see below); the page cannot know about those.
+
+**How it travels.** There is no server: whenever two apps of the circle are online together they
+compare which messages they have and send each other what is missing — also messages written by
+someone else. A message written while only Ben was online reaches Anna the next time Anna's and
+Ben's apps meet. Only apps of the circle (proven by the circle's secret) ever send or receive
+messages.
+
+**While riding.** A text appears on the road about 70 m ahead and is readable for 3–4 seconds at
+30 km/h. Texts close together are spaced out (or merged, "+2 more"). The side view shows a few
+chalk strokes where something is written, the route profile a small mark. Riding over one shows
+**✎ Anna: Auf geht's!** in the ride view and on the overlay for a few seconds; after a jump along
+the route you see the messages you pass from there on. The summary counts them ("3 messages on
+the road from Anna, Ben"). Messages never change anything in the ride — not the recording, the
+FIT file, points or the trainer.
+
+**Control.** **Show chalk messages on the road** (Meeting point switches, on by default) hides
+them from the road, the overlay and the summary; your app still passes them on within the circle.
+Under **Messages on this route** (route details) each message can be pinned (kept past its
+expiry), hidden, or deleted, and **Hide everything from Anna** hides that person's messages for
+good (undo with **show again**). Deleting removes a message on this computer only — friends keep
+their copies until it expires. Messages expire after **90 days**.
+
+**Limits.** 30 messages per person and route, 200 per route, 2000 kept in total; only built-in
+routes and routes imported from a file (they have the same identity in every app). There is no
+word filter: messages come only from people with the circle link — hide or delete what you do not
+want, and leave the circle if you have to.
+
+**What it shares.** A message carries its text, colour, route, place on the route, your name and
+your member id in the circle, and when it was written. While your app is in the meeting point it
+also offers the circle's **phones** a list of up to 30 of your routes (name, length, a rough
+elevation profile) so they can write on them — to phones only, inside the circle. The page keeps
+its own messages and the routes it learned in the browser's storage; **Leave this circle**
+forgets them.
+
 ## Privacy: who sees what
 
 **The link is the key.** Everyone with the circle link is in the circle, can see who is online
@@ -173,8 +227,10 @@ cannot connect to anyone then, of course.
 - **A watcher takes a place** in the ride (8 in total).
 - **Depends on the relays** like group rides; **no TURN**.
 - **Trust-based.** Names are not verified; anyone with the link is in.
-- Not yet: messages to a rider and a phone remote for your own ride (the page is built to take
-  them later).
+- **Chalk messages** reach friends only through apps that meet in the meeting point; a phone
+  delivers only while the page is open.
+- Not yet: messages to a single rider, notifications and a phone remote for your own ride.
 
 Technical details — wire format, limits, the decision: [p2p.md](p2p.md#friends-circles-and-the-meeting-point-adr-0013),
-[ADR 0013](adr/0013-companion-meeting-point.md).
+[ADR 0013](adr/0013-companion-meeting-point.md); chalk messages: [p2p.md](p2p.md#chalk-messages-adr-0014),
+[ADR 0014](adr/0014-chalk-messages.md).

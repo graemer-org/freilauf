@@ -103,8 +103,15 @@ import { lowBatteryNotice } from './batteryStatus';
 import { summarizeRide } from './rideSummary';
 import type { RideSummary } from './rideSummary';
 import { CompanionService } from './companionService';
-import type { CompanionNetwork, CompanionView } from './companionService';
-import type { CheerKind, CheerSendResult, IncomingCheer } from '@freilauf/p2p';
+import type { ChalkWriteResult, CompanionNetwork, CompanionView } from './companionService';
+import { routeCatalogue, type ChalkRow } from '../core/chalk';
+import type {
+  ChalkStyle,
+  CheerKind,
+  CheerSendResult,
+  IncomingCheer,
+  RouteCatalogueEntry,
+} from '@freilauf/p2p';
 import { DEFAULT_COMPANION_URL, DEFAULT_RELAY_URLS } from '@freilauf/p2p';
 
 export type { RouteEntry, RouteImportResult } from '../core/routeLibrary';
@@ -1007,6 +1014,7 @@ export class App {
         routeTime: routeTimeOf(finished?.ride ?? null, before.ghost?.candidates ?? []),
         windLabel: finished?.ride.route?.weather?.label ?? null,
         cheers: this.#companion.tally,
+        chalk: this.#companion.chalkTally,
         powerUpGainM: finished?.powerUps?.raceOffsetM ?? before.live?.powerUps?.raceOffsetM ?? 0,
         rumble:
           finished?.powerUps?.mode === 'rumble'
@@ -2288,6 +2296,64 @@ export class App {
     return result;
   }
 
+  // ───────────── chalk messages on the road (ADR 0014) ─────────────
+
+  #catalogueCache: {
+    routes: readonly RouteEntry[];
+    selected: string | null;
+    value: RouteCatalogueEntry[];
+  } | null = null;
+
+  /** The routes the circle's phones may write on (recomputed when the library changes). */
+  #chalkCatalogue(routes: readonly RouteEntry[], selected: string | null): RouteCatalogueEntry[] {
+    const c = this.#catalogueCache;
+    if (c && c.routes === routes && c.selected === selected) return c.value;
+    const value = routeCatalogue(routes, selected);
+    this.#catalogueCache = { routes, selected, value };
+    return value;
+  }
+
+  /** Writes a message on the road of a route, for the active circle. */
+  writeChalk(draft: {
+    routeId: string;
+    atM: number;
+    text: string;
+    style?: ChalkStyle;
+  }): ChalkWriteResult {
+    const name = this.store.getState().settings?.rider.name ?? '';
+    return this.#companion.writeChalk({ ...draft, name: name || 'Rider' });
+  }
+
+  chalkRows(routeId: string): ChalkRow[] {
+    return this.#companion.chalkRows(routeId);
+  }
+
+  blockedChalkAuthors(): { circle: string; authorId: string; name: string }[] {
+    return this.#companion.blockedAuthors();
+  }
+
+  pinChalk(id: string, pinned: boolean): void {
+    if (!this.#companion.pinChalk(id, pinned) && pinned) {
+      this.notify('info', 'At most 200 messages can be pinned — unpin one first.');
+    }
+  }
+
+  hideChalk(id: string, hidden: boolean): void {
+    this.#companion.hideChalk(id, hidden);
+  }
+
+  deleteChalk(id: string): void {
+    this.#companion.deleteChalk(id);
+  }
+
+  hideChalkAuthor(circle: string, authorId: string, name: string): void {
+    this.#companion.hideChalkAuthor(circle, authorId, name);
+  }
+
+  showChalkAuthor(circle: string, authorId: string): void {
+    this.#companion.showChalkAuthor(circle, authorId);
+  }
+
   #tickCompanion(): void {
     try {
       const s = this.store.getState();
@@ -2310,6 +2376,14 @@ export class App {
           : null,
         group: group ? { joinLink: group.joinLink } : null,
         live: s.live,
+        routeShape: s.routeTrack
+          ? {
+              id: s.routeTrack.id,
+              lengthM: s.routeTrack.totalDistanceM,
+              loop: s.routeTrack.loop,
+            }
+          : null,
+        catalogue: this.#chalkCatalogue(s.routes, s.selectedRouteId),
       });
     } catch (err) {
       this.#logger.log('warn', 'companion', 'companion tick failed', { error: errorMessage(err) });

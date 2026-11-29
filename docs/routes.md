@@ -127,6 +127,12 @@ Distance, climbing and gradients survive this practically unchanged. A route too
 a usable resolution is refused with a message instead of being sent as a blurred copy; send the
 GPX file instead.
 
+## Chalk messages on the road
+
+Friends in your circle can write short messages at a point of a route; you see them painted on
+the road when you ride past. Click the profile in a route's details → **Write on the road here**,
+and see **Messages on this route** there. Details: [companion.md](companion.md#chalk-messages-on-the-road).
+
 ## Surroundings from OpenStreetMap
 
 A route can show what is really beside the road: houses and churches as simple shaded boxes,

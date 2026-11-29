@@ -1,3 +1,4 @@
+import { chalkSummary } from '../../core/chalk';
 import { cheerSummary } from '../../core/companion';
 import { useState } from 'react';
 import type { RideBest } from '../appStore';
@@ -92,6 +93,12 @@ export function SummaryScreen({ onDone, onAgain }: { onDone: () => void; onAgain
           <p className="summary-cheers" data-testid="summary-cheers">
             <span aria-hidden="true">👏 </span>
             {cheerSummary(summary.cheers)}
+          </p>
+        )}
+        {chalkSummary(summary.chalk) && (
+          <p className="summary-cheers summary-chalk" data-testid="summary-chalk">
+            <span aria-hidden="true">✎ </span>
+            {chalkSummary(summary.chalk)}
           </p>
         )}
         {!saved && (

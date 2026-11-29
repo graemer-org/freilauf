@@ -345,6 +345,13 @@ export function FriendsSection() {
                 testId="pref-mute-cheers"
                 onChange={(on) => app.setCompanionPrefs({ muteCheers: on })}
               />
+              <Toggle
+                label="Show chalk messages on the road"
+                hint="Short messages friends write on a route appear painted on the road when you ride past. Your app still passes them on within the circle when this is off."
+                checked={prefs.showChalk}
+                testId="pref-show-chalk"
+                onChange={(on) => app.setCompanionPrefs({ showChalk: on })}
+              />
             </div>
             <div className="button-row circle-actions">
               <a className="link" href={COMPANION_GUIDE_URL} target="_blank" rel="noreferrer">
