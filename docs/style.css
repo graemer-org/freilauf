@@ -208,7 +208,7 @@ p {
 }
 
 @media (max-width: 560px) {
-  .nav li:nth-child(-n + 3) {
+  .nav .nav-wide {
     display: none;
   }
 }
@@ -329,6 +329,31 @@ figcaption {
   .feature:nth-of-type(even) .feature-text {
     order: 2;
   }
+}
+
+.shot-phone {
+  width: 100%;
+  max-width: 20rem;
+  justify-self: center;
+  border-radius: 28px;
+}
+
+.spotlight {
+  margin: 4rem 0 5rem;
+}
+
+.spotlight-title {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.2rem);
+}
+
+.grid + .links {
+  margin-top: 1.5rem;
+}
+
+.needs code {
+  display: block;
+  margin-top: 0.5em;
+  overflow-wrap: anywhere;
 }
 
 .grid {

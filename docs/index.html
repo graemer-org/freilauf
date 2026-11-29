@@ -6,7 +6,7 @@
     <title>Freilauf — indoor cycling without the virtual world</title>
     <meta
       name="description"
-      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, a stats overlay over your own video, and peer-to-peer group rides with a playful race mode. No account, no telemetry."
+      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, and a phone companion for friends to watch, cheer and chalk messages on your road. No account, no telemetry."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
@@ -66,9 +66,10 @@
         </a>
         <nav aria-label="Sections">
           <ul class="nav">
-            <li><a href="#features">Features</a></li>
-            <li><a href="#friends">Friends</a></li>
-            <li><a href="#status">Status</a></li>
+            <li class="nav-wide"><a href="#features">Features</a></li>
+            <li class="nav-wide"><a href="#friends">Friends</a></li>
+            <li><a href="companion/">Companion</a></li>
+            <li class="nav-wide"><a href="#status">Status</a></li>
             <li><a href="#join">Join in</a></li>
             <li><a href="#docs">Docs</a></li>
             <li><a href="https://github.com/graemer-org/freilauf">GitHub</a></li>
@@ -86,8 +87,9 @@
             Your own video, your friends, your data. Freilauf connects your smart trainer, shifts
             gears in software and puts your numbers over whatever is on your screen. Ride a free
             ride, a GPX route — against your own ghost, if you like — or a structured workout, even
-            one that lasts exactly as long as the episode you are watching, alone or with friends.
-            It starts in seconds, needs no account, and keeps every ride on your machine.
+            one that lasts exactly as long as the episode you are watching, alone or with friends —
+            who can also follow along on their phone, cheer, and chalk a message on your road. It
+            starts in seconds, needs no account, and keeps every ride on your machine.
           </p>
           <div class="actions">
             <a class="btn btn-primary" href="https://github.com/graemer-org/freilauf"
@@ -450,6 +452,11 @@
               use public STUN servers and no TURN relay, so some networks (mobile carriers, some
               company or university networks) will not connect.
             </p>
+            <p>
+              <strong>Friends without a trainer</strong> join from their phone:
+              <a href="#companion">the companion</a> shows who of your circle is riding, lets them
+              watch and cheer, and write on your road.
+            </p>
             <p class="links">
               <a href="https://github.com/graemer-org/freilauf/blob/main/docs/group-rides.md"
                 >How group rides work</a
@@ -512,6 +519,206 @@
         </div>
       </section>
 
+      <section id="companion" class="section" aria-labelledby="companion-title">
+        <div class="wrap">
+          <h2 id="companion-title">Your friends, on their phones</h2>
+          <p class="intro">
+            A friends' circle is one private link. In its meeting point you see who of you is online
+            or riding, and ride along or watch with one tap. Friends away from a trainer open the
+            same link on their phone — no app store, no account.
+          </p>
+
+          <div class="feature">
+            <div class="feature-text">
+              <h3>The companion page</h3>
+              <p>
+                Create a circle on the start screen and send its link, or let friends scan its QR
+                code. On Android (Chrome) and iPhone (Safari, iOS 16.4 and later) it opens as a
+                plain web page — the companion. Install it to the home screen and it opens like an
+                app: on Android with “Install on this phone”, on an iPhone with Share → Add to Home
+                Screen (then paste the circle link once, as home-screen apps keep their own
+                storage).
+              </p>
+              <p>
+                The meeting point lists who is riding, for how long and what kind of ride —
+                <em>Anna · Riding for 23 min · Route · Alpe 13.8 km</em> — while the app or the page
+                is open, and only for the circle. All switches are off until you turn them on.
+              </p>
+              <div class="actions">
+                <a class="btn btn-primary" href="companion/">Open the companion on your phone</a>
+                <a class="btn" href="companion/#board">See who is riding now</a>
+              </div>
+            </div>
+            <img
+              class="shot shot-phone"
+              src="assets/site/companion.webp"
+              width="540"
+              height="1099"
+              loading="lazy"
+              decoding="async"
+              alt="The companion page on a phone: the circle ‘Tuesday crew’, connected; in the meeting point Anna, ‘Riding for 1 min · Route · Rolling loop 12.0 km’, with a Watch button, and Ben ‘On a phone’; below, the switch ‘Notify me when friends ride’ and a button ‘Write on the road’."
+            />
+          </div>
+
+          <section class="spotlight" aria-labelledby="chalk-title">
+            <p class="eyebrow">New</p>
+            <h3 id="chalk-title" class="spotlight-title">Chalk on the road</h3>
+            <p class="intro">
+              Like fans chalking names on the tarmac of a mountain pass, friends in your circle
+              write on the road of a route — “Allez Anna!”, “Auf geht's!”. When you ride it, the
+              text comes up painted on the road ahead of you, with the writer's name small beneath
+              it, and passing it shows “✎ Sam: Allez Anna!” in the ride view and on the overlay.
+            </p>
+            <p class="intro">
+              Write from a route's profile in the app, or on the phone: pick a route a friend's app
+              offers, tap a point, up to 40 characters in one of five chalk colours. No server
+              carries them: the apps of the circle pass messages on whenever they meet, so a message
+              reaches you even if you were never online at the same time as its writer. Messages
+              only show — never the recording, the <code>.fit</code> file, points or the trainer —
+              and you can hide or delete any of them, or everything from one person.
+            </p>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(max-width: 640px)"
+                  srcset="assets/site/chalk-road.webp"
+                  width="818"
+                  height="388"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/chalk.webp"
+                  width="1280"
+                  height="720"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Riding the built-in Rolling loop: ‘Allez Anna!’ painted in yellow chalk on the road a few metres ahead of the rider, with ‘— Sam’ small beneath it."
+                />
+              </picture>
+              <figcaption>
+                A friend's message on the road, a few metres before the rider passes it.
+              </figcaption>
+            </figure>
+          </section>
+
+          <div class="feature">
+            <div class="feature-text">
+              <h3>Watching and cheers</h3>
+              <p>
+                Tap Watch and the phone shows the ride live: power, speed, distance, cadence, heart
+                rate and the progress along the route. Five cheers — clap, ring ring, on fire,
+                allez, thumbs up — pop up as a small bubble with your name in the rider's view and
+                on the overlay, and the summary counts them. A watcher never counts as a rider, and
+                cheers never change the ride.
+              </p>
+            </div>
+            <img
+              class="shot shot-phone"
+              src="assets/site/companion-live.webp"
+              width="540"
+              height="1099"
+              loading="lazy"
+              decoding="async"
+              alt="Watching Anna live on a phone: power 227 W, speed 25.8 km/h, distance 0.32 km, cadence 83 rpm, heart rate 151 bpm, ‘0.3 of 12.0 km · Rolling loop’, and at the bottom ‘Sent to Anna’ above the cheer buttons Clap, Ring ring, On fire, Allez! and Thumbs up."
+            />
+          </div>
+
+          <ul class="grid" role="list">
+            <li>
+              <h3>“Anna is riding” on friends' phones</h3>
+              <p>
+                Switch it on and, a minute into a ride, your desktop app tells your friends' phones
+                itself — through the standard push service of each phone's browser, end-to-end
+                encrypted. No server of ours. At most once every 30 minutes.
+              </p>
+            </li>
+            <li>
+              <h3>On an iPhone</h3>
+              <p>
+                Notifications arrive only on the page added to the home screen (iOS 16.4 or later):
+                Share → Add to Home Screen, open it from there, paste the link once.
+              </p>
+            </li>
+            <li>
+              <h3>The link is the key</h3>
+              <p>
+                Anyone with the circle link is in. Its secret sits after the <code>#</code>, which
+                browsers never send to the page's web server.
+              </p>
+            </li>
+            <li>
+              <h3>Who sees what</h3>
+              <p>
+                Public relays run by others introduce the apps; push services see when a
+                notification comes, not what it says. Ride data goes directly between the apps.
+              </p>
+            </li>
+          </ul>
+          <p class="links">
+            <a href="https://github.com/graemer-org/freilauf/blob/main/docs/companion.md"
+              >How circles and the companion work</a
+            >
+            <span class="small"
+              >·
+              <a
+                href="https://github.com/graemer-org/freilauf/blob/main/docs/companion.md#privacy-who-sees-what"
+                >privacy: who sees what</a
+              ></span
+            >
+          </p>
+        </div>
+      </section>
+
+      <section id="board" class="section alt" aria-labelledby="board-title">
+        <div class="wrap two">
+          <div>
+            <h2 id="board-title">Riding now, anywhere</h2>
+            <p>
+              One public, anonymous list of who is riding Freilauf right now — on the companion page
+              (no circle needed) and in the app, with a small world map and text-free cheers from
+              strangers.
+            </p>
+            <ul class="needs" role="list">
+              <li>
+                <strong>Opt-in.</strong> Off by default: Settings → Public board. Only riders who
+                switch it on are listed, under a new random key every ride.
+              </li>
+              <li>
+                <strong>Exactly what is sent</strong> is shown before anything goes out: riding
+                time, kind of ride, distance and climbing — and, only if you choose, a pseudonym and
+                your route's start rounded to about 50 km. Never your name, the route's name, power,
+                heart rate or your circle.
+                <code
+                  >{"v":1,"el":1834,"mode":"route","km":12.4,"up":340,"name":"Kai","cheers":1}</code
+                >
+              </li>
+              <li>
+                <strong>Public by design.</strong> The note goes to public relay servers run by
+                others, which see it and your IP address. Nothing can be verified, so take the list
+                as a curiosity, not a ranking.
+              </li>
+            </ul>
+            <div class="actions">
+              <a class="btn btn-primary" href="companion/#board">See who is riding now</a>
+              <a
+                class="btn"
+                href="https://github.com/graemer-org/freilauf/blob/main/docs/companion.md#riding-now-the-public-board"
+                >How the board works</a
+              >
+            </div>
+          </div>
+          <img
+            class="shot shot-phone"
+            src="assets/site/board.webp"
+            width="540"
+            height="1099"
+            loading="lazy"
+            decoding="async"
+            alt="The ‘Riding now’ tab of the companion page on a phone: ‘7 riding now’, a world map with six dots, ‘6 of 7 show their area (rounded to about 50 km)’, and a list of rides such as ‘Bergziege · Route · 1 h 08 min · 31.2 km · 1180 m up’, ‘Mika · Freilauf Rumble · 55 min’ and ‘A rider · Workout · 45 min’."
+          />
+        </div>
+      </section>
+
       <section id="data" class="section" aria-labelledby="data-title">
         <div class="wrap">
           <h2 id="data-title">Your data stays yours</h2>
@@ -524,9 +731,11 @@
               <h3>No backend, no telemetry</h3>
               <p>
                 Rides, settings and workouts are files on your machine. No analytics, no crash
-                reporting, no update pings. Only a group ride you join talks to the network — and,
-                once each and only if you ask, a map server for a route's surroundings and a weather
-                archive for the weather of a day.
+                reporting, no update pings. Only what you switch on talks to the network: group
+                rides and the meeting point (public relays run by others, then app to app),
+                notifications to friends' phones (the phones' push services, encrypted), the opt-in
+                public board — and, once each and only if you ask, a map server for a route's
+                surroundings and a weather archive for the weather of a day.
               </p>
             </li>
             <li>
@@ -588,6 +797,15 @@
               practice on a real trainer.
             </li>
             <li class="open">The Docker image on a real NAS, and macOS in general.</li>
+            <li class="open">
+              The meeting point, the companion page, cheers and chalk messages over the real public
+              relays, and on real phones — especially the iPhone, in Safari and from the home
+              screen.
+            </li>
+            <li class="open">
+              Notifications through the real push services of the phones' browsers, and whether the
+              public relays accept the “Riding now” board's events.
+            </li>
           </ul>
           <h3>Tested in simulation only</h3>
           <ul class="checks" role="list">
@@ -599,6 +817,11 @@
               local server; loading from the real public map server has not been tried yet.
             </li>
             <li class="open">Workouts fitted to an episode, including “hard now”.</li>
+            <li class="open">
+              Circles, the companion page, watching and cheers, chalk messages, notifications and
+              the public board: tested with simulated devices, a local signalling server, fake
+              relays, a fake push service and phones emulated in Chromium.
+            </li>
             <li class="open">
               The weather of that day: tested with made-up answers in the archive's documented
               format, a fake local server and intercepted requests; loading from the real public
@@ -752,6 +975,13 @@
                   — create a ride, send the link; what the relays see
                 </li>
                 <li>
+                  <a href="https://github.com/graemer-org/freilauf/blob/main/docs/companion.md"
+                    >Friends' circle and the companion</a
+                  >
+                  — meeting point, watching and cheers, chalk messages, notifications, the public
+                  board; Android and iPhone
+                </li>
+                <li>
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/power-ups.md"
                     >Power-ups</a
                   >
@@ -841,6 +1071,30 @@
                   >
                 </li>
                 <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0013-companion-meeting-point.md"
+                    >Circles, meeting point and companion (ADR 0013)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0014-chalk-messages.md"
+                    >Chalk messages (ADR 0014)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0015-web-push-without-backend.md"
+                    >Notifications without a backend (ADR 0015)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0016-public-riding-now-board.md"
+                    >The public “Riding now” board (ADR 0016)</a
+                  >
+                </li>
+                <li>
                   <a href="https://github.com/graemer-org/freilauf/tree/main/docs/adr"
                     >Architecture decisions</a
                   >
@@ -864,12 +1118,14 @@
       <div class="wrap foot-inner">
         <p>
           <a href="https://github.com/graemer-org/freilauf">Source on GitHub</a> ·
+          <a href="companion/">Companion</a> · <a href="companion/#board">Riding now</a> ·
           <a href="https://github.com/graemer-org/freilauf/blob/main/LICENSE">MIT licence</a> · ©
           2026 Freilauf contributors
         </p>
         <p class="small">
           Freilauf is not affiliated with, endorsed by or sponsored by any trainer, smart-frame or
-          platform maker. This site loads nothing from anywhere else and sets no cookies.
+          platform maker. This site loads nothing from anywhere else and sets no cookies. The
+          companion's world map is drawn from a Natural Earth outline (public domain).
         </p>
       </div>
     </footer>
