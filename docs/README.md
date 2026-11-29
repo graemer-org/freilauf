@@ -14,6 +14,9 @@
   the overlay
 - [group-rides.md](group-rides.md) — ride with friends: create a ride and send the link (no
   setup), what the public relay servers see, troubleshooting, and the advanced own-server option
+- [companion.md](companion.md) — friends' circle, meeting point and the phone companion page: see
+  who rides, ride along or watch, cheer; Android and iPhone; what the relays and the page's server
+  see
 - [power-ups.md](power-ups.md) — power-ups: collecting and earning them, what each one does, the
   fairness rule (only the race position changes, never the recording), settings
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
@@ -50,6 +53,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0010](adr/0010-ghost-rider.md)                  | Ghost rider: route coordinates, continuous parts, jumps during a race, storage        |
 | [0011](adr/0011-osm-scenery.md)                  | Scenery from OpenStreetMap: fetched once on request, route-relative model, licence    |
 | [0012](adr/0012-historical-wind.md)              | Historical wind: source, privacy, attribution, physics model, like-with-like fairness |
+| [0013](adr/0013-companion-meeting-point.md)      | Friends' circles, meeting point, spectators and cheers, the static companion page     |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.
@@ -86,18 +90,21 @@ Anything not yet confirmed on real hardware is marked unverified.
 Requires Node.js ≥ 22.18 and pnpm 10 (`corepack enable` picks up the version
 pinned in `package.json`). See also [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-| Command           | What it does                                                         |
-| ----------------- | -------------------------------------------------------------------- |
-| `pnpm dev`        | Start the desktop app in development mode (electron-vite)            |
-| `pnpm dev:sim`    | Same, with simulated devices (`FREILAUF_SIM=1`)                      |
-| `pnpm build`      | Production build of the desktop app                                  |
-| `pnpm dist`       | Build installers for the current system (electron-builder)           |
-| `pnpm signalling` | Run the optional own signalling server on port 8787 (group-rides.md) |
-| `pnpm test`       | Unit tests (Vitest) for all packages                                 |
-| `pnpm test:watch` | Vitest in watch mode                                                 |
-| `pnpm test:e2e`   | Build the desktop app and run the Electron e2e tests (Playwright)    |
-| `pnpm typecheck`  | `tsc --noEmit` in every workspace package                            |
-| `pnpm format`     | Format with Prettier (`format:check` only checks)                    |
+| Command                  | What it does                                                         |
+| ------------------------ | -------------------------------------------------------------------- |
+| `pnpm dev`               | Start the desktop app in development mode (electron-vite)            |
+| `pnpm dev:sim`           | Same, with simulated devices (`FREILAUF_SIM=1`)                      |
+| `pnpm build`             | Production build of the desktop app                                  |
+| `pnpm dist`              | Build installers for the current system (electron-builder)           |
+| `pnpm signalling`        | Run the optional own signalling server on port 8787 (group-rides.md) |
+| `pnpm companion`         | Development server of the phone companion page (companion.md)        |
+| `pnpm companion:publish` | Build the companion page into `docs/companion/` (GitHub Pages)       |
+| `pnpm companion:check`   | Fail when `docs/companion/` is stale relative to its sources         |
+| `pnpm test`              | Unit tests (Vitest) for all packages                                 |
+| `pnpm test:watch`        | Vitest in watch mode                                                 |
+| `pnpm test:e2e`          | Build the desktop app and run the Electron e2e tests (Playwright)    |
+| `pnpm typecheck`         | `tsc --noEmit` in every workspace package                            |
+| `pnpm format`            | Format with Prettier (`format:check` only checks)                    |
 
 | Variable                       | Used by              | Effect                                                                                                                    |
 | ------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -121,5 +128,6 @@ pinned in `package.json`). See also [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `apps/desktop`                     | Electron app: main window, overlay, Bluetooth chooser, persistence                                  |
 | `apps/desktop/native/sensor-relay` | Rust helper that makes the PC a Bluetooth sensor for a watch (prebuilt `.exe` checked in; ADR 0005) |
 | `apps/web`                         | Browser build of the app (served by the Docker image)                                               |
+| `apps/companion`                   | Phone companion page (static PWA; published to `docs/companion/`)                                   |
 | `apps/signalling`                  | Optional WebSocket signalling server (self-hostable fallback)                                       |
 | `docs/index.html`                  | The project website (static, no build step)                                                         |

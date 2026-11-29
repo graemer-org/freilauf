@@ -16,6 +16,8 @@ import { createSignallingServer, type SignallingServer } from '../../../signalli
 import { SECURITY_HEADERS } from './securityHeaders.ts';
 
 export const SIGNALLING_PATH = '/signal';
+/** The phone companion page (apps/companion, built into dist/companion; docs/companion.md). */
+export const COMPANION_PATH = '/companion/';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -48,7 +50,9 @@ export interface StaticFile {
 
 /** Vite puts content-hashed files under /assets/; everything else must revalidate. */
 export function cacheControlFor(urlPath: string): string {
-  return urlPath.startsWith('/assets/') ? IMMUTABLE : REVALIDATE;
+  return urlPath.startsWith('/assets/') || urlPath.startsWith(`${COMPANION_PATH}assets/`)
+    ? IMMUTABLE
+    : REVALIDATE;
 }
 
 /** Reads every file below `root` into a map keyed by URL path (`/assets/x.js`). */
@@ -85,7 +89,9 @@ export function loadStaticFiles(root: string): Map<string, StaticFile> {
 }
 
 export type Resolution =
-  { kind: 'file'; urlPath: string; file: StaticFile } | { kind: 'not-found' };
+  | { kind: 'file'; urlPath: string; file: StaticFile }
+  | { kind: 'redirect'; location: string }
+  | { kind: 'not-found' };
 
 /**
  * Maps a request path to a file. Paths without a file extension that are
@@ -103,10 +109,21 @@ export function resolveRequest(
     return { kind: 'not-found' };
   }
   if (urlPath.includes('\0') || /(^|\/)\.\.(\/|$)/.test(urlPath)) return { kind: 'not-found' };
+  // The companion page uses relative URLs: it must be opened with the trailing slash.
+  if (urlPath === COMPANION_PATH.slice(0, -1) && files.has(`${COMPANION_PATH}index.html`)) {
+    return { kind: 'redirect', location: COMPANION_PATH };
+  }
   if (urlPath.endsWith('/')) urlPath += 'index.html';
   const direct = files.get(urlPath);
   if (direct) return { kind: 'file', urlPath, file: direct };
   const last = urlPath.slice(urlPath.lastIndexOf('/') + 1);
+  if (urlPath.startsWith(COMPANION_PATH)) {
+    const index = files.get(`${COMPANION_PATH}index.html`);
+    if (index && !last.includes('.') && !urlPath.startsWith(`${COMPANION_PATH}assets/`)) {
+      return { kind: 'file', urlPath: `${COMPANION_PATH}index.html`, file: index };
+    }
+    return { kind: 'not-found' };
+  }
   if (!last.includes('.') && !urlPath.startsWith('/assets/')) {
     const index = files.get('/index.html');
     if (index) return { kind: 'file', urlPath: '/index.html', file: index };
@@ -181,6 +198,12 @@ export async function createWebServer(options: WebServerOptions): Promise<WebSer
     }
 
     const found = resolveRequest(files, pathname);
+    if (found.kind === 'redirect') {
+      res
+        .writeHead(301, { location: found.location, 'cache-control': 'no-cache' })
+        .end(method === 'HEAD' ? undefined : `Moved to ${found.location}\n`);
+      return;
+    }
     if (found.kind === 'not-found') {
       res
         .writeHead(404, {

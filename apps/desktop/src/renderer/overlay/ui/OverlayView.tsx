@@ -10,6 +10,7 @@ import {
   groupRows,
   overlayGhostPill,
   overlayWindPill,
+  overlaySocialPills,
   powerUpPills,
   routeStrip,
   workoutStrip,
@@ -187,6 +188,7 @@ export function OverlayView({
   const pills = rideState === 'idle' ? [] : powerUpPills(live?.powerUps);
   const ghost = overlayGhostPill(live);
   const wind = overlayWindPill(live);
+  const social = editMode ? { watching: null, cheer: null } : overlaySocialPills(live);
   const opacity = Number.isFinite(settings.backdropOpacity)
     ? Math.min(1, Math.max(0, settings.backdropOpacity))
     : 0.55;
@@ -222,7 +224,9 @@ export function OverlayView({
         rideState === 'idle' ||
         pills.length > 0 ||
         ghost ||
-        wind ? (
+        wind ||
+        social.watching ||
+        social.cheer ? (
           <div className="ov-status-row">
             {warnings.map((w) => (
               <div key={w.kind} className="ov-warning" data-testid="overlay-warning" role="alert">
@@ -265,6 +269,23 @@ export function OverlayView({
                 <div className="ov-backdrop" aria-hidden="true" />
                 <span className="ov-pu-text ov-text">{ghost.text}</span>
                 <span className="ov-pu-detail ov-text ov-ghost-gap">{ghost.detail}</span>
+              </div>
+            ) : null}
+            {social.cheer ? (
+              <div
+                key={social.cheer.id}
+                className="ov-powerup ov-cheer"
+                data-testid="overlay-cheer"
+              >
+                <div className="ov-backdrop" aria-hidden="true" />
+                <span className="ov-pu-text ov-text">{social.cheer.text}</span>
+                <span className="ov-pu-detail ov-text">{social.cheer.detail}</span>
+              </div>
+            ) : null}
+            {social.watching ? (
+              <div className="ov-powerup ov-watching" data-testid="overlay-watching">
+                <div className="ov-backdrop" aria-hidden="true" />
+                <span className="ov-pu-text ov-text">{social.watching}</span>
               </div>
             ) : null}
             {wind ? (

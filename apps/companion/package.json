@@ -1,0 +1,22 @@
+{
+  "name": "@freilauf/companion",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "publish:pages": "node scripts/publish.mjs",
+    "check:pages": "node scripts/publish.mjs --check",
+    "test:e2e": "node e2e/companion.e2e.mjs"
+  },
+  "dependencies": {
+    "@freilauf/p2p": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
+  }
+}

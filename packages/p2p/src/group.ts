@@ -1,4 +1,18 @@
 import {
+  CheerInbox,
+  ROLE_RESEND_MS,
+  TokenBucket,
+  cheerId,
+  decodeSocialMessage,
+  encodeCheer,
+  encodeRole,
+  isCheerKind,
+  type CheerKind,
+  type CheerSendResult,
+  type IncomingCheer,
+  type PeerRole,
+} from './cheers';
+import {
   SharedDocuments,
   type DocumentEvent,
   type LocalDocument,
@@ -123,6 +137,14 @@ export interface GroupRideDeps {
   /** Default 250 ms (4 Hz). */
   broadcastIntervalMs?: number;
   /**
+   * 'rider' (default) or 'spectator': a spectator only watches (ADR 0013). It sends no rider
+   * state (`setLocalState` is refused), tells the others its role, does not fetch shared
+   * documents, and is never one of the riders on anyone's screen.
+   */
+  role?: PeerRole;
+  /** Relays only: the namespace (default `FREILAUF_APP_ID`). Mainly for tests. */
+  appId?: string;
+  /**
    * Upper bound (UTF-8 bytes) for one outgoing shared-document message; larger documents are
    * chunked. Default 1100 (one SCTP packet), minimum 200. Mainly for tests.
    */
@@ -137,6 +159,13 @@ interface GroupRideEvents {
   log: TransportLog;
   'attack-result': AttackOutcomeEvent;
   'claim-result': ClaimOutcomeEvent;
+  cheer: IncomingCheer;
+}
+
+/** A peer in the room that watches (sent the spectator role). */
+export interface Spectator {
+  peerId: string;
+  name: string;
 }
 
 /**
@@ -189,6 +218,12 @@ export class GroupRide {
   readonly #claimInbox = new ClaimInbox();
   #claimOutbox: ClaimOutbox;
   #claimHandler: ClaimHandler | null = null;
+  readonly role: PeerRole;
+  /** Peers that announced the spectator role (their state, if any, is ignored). */
+  readonly #spectators = new Set<string>();
+  readonly #cheerInbox = new CheerInbox();
+  readonly #cheerBucket = new TokenBucket();
+  #roleSentAt = -Infinity;
 
   /** Creates a new room with a random code (and, for relay rides, a new secret) and joins it. */
   static create(name: string, deps: GroupRideDeps): Promise<GroupRide> {
@@ -229,6 +264,7 @@ export class GroupRide {
     this.name = sanitizeName(name) || 'Rider';
     this.#now = deps.now ?? Date.now;
     this.#timers = deps.timers ?? defaultTimers;
+    this.role = deps.role === 'spectator' ? 'spectator' : 'rider';
     if (deps.relay) {
       this.secret = normaliseRoomCode(deps.relay.secret ?? '');
       this.#transport = new RelayTransport({
@@ -236,6 +272,7 @@ export class GroupRide {
         trystero: deps.relay.trystero,
         relayUrls: deps.relay.relayUrls,
         relayTimeoutMs: deps.relay.relayTimeoutMs,
+        ...(deps.appId ? { appId: deps.appId } : {}),
         iceServers: deps.iceServers,
         timers: this.#timers,
         now: this.#now,
@@ -285,9 +322,20 @@ export class GroupRide {
       transport.on('message', ({ peerId, data }) => {
         const state = decodeStateMessage(data);
         if (state) {
+          // A spectator never rides: whatever it sends as state is ignored.
+          if (this.#spectators.has(peerId)) return;
           if (this.#riders.ingest(peerId, state, this.#now())) changed();
           return;
         }
+        const social = decodeSocialMessage(data);
+        if (social) {
+          if (social.type === 'role') this.#onRole(peerId);
+          else this.#onCheer(peerId, social.kind, social.id);
+          return;
+        }
+        // A spectator does not fetch documents (workouts, routes, community data) and is never
+        // a Rumble target (nobody sees it as a rider).
+        if (this.role === 'spectator') return;
         const rumble = decodeRumbleMessage(data);
         if (rumble) {
           if (rumble.type === 'rumble-ack') this.#outbox.ack(peerId, rumble);
@@ -300,6 +348,8 @@ export class GroupRide {
       }),
       transport.on('peer-left', ({ peerId }) => {
         this.#riders.remove(peerId);
+        this.#spectators.delete(peerId);
+        this.#cheerInbox.removePeer(peerId);
         this.#docs.removePeer(peerId);
         this.#inbox.removePeer(peerId);
         this.#outbox.removePeer(peerId);
@@ -310,7 +360,8 @@ export class GroupRide {
       transport.on('status', ({ peerId, status }) => {
         if (status === 'connected') {
           this.#sendTo(peerId);
-          this.#docs.peerConnected(peerId);
+          if (this.role === 'spectator') transport.send(peerId, encodeRole());
+          else this.#docs.peerConnected(peerId);
         }
         changed();
       }),
@@ -384,6 +435,7 @@ export class GroupRide {
    * keeps the previous state) if the values are invalid (NaN, out of range).
    */
   setLocalState(state: LocalRiderState): boolean {
+    if (this.role === 'spectator') return false;
     const now = this.#now();
     const { routeShape, ...broadcast } = state;
     const checked = sanitizeRiderState({ ...broadcast, name: this.name, sentAt: Math.max(1, now) });
@@ -421,6 +473,48 @@ export class GroupRide {
    */
   getPeers(): MeshPeer[] {
     return this.#transport.getPeers();
+  }
+
+  // ---- spectators and cheers (ADR 0013) ---------------------------------------------------------
+
+  /** Connected peers that watch this ride (never riders). */
+  getSpectators(): Spectator[] {
+    const peers = this.#transport.getPeers();
+    return peers
+      .filter((p) => this.#spectators.has(p.peerId) && p.status === 'connected')
+      .map((p) => ({ peerId: p.peerId, name: sanitizeName(p.name) || 'Friend' }));
+  }
+
+  /**
+   * Sends a cheer to the rider `to` (a rider of this room, not the local one). Limited to one per
+   * 5 s with bursts of 3 (receivers enforce the same per sender). Display only: it changes
+   * nothing in anyone's ride.
+   */
+  sendCheer(to: string, kind: CheerKind): CheerSendResult {
+    if (this.#left) return { ok: false, reason: 'closed' };
+    if (!isCheerKind(kind)) return { ok: false, reason: 'invalid-kind' };
+    if (!this.#riders.has(to) || this.#spectators.has(to)) {
+      return { ok: false, reason: 'not-a-rider' };
+    }
+    if (!this.#connected(to)) return { ok: false, reason: 'not-connected' };
+    const now = this.#now();
+    if (!this.#cheerBucket.take(now)) {
+      return { ok: false, reason: 'rate-limited', retryInMs: this.#cheerBucket.waitMs(now) };
+    }
+    if (!this.#transport.send(to, encodeCheer(kind, cheerId()))) {
+      return { ok: false, reason: 'not-connected' };
+    }
+    return { ok: true };
+  }
+
+  /** Milliseconds until `sendCheer` may send again (0: now). */
+  cheerWaitMs(): number {
+    return this.#cheerBucket.waitMs(this.#now());
+  }
+
+  /** A cheer for the local rider arrived (duplicates and over-limit ones are dropped). */
+  onCheer(listener: (cheer: IncomingCheer) => void): Unsubscribe {
+    return this.#events.on('cheer', listener);
   }
 
   /** Called when riders, connections, names, problems or the signalling state change. */
@@ -587,6 +681,27 @@ export class GroupRide {
     return this.#transport.getPeers().some((p) => p.peerId === peerId && p.status === 'connected');
   }
 
+  #onRole(peerId: string): void {
+    if (this.#spectators.has(peerId)) return;
+    this.#spectators.add(peerId);
+    this.#riders.remove(peerId);
+    this.#events.emit('change', undefined);
+  }
+
+  #onCheer(peerId: string, kind: CheerKind, id: string): void {
+    // Only riders are cheered; a spectator has nobody to show it to.
+    if (this.role === 'spectator' || !this.#connected(peerId)) return;
+    const now = this.#now();
+    if (!this.#cheerInbox.accept(peerId, id, now)) return;
+    this.#events.emit('cheer', {
+      from: peerId,
+      fromName: this.#peerName(peerId),
+      kind,
+      fromSpectator: this.#spectators.has(peerId),
+      at: now,
+    });
+  }
+
   #onAttack(peerId: string, msg: AttackMessage): void {
     const now = this.#now();
     const member = this.#riders.has(peerId) && this.#connected(peerId);
@@ -701,6 +816,14 @@ export class GroupRide {
   }
 
   #broadcast(): void {
+    if (this.role === 'spectator') {
+      const now = this.#now();
+      if (now - this.#roleSentAt >= ROLE_RESEND_MS) {
+        this.#roleSentAt = now;
+        this.#transport.broadcast(encodeRole());
+      }
+      return;
+    }
     const msg = this.#message();
     if (msg) this.#transport.broadcast(msg);
     this.#outbox.pump(this.#now());

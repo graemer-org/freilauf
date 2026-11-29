@@ -380,6 +380,8 @@ export class RemoteRiders {
         ...(routeGap !== null ? { sameRoute: true } : {}),
         ...(race !== 0 ? { raceOffsetM: race } : {}),
         ...(s.items ? { items: s.items } : {}),
+        // Where on their route they are, moved on with the displayed distance (spectators).
+        ...(s.route ? { route: { id: s.route.id, m: s.route.m + (distanceM - s.distanceM) } } : {}),
         stale: now - track.receivedAt > STALE_AFTER_MS,
       });
     }

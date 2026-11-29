@@ -808,3 +808,39 @@ body,
     transition: none;
   }
 }
+
+/* ───────── friends: cheers and watching (docs/companion.md) ───────── */
+
+/* A cheer: a subtle pill that slides in and fades out (the app shows each for ~3 s). */
+.ov-cheer {
+  animation: ov-cheer-in 3.2s ease-out both;
+}
+
+.ov-cheer::before {
+  display: none;
+}
+
+.ov-watching::before {
+  background: var(--ov-accent);
+}
+
+@keyframes ov-cheer-in {
+  0% {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-cheer {
+    animation: none;
+  }
+}

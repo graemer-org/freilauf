@@ -152,6 +152,8 @@ export interface GroupRider {
   raceOffsetM?: number;
   /** That rider's Rumble state (absent: their app does not support Freilauf Rumble). */
   items?: RiderItems;
+  /** The route that rider rides and where on it they are now (extrapolated), when one is sent. */
+  route?: RiderRoute;
   /** True when no update arrived for a while. */
   stale: boolean;
 }

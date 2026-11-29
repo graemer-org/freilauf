@@ -1,3 +1,4 @@
+import { cheerSummary } from '../../core/companion';
 import { useState } from 'react';
 import type { RideBest } from '../appStore';
 import {
@@ -85,6 +86,12 @@ export function SummaryScreen({ onDone, onAgain }: { onDone: () => void; onAgain
         {summary.windLabel && (
           <p className="summary-wind" data-testid="summary-wind">
             <span className="tag tag-accent">{`With wind of ${summary.windLabel}`}</span>
+          </p>
+        )}
+        {cheerSummary(summary.cheers) && (
+          <p className="summary-cheers" data-testid="summary-cheers">
+            <span aria-hidden="true">👏 </span>
+            {cheerSummary(summary.cheers)}
           </p>
         )}
         {!saved && (

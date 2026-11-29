@@ -34,6 +34,30 @@ export function overlayWindPill(
   return { text: 'Wind', detail: ind.text, kind: ind.kind };
 }
 
+/**
+ * Friends watching and the cheer of the moment (docs/companion.md): "2 watching" and, while a
+ * cheer is shown, "👏 Anna · Clap". Display only.
+ */
+export function overlaySocialPills(live: LiveState | null | undefined): {
+  watching: string | null;
+  cheer: { id: number; text: string; detail: string } | null;
+} {
+  const social = live?.social;
+  if (!social) return { watching: null, cheer: null };
+  const n = Number.isFinite(social.watching) ? Math.max(0, Math.floor(social.watching)) : 0;
+  const c = social.cheer;
+  return {
+    watching: n > 0 ? `${n} watching` : null,
+    cheer: c
+      ? {
+          id: c.id,
+          text: `${c.emoji} ${c.from}`,
+          detail: c.count > 1 ? `${c.text} ×${c.count}` : c.text,
+        }
+      : null,
+  };
+}
+
 export const MIN_WIDTH = 160;
 export const MIN_HEIGHT = 80;
 export const MAX_GROUP_ROWS = 8;

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { isEpisodeWorkoutId, workoutStats } from '@freilauf/workouts';
 import { DEFAULT_SETTINGS } from '../../../shared/contract';
 import { EpisodeDialog } from './EpisodeUi';
+import { FriendsSection } from './FriendsCircle';
 import { GhostPicker, NoRouteGhostNote } from './GhostUi';
 import { RideWithWindToggle } from './WeatherUi';
 import { GroupTab } from './GroupTab';
@@ -667,6 +668,7 @@ export function StartScreen(props: StartScreenProps) {
           onWithGroup={props.onWithGroup}
           onOpenSettings={props.onOpenSettings}
         />
+        <FriendsSection />
       </div>
       <footer className="start-bar">
         <DeviceLine onOpenDevices={props.onOpenDevices} />

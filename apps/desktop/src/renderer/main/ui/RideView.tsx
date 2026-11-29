@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BatteryBadge } from './Battery';
 import { DEVICE_KINDS, DEVICE_LABEL, describeDevice } from './deviceStatus';
+import { CheerBubbleView, WatchingBadge } from './CheerUi';
 import { GroupTab } from './GroupTab';
 import { ConnectionBanners, DeviceDots, LOST_TEXT, SimBadge } from './Header';
 import { isEditableTarget, useAppState } from './hooks';
@@ -207,6 +208,7 @@ export function RideView(props: RideViewProps) {
         </div>
         <div className="ride-top-right" role="toolbar" aria-label="Ride tools">
           {props.extras}
+          <WatchingBadge />
           <WatchRelayBadge />
           {tool(
             'devices',
@@ -235,6 +237,7 @@ export function RideView(props: RideViewProps) {
         onFinished={props.onFinished}
         onOpenWorkouts={props.onOpenWorkouts}
       />
+      <CheerBubbleView />
       {sheet && (
         <RideSheet
           sheet={sheet}

@@ -19,6 +19,7 @@ import type {
   SignallingUrlKind,
 } from '../../core/groupConnection';
 import { useShallow } from 'zustand/react/shallow';
+import { CheerButtons } from './CheerUi';
 import { formatGap, formatSpeed } from './format';
 import { startTogetherAction } from './groupShare';
 import { useApp, useAppState } from './hooks';
@@ -32,7 +33,7 @@ import type { RiderItems } from '@freilauf/p2p';
  */
 export type GroupVariant = 'full' | 'start' | 'ride';
 
-function CopyButton({
+export function CopyButton({
   text,
   label,
   testId,
@@ -91,6 +92,7 @@ export function fxTag(items: RiderItems | undefined): string | null {
 }
 
 function RiderTable() {
+  const app = useApp();
   const riders = useAppState((s) => s.live?.group?.riders ?? null);
   // Rumble: hornets around this rider hide the gaps (their own screen only).
   const hidden = useAppState((s) => gapsHidden(s.live?.powerUps));
@@ -144,6 +146,9 @@ function RiderTable() {
           <th scope="col" className="num">
             Speed
           </th>
+          <th scope="col">
+            <span className="visually-hidden">Cheer</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -175,6 +180,15 @@ function RiderTable() {
               {r.heartRateBpm === null ? '–' : `${Math.round(r.heartRateBpm)}`}
             </td>
             <td className="num">{formatSpeed(r.speedMps)}</td>
+            <td className="cheer-cell">
+              {!r.local && (
+                <CheerButtons
+                  compact
+                  name={r.name}
+                  onCheer={(kind) => void app.cheerRider(r.key, kind)}
+                />
+              )}
+            </td>
           </tr>
         ))}
       </tbody>

@@ -4,7 +4,7 @@
 // insecure context, the default (public relay) group flow up to where the
 // network is needed — with every relay unreachable, forced by a host-resolver
 // rule — and a two-rider group ride over the bundled signalling (the advanced
-// "own signalling server" fallback).
+// "own signalling server" fallback), and the phone companion page at /companion/.
 //
 // Uses the `playwright` package (not @playwright/test, which is only installed
 // for apps/desktop). Run after building:
@@ -676,6 +676,41 @@ async function weather(browser, base) {
   await context.close();
 }
 
+/**
+ * The phone companion page (apps/companion, docs/companion.md) is part of the build at
+ * /companion/: the bare path redirects, the page loads in a phone-sized context with the
+ * server's CSP and its own, without errors. Its flows are in apps/companion/e2e and the desktop
+ * e2e (companion.spec.ts).
+ */
+async function companionServed(browser, base) {
+  const bare = await fetch(`${base}/companion`, { redirect: 'manual' });
+  check(
+    'companion: /companion redirects to /companion/',
+    bare.status === 301 && bare.headers.get('location') === '/companion/',
+  );
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 851 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const problems = await watch(page, 'companion');
+  const response = await page.goto(`${base}/companion/`);
+  check(
+    'companion: served with the CSP header',
+    /connect-src 'self' ws: wss:/.test(response.headers()['content-security-policy'] ?? ''),
+  );
+  const ok = await page
+    .getByTestId('screen-welcome')
+    .waitFor({ timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  check('companion: the page opens (welcome screen)', ok);
+  check('companion: no console errors', problems.length === 0, problems.join(' | '));
+  await context.close();
+}
+
 const server = await startServer();
 const browser = await chromium.launch();
 try {
@@ -686,6 +721,7 @@ try {
   await insecureNotice(server.base, server.port);
   await scenery(browser, server.base);
   await weather(browser, server.base);
+  await companionServed(browser, server.base);
 } catch (err) {
   check('run completed', false, err instanceof Error ? (err.stack ?? err.message) : String(err));
 } finally {

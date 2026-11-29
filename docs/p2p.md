@@ -46,6 +46,9 @@ Layers inside `@freilauf/p2p`:
 | `mesh.ts`                  | Fallback: `PeerMesh`, one `RTCPeerConnection` + data channel per peer                                                                                                      |
 | `riderState.ts`            | Validation, ordering, extrapolation, smoothing, gaps                                                                                                                       |
 | `documents.ts`             | Shared documents (e.g. workouts) and synchronised start                                                                                                                    |
+| `cheers.ts`                | Spectator role and cheers in ride rooms (ADR 0013): messages, token bucket, `CheerInbox`                                                                                   |
+| `circle.ts`                | Friends' circles: circle secret, `https://…/companion/#c=…` and `freilauf://circle#…` links, derived room names and member proofs                                          |
+| `presence.ts`              | The circle's meeting point: presence records, `MeetingPoint` (ADR 0013)                                                                                                    |
 | `rumble.ts`                | Freilauf Rumble: attack and puddle-claim messages (v2), inboxes (exactly once, checks), outboxes (retries), `PuddleLedger`, `PuddleWatch`, `RoughLedger`, `roughSpan` (v3) |
 | `group.ts`                 | `GroupRide`: the API the app uses                                                                                                                                          |
 | `testing/`                 | Fake Trystero, fake WebRTC, in-memory signalling, fake clock, a harness that runs a test on both transports (`@freilauf/p2p/testing`)                                      |
@@ -289,6 +292,45 @@ rule. The `state` decoder rejects every `doc-*` message (wrong `type`), the docu
 rejects `state`, so old clients that only know `state` interoperate with new ones (they simply
 never see documents), and new clients do not send any `doc-*` traffic until something is shared.
 
+### Spectators and cheers (`role`, `cheer`) — ADR 0013
+
+A peer can enter a ride room as a **spectator** (`GroupRide.join(code, name, { role:
+'spectator', … })`) — the phone companion page does, and so does the app's **Watch**. A spectator
+sends no `state` (its `setLocalState` is refused), does not fetch shared documents and is never
+a rider: not in `getRiders()`, so not in rankings, not a Rumble target, not part of the group
+start. It tells the room what it is:
+
+```jsonc
+{ "v": 1, "type": "role", "role": "spectator" } // every 2 s, and to each peer whose channel opens
+```
+
+`getSpectators()` lists the connected peers that sent it; the app shows them as "2 watching"
+and leaves them out of "In the room". A `state` from a peer that announced the spectator role is
+ignored. Roles other than `spectator` are ignored (a rider needs no announcement).
+
+Spectators and riders can **cheer** a rider — sent to that rider only:
+
+```jsonc
+{ "v": 1, "type": "cheer", "kind": "clap", "id": "k3x9q2m1v8ab" } // kind: clap | bell | flame | allez | thumbs
+```
+
+- **Sender limit** (`sendCheer`): one cheer per 5 s, bursts of 3 (token bucket); `{ ok: false,
+reason: 'rate-limited', retryInMs }` beyond. Only riders of the room can be cheered.
+- **Receiver**: the same limit per sender is enforced again, duplicates (by `id`, last 32 per
+  sender) are dropped, unknown kinds and malformed ids are dropped, ≤ 200 bytes. `onCheer` gets
+  `{ from, fromName, kind, fromSpectator, at }`.
+- **Delivery**: fire and forget, no retries, no acknowledgement — a cheer lost on the mesh is
+  lost (exactly-once is not needed for applause).
+- **Display only.** Nothing in the ride, the recording, the FIT file or the trainer reads a cheer
+  or a spectator (`companionService.test.ts` compares recording, FIT and trainer commands with
+  and without a cheering spectator byte for byte).
+
+**Compatibility.** Both messages are new `type`s, so older apps ignore them (their `state`,
+Rumble and document decoders reject them; `groupSpectator.test.ts` checks this also against the
+frozen decoder of an older release). In an older app a spectator shows up in "In the room" as a
+connected peer that never sends a state — never as a rider. A spectator takes one of the 8 places
+of a ride room.
+
 ### Freilauf Rumble (`items`, `rumble-*`, `puddle-*`) — versions 2 and 3
 
 Additive, for Freilauf Rumble ([ADR 0008](adr/0008-rumble-items.md); version 1, the `cards`
@@ -495,23 +537,88 @@ not have to be one of the announcer's own documents. There is no "cancel" messag
   documents and out-of-order lists are ignored. The same caps apply to what the local rider may
   share (4 kinds, 16 KiB each, 32 KiB in total).
 
+## Friends' circles and the meeting point (ADR 0013)
+
+A **circle** is a long-lived shared secret for a group of friends (`circle.ts`): 23 random
+symbols of the room-code alphabet plus a check symbol (≈ 114 bits), a name, and optionally the
+circle's own relays or own signalling server. Its link carries everything in the **fragment**,
+which browsers never send to a server:
+
+```
+https://graemer-org.github.io/freilauf/companion/#c=<SECRET>&n=<name>[&r=<wss relay>…][&s=<ws(s) server>]
+freilauf://circle#c=<SECRET>&n=<name>…
+```
+
+`parseCircleLink` accepts either form, the whole message it came in, or the bare fragment, and
+reports `typo` (check symbol) or `not-a-circle`.
+
+The **meeting point** (`presence.ts`, `MeetingPoint.open`) is the circle's presence room, on the
+same transports as rides but never mixed with them:
+
+- **Relays:** app id `freilauf/circle/v1` (rides: `freilauf/group-ride/v1`), room id
+  `hex(SHA-256("freilauf/circle-room/v1:" + secret))[0..32]`, Trystero password = the secret,
+  `maxUsers` 16. The relays see SHA-256 of app id and room id — a hash of a hash of the secret —
+  and encrypted handshakes, as for rides.
+- **Own server** (when the circle names one): room `SHA-256(…)` mapped to 16 symbols (≈ 79 bits,
+  so it cannot be guessed), joined with the neutral name `member`.
+- **Proof of membership:** every peer sends `{"v":1,"t":"auth","mac":…}` =
+  HMAC-SHA-256(`"freilauf/circle-auth/v1:" + secret`, `"<from>><to>"`) (128 bits, base64url);
+  nothing else is sent to or accepted from a peer before its proof checked out. On an own server
+  — where the handshake is not encrypted — this is what keeps out someone who only knows the
+  room. Proofs are re-sent with each announcement until the peer's presence arrives (the mesh is
+  lossy); a presence that arrives while the proof is still being checked is kept and applied.
+
+Presence, sent every 5 s and on change (at most once per second):
+
+```jsonc
+{
+  "v": 1,
+  "t": "presence",
+  "p": {
+    "id": "k3x9q2m1v8abcdef", // random per installation ([a-z0-9]{8,24}), one entry per member
+    "name": "Anna", // sanitised, ≤ 24 code points
+    "state": "riding", // or "idle"; anything else counts as idle
+    "forS": 754, // seconds in this state — relative, so clocks never have to agree
+    "mode": "route", // riding only: free | route | workout | rumble | group (others dropped)
+    "route": { "name": "Alpe", "lengthM": 13800 }, // riding a route only
+    "invite": "freilauf://join/ABCDEF#…", // a ride room friends may enter (rebuilt from its parts)
+    "join": true, // with invite: friends may ride along (a group ride); else watch only
+    "watch": true, // friends may watch (on request when no invite is announced)
+    "phone": true, // the companion page
+  },
+}
+```
+
+`{"v":1,"t":"watch-req"}` asks a rider's app to open a room to watch: a solo rider whose app has
+"Let friends join or watch my rides" on opens a new ride room (relays, or the circle's server)
+on the first request, feeds it the ride's live numbers, and announces its invite (without
+`join`); it closes when the ride ends. The rider does nothing mid-ride.
+
+**Bounds.** Messages ≤ 1 KiB (an over-long presence drops route and invite first), version `v`
+other than 1 ignored, every field validated (`sanitizePresence`), at most 32 peers tracked, per
+peer 1 message/s on average (bursts of 6) and one watch request per 10 s (bursts of 2), a record
+expires 20 s after its last announcement. Nothing is stored; the list is in memory only.
+
 ## Limits
 
-| What                    | Limit                                              |
-| ----------------------- | -------------------------------------------------- |
-| Riders per room         | 8 (`room-full` for the 9th, both transports)       |
-| Signalling message size | 64 KiB (error); > 128 KiB closes the socket        |
-| Signalling rate         | burst 200, then 50 messages/s per socket           |
-| Heartbeat               | ping every 30 s, dropped if no pong                |
-| Name                    | 24 code points                                     |
-| Data-channel message    | 16 KiB (mesh and relay transport), 2 KiB for state |
-| Relay connect timeout   | 15 s, then `no-relay`                              |
-| Shared document         | 16 KiB UTF-8, kind `[a-z0-9-]`, ≤ 32 chars         |
-| Documents per rider     | 4 kinds, 32 KiB in total                           |
-| Document chunks         | ≤ 1100 bytes each (default), ≤ 128 per doc         |
-| Concurrent transfers    | 16 (all peers)                                     |
-| Serving rate per peer   | 48 KiB burst, then 24 KiB/s                        |
-| Start delay             | 0 – 10 min                                         |
+| What                    | Limit                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Riders per room         | 8 (`room-full` for the 9th, both transports)                                        |
+| Signalling message size | 64 KiB (error); > 128 KiB closes the socket                                         |
+| Signalling rate         | burst 200, then 50 messages/s per socket                                            |
+| Heartbeat               | ping every 30 s, dropped if no pong                                                 |
+| Name                    | 24 code points                                                                      |
+| Data-channel message    | 16 KiB (mesh and relay transport), 2 KiB for state                                  |
+| Relay connect timeout   | 15 s, then `no-relay`                                                               |
+| Shared document         | 16 KiB UTF-8, kind `[a-z0-9-]`, ≤ 32 chars                                          |
+| Documents per rider     | 4 kinds, 32 KiB in total                                                            |
+| Document chunks         | ≤ 1100 bytes each (default), ≤ 128 per doc                                          |
+| Concurrent transfers    | 16 (all peers)                                                                      |
+| Serving rate per peer   | 48 KiB burst, then 24 KiB/s                                                         |
+| Start delay             | 0 – 10 min                                                                          |
+| Cheers                  | 1 per 5 s, bursts of 3 (sender and per sender)                                      |
+| Meeting point           | 16 peers per relay room (8 on an own server), 32 tracked, records expire after 20 s |
+| Presence message        | 1 KiB, ≥ 1 s apart, every 5 s                                                       |
 
 A full mesh of 8 means 7 connections per rider; that is fine for a few hundred bytes per
 second each but would not scale to large groups (that would need an SFU-like relay).
@@ -589,6 +696,10 @@ timers })`; delays need the fake clock's timers and reorder messages) for data-c
   duplication and reordering. `dropped` counts lost messages.
 - `InMemorySignallingHub` — a `SignallingChannel` implementation with server semantics.
 - `FakeClock` — deterministic `now()` + timers, `advance()` / `advanceAsync()`.
+
+`circle.test.ts`, `presence.test.ts` and `groupSpectator.test.ts` cover circle links, the
+meeting point (on both transports: membership, timeouts, watch requests, a peer without the
+secret) and spectators and cheers (not a rider, limits, old decoders).
 
 `relayTransport.test.ts` covers the relay transport itself (config, names, ordering, relay
 failure fast and by timeout, reconnecting, wrong secret, no direct path, full room, limits) and
