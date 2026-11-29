@@ -205,6 +205,7 @@ export function Toggle(props: {
   checked: boolean;
   hint?: ReactNode;
   testId?: string;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
@@ -221,6 +222,7 @@ export function Toggle(props: {
           role="switch"
           data-testid={props.testId}
           checked={props.checked}
+          disabled={props.disabled}
           onChange={(e) => props.onChange(e.currentTarget.checked)}
         />
       </div>

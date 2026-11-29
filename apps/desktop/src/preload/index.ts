@@ -18,6 +18,7 @@ import type {
   LogLevel,
   OverpassReply,
   PickerDevice,
+  PushSendResult,
   RideListItem,
   SceneryFileInfo,
   Settings,
@@ -293,6 +294,10 @@ const api: FreilaufApi = {
     archive: (requestId, query) =>
       ipcRenderer.invoke(IPC.weatherArchive, requestId, query) as Promise<OverpassReply>,
     cancelArchive: (requestId) => ipcRenderer.send(IPC.weatherCancel, requestId),
+  },
+
+  push: {
+    send: (request) => ipcRenderer.invoke(IPC.pushSend, request) as Promise<PushSendResult[]>,
   },
 
   watchRelay: {

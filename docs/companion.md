@@ -6,14 +6,14 @@ for how long and what kind of ride, and can **ride along** or **watch** with one
 without a trainer, or away from their computer, open the same link on a **phone** — the
 **companion page** — watch you ride live and **cheer**.
 
-There is nothing to install and nothing to host: no account, no server of yours, no push
-service. The phone page is a plain web page (it can be added to the home screen); the apps and
+There is nothing to install and nothing to host: no account, no server of yours. The phone page is a plain web page (it can be added to the home screen); the apps and
 phones talk to each other the same way group rides do ([group-rides.md](group-rides.md)).
 
 > **Status:** new, and like group rides **not yet tried on real networks or real phones** — the
 > project's test machines cannot reach the public relay servers. Everything here is tested
 > against a local signalling server and simulated relays, the page in mobile-emulated Chromium
-> (not in Safari on an iPhone). If you try it, please report what happened
+> (not in Safari on an iPhone), notifications against a local stand-in for a push service (not
+> the real ones of Google, Apple or Mozilla). If you try it, please report what happened
 > ([Help us verify it](group-rides.md#help-us-verify-it)).
 
 - [Set up a circle](#set-up-a-circle)
@@ -22,6 +22,7 @@ phones talk to each other the same way group rides do ([group-rides.md](group-ri
 - [On a phone: iPhone](#on-a-phone-iphone)
 - [Watching and cheering](#watching-and-cheering)
 - [Chalk messages on the road](#chalk-messages-on-the-road)
+- [Notifications: "Anna is riding"](#notifications-anna-is-riding)
 - [Privacy: who sees what](#privacy-who-sees-what)
 - [Troubleshooting](#troubleshooting)
 - [Hosting the page yourself](#hosting-the-page-yourself)
@@ -155,6 +156,57 @@ elevation profile) so they can write on them — to phones only, inside the circ
 its own messages and the routes it learned in the browser's storage; **Leave this circle**
 forgets them.
 
+## Notifications: "Anna is riding"
+
+Friends can get a notification on their phone when you start a ride — **"Anna is riding · Isar
+valley · tap to watch"** — also when the companion page is closed. There is still no server of
+ours: your app sends the notification itself, through the push service of each friend's phone
+browser (this is the standard "Web Push" every browser has).
+
+**In the app (the rider).** On the start screen, under the circle's switches: **Tell friends'
+phones when I start riding** (off by default, per circle). Below it, **Phones that will be told**
+lists the phones your app knows ("Sam · Phone · refreshed today"). A minute into a **new** ride
+(not after a pause, not for a ride shorter than a minute) your app sends one notification to
+each of them — **at most once every 30 minutes per circle**. The card then says "Last told 12
+min ago. Sent to 2 phones." A phone with **your own name** is your own: it is marked and not
+told. Only the desktop app can send: in the **browser version** the switch is shown as
+unavailable (web pages may not send to push services).
+
+**On Android (Chrome).**
+
+1. Open the circle link and enter the meeting point as usual.
+2. Under **Notifications**, switch on **Notify me when friends ride** and allow notifications
+   when the browser asks.
+3. Keep the page open until it says **On. Known to Anna's app** — the subscription travels to
+   your friends' apps through the meeting point, so at least one friend's app has to be open at
+   the same time once. Their apps pass it on to the others of the circle.
+4. Done. Tapping a notification opens the page and, if the friend still rides and lets friends
+   watch, their ride.
+
+Installing the page (**Install on this phone**) is not needed on Android, but keeps it one tap
+away.
+
+**On iPhone and iPad (iOS 16.4 or later).** Safari delivers notifications only to a page added
+to the home screen:
+
+1. Open the circle link in **Safari**.
+2. Tap **Share → Add to Home Screen**, then open **Freilauf** from the home screen.
+3. The home-screen app has its own storage: **paste the circle link** once and enter your name.
+4. Under **Notifications**, switch on **Notify me when friends ride**, allow notifications, and
+   wait for **Known to …** as on Android.
+
+In Safari itself the switch is greyed out with a hint on what to do; on an iPhone with an older
+iOS the page says that notifications need iOS 16.4.
+
+**Switching off** on the phone tells friends' apps to forget it (when one of them is online in
+the meeting point); **Leave this circle** also ends the subscription. A phone that has not
+refreshed its subscription for **60 days** (the page refreshes it daily while you open it) is
+forgotten. Apps keep at most **50 phones per circle**.
+
+**Limits.** Notifications arrive within seconds to minutes, as the push services deliver them;
+one older than 20 minutes is dropped. Phones in power-saving modes may deliver late or not at
+all. Not tried on real push services yet (see the status note at the top).
+
 ## Privacy: who sees what
 
 **The link is the key.** Everyone with the circle link is in the circle, can see who is online
@@ -185,6 +237,23 @@ anything.
 **On the phone** the page keeps the circle, your name and a random member id in the browser's
 storage, nothing else. **Leave this circle** at the bottom of the page forgets the circle.
 
+**Notifications** (only when switched on, on both sides):
+
+- **Your phone's push service** — the browser vendor's (Google for Chrome on Android, Apple for
+  Safari, Mozilla for Firefox, Microsoft for Edge on Windows) — delivers them. It sees the
+  phone's push address, **when** a notification comes and the **IP address of the app that sent
+  it**, but **not the content**: the text is end-to-end encrypted for the phone. It never sees
+  the circle, its secret or its members.
+- **The circle**: the phone's push address and keys, with the name you gave, are shared with the
+  circle's apps (passed on between them) and kept until you switch off or for 60 days without a
+  refresh. Anyone holding the circle link can therefore send notifications to the circle's
+  phones — the same trust as everything else in a circle.
+- **The notification** carries the rider's name, the kind of ride, the route's name, when the
+  ride started, the rider's member id in the circle and a tag that identifies the circle without
+  revealing it — nothing else.
+- Apps only ever send to the known push services (an allowlist), so a circle member cannot make
+  your app send requests anywhere else.
+
 ## Troubleshooting
 
 | What you see                                       | What it means                                                                       | What to do                                                                                |
@@ -198,6 +267,10 @@ storage, nothing else. **Leave this circle** at the bottom of the page forgets t
 | _The circle link is damaged_ / _not a circle link_ | A character is wrong or missing, or it is a ride invite (`freilauf://join/…`).      | Copy the whole link again; ride invites go under **Group ride**.                          |
 | The page on the iPhone home screen asks for a link | Home-screen apps on iOS have their own storage.                                     | Paste the circle link once.                                                               |
 | Watching works on Wi-Fi but not on mobile data     | Some mobile networks prevent direct connections (no TURN).                          | See [NAT traversal](p2p.md#nat-traversal-caveat); a phone on Wi-Fi usually works.         |
+| _On. Waiting for a friend's app…_ (phone)          | No friend's app has the phone's subscription yet.                                   | Keep the page open while a friend's app is in the meeting point.                          |
+| The notification switch is greyed out on iPhone    | Safari delivers notifications only to the home-screen app (iOS 16.4+).              | Share → Add to Home Screen, open it from there, paste the link, switch on.                |
+| _Notifications are blocked for this page_          | Notifications were denied once.                                                     | Allow them in the browser's settings for the page, then switch on again.                  |
+| _No friend's phone to tell yet_ (app)              | No phone of the circle has reached your app.                                        | Friends switch on "Notify me when friends ride" while your app is online.                 |
 
 ## Hosting the page yourself
 
@@ -220,8 +293,8 @@ cannot connect to anyone then, of course.
 
 ## Limits
 
-- **Only while open.** Presence exists while the app or page is open — there are no
-  notifications when a friend starts riding (that would need a push service).
+- **Only while open.** Presence exists while the app or page is open; only the
+  [notification](#notifications-anna-is-riding) "Anna is riding" reaches a closed page.
 - **Up to 16 members online** at once in a meeting point (8 with an own server); everyone
   connects to everyone.
 - **A watcher takes a place** in the ride (8 in total).
@@ -229,8 +302,11 @@ cannot connect to anyone then, of course.
 - **Trust-based.** Names are not verified; anyone with the link is in.
 - **Chalk messages** reach friends only through apps that meet in the meeting point; a phone
   delivers only while the page is open.
-- Not yet: messages to a single rider, notifications and a phone remote for your own ride.
+- **Notifications** need the desktop app on the rider's side and a phone browser with Web Push
+  (on iPhone: the home-screen app, iOS 16.4+); at most once per 30 min per circle, ≤ 50 phones.
+- Not yet: messages to a single rider and a phone remote for your own ride.
 
 Technical details — wire format, limits, the decision: [p2p.md](p2p.md#friends-circles-and-the-meeting-point-adr-0013),
 [ADR 0013](adr/0013-companion-meeting-point.md); chalk messages: [p2p.md](p2p.md#chalk-messages-adr-0014),
-[ADR 0014](adr/0014-chalk-messages.md).
+[ADR 0014](adr/0014-chalk-messages.md); notifications: [p2p.md](p2p.md#push-subscriptions-adr-0015),
+[ADR 0015](adr/0015-web-push-without-backend.md).

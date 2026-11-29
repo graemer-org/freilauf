@@ -22,6 +22,7 @@ export const NO_RELAYS_SWITCH = '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 
 export async function launch(
   userData: string,
   extraArgs: string[] = [],
+  extraEnv: Record<string, string> = {},
 ): Promise<ElectronApplication> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
@@ -30,7 +31,7 @@ export async function launch(
   return electron.launch({
     args: [...electronArgs(), ...extraArgs],
     cwd: appDir,
-    env: { ...env, FREILAUF_USER_DATA: userData, FREILAUF_SIM: '1' },
+    env: { ...env, ...extraEnv, FREILAUF_USER_DATA: userData, FREILAUF_SIM: '1' },
   });
 }
 

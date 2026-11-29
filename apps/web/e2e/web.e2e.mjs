@@ -122,6 +122,16 @@ async function rideAndExport(browser, base) {
   await trainerConnected(page);
   check('the start screen renders, simulated devices connect', true);
 
+  // "Tell friends' phones" cannot work in a browser (push services refuse cross-origin requests).
+  await page.getByTestId('circle-name-input').fill('Web crew');
+  await page.getByTestId('circle-create').click();
+  await page.getByTestId('notify-unavailable').waitFor({ timeout: 5_000 });
+  check(
+    'browser version: “Tell friends’ phones” unavailable, with a reason',
+    (await page.getByTestId('pref-notify-phones').isDisabled()) &&
+      /browser version/.test(await page.getByTestId('notify-unavailable').innerText()),
+  );
+
   const pip = await page.evaluate(() => 'documentPictureInPicture' in window);
   const pipButton = await page.getByTestId('pip-toggle').count();
   check(

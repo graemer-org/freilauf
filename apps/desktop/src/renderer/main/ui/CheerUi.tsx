@@ -21,6 +21,14 @@ const EMPTY: CompanionView = {
     tally: { count: 0, names: [] },
     canWrite: false,
   },
+  push: {
+    available: false,
+    unavailable: null,
+    notify: false,
+    phones: [],
+    lastSent: null,
+    note: null,
+  },
 };
 
 /** Selects from the companion view (docs/companion.md). Same rules as `useAppState`. */

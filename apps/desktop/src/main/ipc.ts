@@ -19,6 +19,7 @@ import { isAppUrl } from './security';
 import { isDeviceKind, isPlainObject } from './settings';
 import type { SettingsStore } from './settingsStore';
 import type { WeatherClient } from './weatherClient';
+import type { PushSender } from './webPush';
 import { isAutoSelect, isBounds, isLiveState, isRecordedRide, isShortString } from './validate';
 
 export type WindowName = 'main' | 'overlay';
@@ -40,6 +41,8 @@ export interface IpcDeps {
   scenery?: { store: SceneryStore; overpass: OverpassClient };
   /** The weather of a day along routes: the archive request. */
   weather?: WeatherClient;
+  /** Web Push to friends' phones (ADR 0015). */
+  push?: PushSender;
   /** Share with my watch: the current status. */
   watchRelayStatus?(): WatchRelayStatus;
   /** Every accepted LiveState from the main window (feeds the watch relay). */
@@ -257,6 +260,15 @@ export function registerIpc(deps: IpcDeps): { lastLive(): LiveState | null } {
   on(IPC.weatherCancel, mainOnly, (_who, requestId) => {
     if (!isShortString(requestId)) return deps.log('weather.cancel: invalid request id');
     deps.weather?.cancel(requestId);
+  });
+
+  // "Tell friends' phones when I start riding" (docs/adr/0015-web-push-without-backend.md):
+  // the request is validated again in PushSender (circle secret, subscriptions, payload schema).
+  handle(IPC.pushSend, mainOnly, (_who, request) => {
+    if (!deps.push) throw new Error('push is not available');
+    if (typeof request !== 'object' || request === null || Array.isArray(request))
+      bad(IPC.pushSend);
+    return deps.push.send(request);
   });
 
   // share with my watch (settings go through settings:update)

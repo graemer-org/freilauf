@@ -650,6 +650,77 @@ are no longer offered). Deleted ids and hidden authors are refused (and their id
 8), ≤ 5/s accepted (bursts of 16), outgoing queue ≤ 200. Phones remember ≤ 300 own messages and
 ≤ 60 routes.
 
+## Push subscriptions (ADR 0015)
+
+"Anna is riding" notifications on friends' phones (`push.ts`, `pushSync.ts`; the sender is
+`apps/desktop/src/main/webPush.ts`). Members that speak the protocol add `"push":1` to their
+presence; only they are sent the messages below, handed to the sync engine before the presence
+rate limit. Older apps never announce it and never receive them.
+
+**Keys.** The circle's VAPID key pair is derived from the secret: HKDF-SHA-256(ikm = normalised
+secret, salt = `freilauf/push-vapid/v1`, info = `p256 <counter>`, 32 bytes) as the P-256 private
+scalar, the first counter (from 0) giving 1 ≤ d < n. The 65-byte public key is the page's
+`applicationServerKey` and the `k=` of the VAPID header. The circle tag in notifications is the
+first 8 bytes (hex) of SHA-256(`freilauf/push-circle/v1:<secret>`).
+
+The subscription record (validated field by field on arrival):
+
+```jsonc
+{
+  "id": "sam0000000000001", // the phone's member id: one subscription per phone and circle
+  "name": "Sam", // ≤ 24 code points
+  "updatedAt": 1795000000000, // phone's clock; refused if > 60 days old or > 1 day ahead
+  "endpoint": "https://fcm.googleapis.com/fcm/send/…", // https, known push service, ≤ 1024 chars
+  "p256dh": "BCVx…", // 65-byte uncompressed P-256 key, base64url
+  "auth": "BTBZ…", // 16 bytes, base64url
+}
+// a removal: { "id", "name", "updatedAt", "removed": true } (no endpoint, no keys)
+```
+
+Wire messages (JSON text, ≤ 8 KiB each, `v` = 1):
+
+| Message                                        | Who → whom  | Meaning                                                              |
+| ---------------------------------------------- | ----------- | -------------------------------------------------------------------- |
+| `{"t":"push-sub","s":record}`                  | phone → app | the phone's own record (its id must be the sender's member id)       |
+| `{"t":"push-ack","id":"<member id>","u":<ms>}` | app → phone | "I have the record of that `updatedAt`" — the source of "Known to …" |
+| `{"t":"push-sum","d":"<8 hex>","n":12}`        | app → app   | FNV-1a over `id:updatedAt:removed` of every record, sorted by id     |
+| `{"t":"push-set","i":0,"last":true,"s":[…]}`   | app → app   | the whole set, in ≤ 8 chunks, on a digest mismatch                   |
+
+Reconciliation: each app sends its digest to each app it meets every 30 s and 2 s after a
+change; an app whose digest differs answers with its whole set (≤ once per 10 s per peer), and
+the receiver merges and sends its digest soon after. Newest `updatedAt` per phone wins, a
+removal wins a tie. A phone offers its record to each app on meeting, on every change, and again
+after 5 min until confirmed.
+
+**Bounds.** Per circle ≤ 50 live records and ≤ 100 removals, the least recently refreshed
+evicted first; dropped 60 days after the last refresh (a phone refreshes at most daily). Inbound
+≤ 2 messages/s per peer (bursts of 12). Endpoints must be https on `fcm.googleapis.com`,
+`*.push.apple.com`, `updates.push.services.mozilla.com` or `*.notify.windows.com` (default
+port, no credentials, no fragment); loopback addresses are accepted for local tests only.
+
+**The notification** (plaintext, ≤ 3000 bytes, RFC 8291 `aes128gcm` for the subscription,
+RFC 8292 VAPID with `aud` = the endpoint's origin, `exp` ≤ 24 h, `sub` =
+`https://github.com/graemer-org/freilauf`; headers `TTL: 1200`, `Urgency: normal`,
+`Topic: <rider id>`):
+
+```jsonc
+{
+  "v": 1,
+  "type": "riding",
+  "name": "Anna",
+  "mode": "route", // free | route | workout | rumble | group
+  "route": "Isar valley", // optional
+  "since": 1795000000000, // ride start, rider's clock
+  "c": "939d219e47cef8b4", // circle tag
+  "r": "anna000000000001", // rider's member id (notification tag, watch target)
+  "watch": true, // optional: friends may watch
+}
+```
+
+Sent once per circle per 30 min, after 60 s of a new ride, sequentially (10 s timeout each);
+404/410 turn the record into a removal, 429/5xx pause that push service (`Retry-After` ≤ 1 h,
+else 10 min); nothing is retried.
+
 ## Limits
 
 | What                    | Limit                                                                               |
@@ -671,6 +742,7 @@ are no longer offered). Deleted ids and hidden authors are refused (and their id
 | Meeting point           | 16 peers per relay room (8 on an own server), 32 tracked, records expire after 20 s |
 | Presence message        | 1 KiB, ≥ 1 s apart, every 5 s                                                       |
 | Chalk messages          | 8 KiB per wire message, 4/s per peer; 2000 stored, 200 per route, 90 days           |
+| Push subscriptions      | 8 KiB per wire message; 50 phones per circle, 60 days; 1 notification / 30 min      |
 
 A full mesh of 8 means 7 connections per rider; that is fine for a few hundred bytes per
 second each but would not scale to large groups (that would need an SFU-like relay).
@@ -752,6 +824,10 @@ timers })`; delays need the fake clock's timers and reorder messages) for data-c
 `circle.test.ts`, `presence.test.ts` and `groupSpectator.test.ts` cover circle links, the
 meeting point (on both transports: membership, timeouts, watch requests, a peer without the
 secret) and spectators and cheers (not a rider, limits, old decoders).
+`push.test.ts` and `pushSync.test.ts` cover the circle's VAPID keys (against the RFC 8291 key
+pairs and Web Crypto), the endpoint allowlist, records, bounds, expiry, reconciliation between
+apps and old decoders; the RFC 8291 Appendix A vector and VAPID verification are in
+`apps/desktop/src/main/webPush.test.ts`, against a fake push service (`apps/desktop/e2e/fakePushService.ts`).
 
 `relayTransport.test.ts` covers the relay transport itself (config, names, ordering, relay
 failure fast and by timeout, reconnecting, wrong secret, no direct path, full room, limits) and

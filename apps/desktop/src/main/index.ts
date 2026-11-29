@@ -26,6 +26,7 @@ import { OverpassClient } from './overpassClient';
 import { RideStore } from './rideStore';
 import { SceneryStore } from './sceneryStore';
 import { WeatherClient } from './weatherClient';
+import { PushSender } from './webPush';
 import { helperSpawner, locateHelper } from './sensorRelay';
 import { SensorRelayController, relayInputFromLive } from './sensorRelayController';
 import type { AppOrigin } from './security';
@@ -158,6 +159,18 @@ function start(): void {
         endpoint: () => settings.get().weather.archiveUrl,
         log: (m) => weatherLog.info(m),
       });
+      const pushLog = d.scope('push');
+      // Test-only: a local fake push service (e2e). Never honoured by a packaged app.
+      const pushTestOrigin =
+        !app.isPackaged && process.env.FREILAUF_PUSH_TEST_ORIGIN
+          ? new URL(process.env.FREILAUF_PUSH_TEST_ORIGIN).origin
+          : null;
+      if (pushTestOrigin) pushLog.warn('test push origin allowed', { origin: pushTestOrigin });
+      const push = new PushSender({
+        fetch: (url, init) => net.fetch(url, init),
+        log: (m) => pushLog.info(m),
+        testOrigin: pushTestOrigin,
+      });
       const btLog = d.scope('bluetooth');
       const bt = (m: string) => btLog.info(m);
       const windowStatePath = path.join(userData, 'window-state.json');
@@ -289,6 +302,7 @@ function start(): void {
         rides,
         scenery,
         weather,
+        push,
         diag: d,
         log,
         watchRelayStatus: () => relay.status,
@@ -356,6 +370,7 @@ function start(): void {
         relay.dispose();
         scenery.overpass.cancelAll();
         weather.cancelAll();
+        push.close();
         overlay?.unregisterHotkey();
         overlay?.close();
         settings.flushSync();

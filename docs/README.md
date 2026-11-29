@@ -15,8 +15,9 @@
 - [group-rides.md](group-rides.md) — ride with friends: create a ride and send the link (no
   setup), what the public relay servers see, troubleshooting, and the advanced own-server option
 - [companion.md](companion.md) — friends' circle, meeting point and the phone companion page: see
-  who rides, ride along or watch, cheer, [chalk messages on the road](companion.md#chalk-messages-on-the-road);
-  Android and iPhone; what the relays and the page's server see
+  who rides, ride along or watch, cheer, [chalk messages on the road](companion.md#chalk-messages-on-the-road),
+  [notifications "Anna is riding"](companion.md#notifications-anna-is-riding); Android and iPhone;
+  what the relays, the push services and the page's server see
 - [power-ups.md](power-ups.md) — power-ups: collecting and earning them, what each one does, the
   fairness rule (only the race position changes, never the recording), settings
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
@@ -39,22 +40,23 @@ The rest of this page is technical: decisions, protocols and how features are bu
 
 ## Architecture decisions (`adr/`)
 
-| ADR                                              | Topic                                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| [0001](adr/0001-architecture.md)                 | Package boundaries, device/transport layers, the BLE adapter in Electron              |
-| [0002](adr/0002-virtual-shifting.md)             | Software virtual shifting via FTMS simulation parameters                              |
-| [0003](adr/0003-signalling-via-public-relays.md) | Group-ride signalling via public relays (Trystero); removal plan for the own server   |
-| [0004](adr/0004-routes.md)                       | Routes: elevation smoothing, gradient update policy, difficulty, storage, sharing     |
-| [0005](adr/0005-sensor-relay.md)                 | Share with my watch: a native helper as Bluetooth peripheral, services, packaging     |
-| [0006](adr/0006-power-ups.md)                    | Power-ups: race offset vs. recorded physics, determinism, battle-mode extension       |
-| [0007](adr/0007-card-race.md)                    | Card Race: attacks as events, signed race offset (**superseded** by 0008)             |
-| [0008](adr/0008-rumble-items.md)                 | Freilauf Rumble: feed bags, two item slots, items, compatibility with 0007's format   |
-| [0009](adr/0009-rumble-road-items.md)            | Rumble road items (energy bar, tacks, mini tool, chain, team car, rough), protocol v3 |
-| [0010](adr/0010-ghost-rider.md)                  | Ghost rider: route coordinates, continuous parts, jumps during a race, storage        |
-| [0011](adr/0011-osm-scenery.md)                  | Scenery from OpenStreetMap: fetched once on request, route-relative model, licence    |
-| [0012](adr/0012-historical-wind.md)              | Historical wind: source, privacy, attribution, physics model, like-with-like fairness |
-| [0013](adr/0013-companion-meeting-point.md)      | Friends' circles, meeting point, spectators and cheers, the static companion page     |
-| [0014](adr/0014-chalk-messages.md)               | Chalk messages on the road: circle-addressed records, reconciliation, display only    |
+| ADR                                              | Topic                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [0001](adr/0001-architecture.md)                 | Package boundaries, device/transport layers, the BLE adapter in Electron               |
+| [0002](adr/0002-virtual-shifting.md)             | Software virtual shifting via FTMS simulation parameters                               |
+| [0003](adr/0003-signalling-via-public-relays.md) | Group-ride signalling via public relays (Trystero); removal plan for the own server    |
+| [0004](adr/0004-routes.md)                       | Routes: elevation smoothing, gradient update policy, difficulty, storage, sharing      |
+| [0005](adr/0005-sensor-relay.md)                 | Share with my watch: a native helper as Bluetooth peripheral, services, packaging      |
+| [0006](adr/0006-power-ups.md)                    | Power-ups: race offset vs. recorded physics, determinism, battle-mode extension        |
+| [0007](adr/0007-card-race.md)                    | Card Race: attacks as events, signed race offset (**superseded** by 0008)              |
+| [0008](adr/0008-rumble-items.md)                 | Freilauf Rumble: feed bags, two item slots, items, compatibility with 0007's format    |
+| [0009](adr/0009-rumble-road-items.md)            | Rumble road items (energy bar, tacks, mini tool, chain, team car, rough), protocol v3  |
+| [0010](adr/0010-ghost-rider.md)                  | Ghost rider: route coordinates, continuous parts, jumps during a race, storage         |
+| [0011](adr/0011-osm-scenery.md)                  | Scenery from OpenStreetMap: fetched once on request, route-relative model, licence     |
+| [0012](adr/0012-historical-wind.md)              | Historical wind: source, privacy, attribution, physics model, like-with-like fairness  |
+| [0013](adr/0013-companion-meeting-point.md)      | Friends' circles, meeting point, spectators and cheers, the static companion page      |
+| [0014](adr/0014-chalk-messages.md)               | Chalk messages on the road: circle-addressed records, reconciliation, display only     |
+| [0015](adr/0015-web-push-without-backend.md)     | Notifications via Web Push with the rider's app as server; circle VAPID key; allowlist |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

@@ -614,6 +614,7 @@ export class App {
       defaultRelays: DEFAULT_RELAY_URLS,
       now: options.now,
       log: this.#logger.scope('companion'),
+      push: api.push ? (request) => api.push!.send(request) : null,
       onChange: (companion) => {
         // The constructor's first view is part of the initial state.
         if (this.store) this.store.setState({ companion });
@@ -2262,6 +2263,11 @@ export class App {
   setCompanionPrefs(patch: Partial<CompanionView['prefs']>): void {
     this.#companion.setPrefs(patch);
     this.#tickCompanion();
+  }
+
+  /** "Tell friends' phones when I start riding" for the active circle (ADR 0015). */
+  setNotifyPhones(on: boolean): void {
+    this.#companion.setNotifyPhones(on);
   }
 
   /** Meeting point "Join": rides along in the friend's group ride. */

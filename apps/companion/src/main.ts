@@ -29,6 +29,13 @@ import {
 } from './chalk';
 import { h, setText, svg } from './dom';
 import { cleanName, cooldownText, liveModel, memberCards } from './model';
+import {
+  availabilityText,
+  browserPushDeps,
+  parseOpenFragment,
+  PushController,
+  type PushView,
+} from './push';
 import { CompanionSession, type Watch } from './session';
 import { load, save, type Saved } from './store';
 import './styles.css';
@@ -43,6 +50,10 @@ let saved: Saved = load();
 let session: CompanionSession | null = null;
 let screen: Screen | null = null;
 let installPrompt: { prompt(): Promise<unknown> } | null = null;
+/** "Notify me when friends ride" for the stored circle. */
+let push: PushController | null = null;
+/** A tapped notification: watch this rider once they show up riding (for a little while). */
+let pendingOpen: { watch: string; circle: string; until: number } | null = null;
 
 function show(next: Screen): void {
   screen = next;
@@ -166,6 +177,7 @@ function nameScreen(circle: Circle, onDone: () => void): Screen {
               saved = { ...saved, name };
               save(saved);
               session?.rename(name);
+              push?.rename(name);
               onDone();
             },
           },
@@ -215,6 +227,7 @@ function homeScreen(s: CompanionSession): Screen {
     'Install on this phone',
   );
   const chalkNote = h('p', { class: 'hint', testid: 'chalk-summary' });
+  const notify = notifyCard();
   installBtn.addEventListener('click', () => void installPrompt?.prompt());
   const ios =
     /iPhone|iPad|iPod/.test(navigator.userAgent) &&
@@ -226,6 +239,8 @@ function homeScreen(s: CompanionSession): Screen {
     h('h2', { class: 'section' }, 'Meeting point'),
     list,
     empty,
+    h('h2', { class: 'section' }, 'Notifications'),
+    notify.el,
     h('h2', { class: 'section' }, 'Chalk on the road'),
     h(
       'div',
@@ -287,6 +302,8 @@ function homeScreen(s: CompanionSession): Screen {
                 return;
               s.close();
               session = null;
+              void push?.forget();
+              push = null;
               saved = { ...saved, circle: null };
               save(saved);
               forgetChalk();
@@ -303,6 +320,7 @@ function homeScreen(s: CompanionSession): Screen {
     update() {
       setText(status, STATUS_TEXT[s.status]);
       status.dataset['state'] = s.status;
+      notify.update();
       installBtn.hidden = installPrompt === null;
       const sent = outboxRows(s.outbox.list(Date.now()), s.routes);
       const waiting = sent.filter((r) => !r.delivered).length;
@@ -363,6 +381,88 @@ function homeScreen(s: CompanionSession): Screen {
       }
     },
   };
+}
+
+// ─────────────────────────── notifications (ADR 0015) ───────────────────────────
+
+function notifyText(v: PushView): string {
+  if (v.enabled) {
+    return v.knownTo.length > 0
+      ? `On. Known to ${v.knownTo.map((n) => `${n}’s app`).join(', ')}.`
+      : 'On. Waiting for a friend’s app to be online in the meeting point to hand it over — keep this page open for a moment then.';
+  }
+  return 'Get a notification on this phone when a friend of the circle starts a ride — from friends who switched on “Tell friends’ phones when I start riding” in their app.';
+}
+
+function notifyCard(): Screen {
+  const toggle = h('input', {
+    class: 'switch',
+    testid: 'push-toggle',
+    attrs: { type: 'checkbox', role: 'switch', 'aria-describedby': 'push-status' },
+  });
+  const status = h('p', { class: 'hint', testid: 'push-status', attrs: { id: 'push-status' } });
+  const hint = h('p', { class: 'callout', testid: 'push-hint' });
+  const error = h('p', { class: 'error', testid: 'push-error', attrs: { role: 'alert' } });
+  toggle.addEventListener('change', () => {
+    if (!push) return;
+    void (toggle.checked ? push.enable() : push.disable());
+  });
+  const el = h(
+    'div',
+    { class: 'card stack notify-card', testid: 'push-card' },
+    h(
+      'label',
+      { class: 'switch-row' },
+      h('span', { class: 'switch-label' }, 'Notify me when friends ride'),
+      toggle,
+    ),
+    status,
+    hint,
+    error,
+    h(
+      'p',
+      { class: 'hint small' },
+      'The notification goes through this browser’s push service, encrypted: it sees when, not what. Friends’ apps in the circle keep this phone’s push address until you switch this off.',
+    ),
+  );
+  return {
+    el,
+    update() {
+      const v = push?.view();
+      if (!v) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      const usable = v.availability === 'ok';
+      el.dataset['state'] = v.enabled && usable ? 'on' : usable ? 'off' : v.availability;
+      toggle.checked = v.enabled && usable;
+      toggle.disabled = !usable || v.busy;
+      setText(status, usable ? notifyText(v) : '');
+      status.hidden = !usable;
+      setText(hint, availabilityText(v.availability));
+      hint.hidden = usable;
+      setText(error, v.error ?? '');
+      error.hidden = !v.error;
+    },
+  };
+}
+
+/** After a notification tap: watch the rider as soon as they are in the meeting point riding. */
+function drivePendingOpen(): void {
+  const p = pendingOpen;
+  if (!p || !session || !push?.circleTag) return;
+  if (Date.now() > p.until || push.circleTag !== p.circle) {
+    pendingOpen = null;
+    return;
+  }
+  const card = memberCards(session.members(), Date.now()).find((c) => c.id === p.watch);
+  if (!card) return;
+  pendingOpen = null;
+  const m = session.members().find((x) => x.id === p.watch);
+  if (!card.watchable || !m) return; // riding without watching allowed: the meeting point shows them
+  session.startWatching(m);
+  show(liveScreen(session));
 }
 
 // ─────────────────────────── chalk on the road ───────────────────────────
@@ -892,7 +992,23 @@ function liveScreen(s: CompanionSession): Screen {
 
 function enter(circle: Circle): void {
   session?.close();
-  session = new CompanionSession(circle, saved.name, saved.memberId);
+  const controller = new PushController(browserPushDeps(), saved.memberId, saved.name || 'Friend');
+  push = controller;
+  controller.onChange(() => {
+    if (push !== controller) return;
+    session?.pokePush();
+    screen?.update();
+  });
+  void controller.open(circle).then(
+    () => screen?.update(),
+    () => undefined,
+  );
+  session = new CompanionSession(circle, saved.name, saved.memberId, {
+    push: {
+      own: () => (push === controller ? controller.own() : null),
+      acked: (memberId, name, updatedAt) => controller.acked(memberId, name, updatedAt),
+    },
+  });
   session.onChange(() => screen?.update());
   session.tick();
   if (!saved.name) show(nameScreen(circle, () => show(homeScreen(session!))));
@@ -908,6 +1024,12 @@ function adopt(circle: Circle): void {
 }
 
 function start(): void {
+  // A tapped notification opened the page: remember whom to watch, keep the address clean.
+  const opened = parseOpenFragment(location.hash);
+  if (opened) {
+    pendingOpen = { ...opened, until: Date.now() + 20_000 };
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   const fromLink = location.hash ? parseCircleLink(location.hash) : null;
   if (fromLink?.ok) adopt(fromLink.circle);
   else if (saved.circle) enter(saved.circle);
@@ -940,12 +1062,27 @@ window.addEventListener('pageshow', (e) => {
 });
 setInterval(() => {
   session?.tick();
+  drivePendingOpen();
   screen?.update();
 }, 250);
+// Now and then: a subscription the browser renewed is announced again.
+setInterval(() => void push?.refresh(), 10 * 60_000);
 
 if ('serviceWorker' in navigator && !import.meta.env.DEV) {
   navigator.serviceWorker.register('./sw.js').catch(() => {
     // no offline shell (e.g. a private window); the page works without it
+  });
+  // A notification tapped while the page is open (sw.js, notificationclick).
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+    const d = e.data as { type?: unknown; watch?: unknown; circle?: unknown } | null;
+    if (d?.type !== 'freilauf-open' || typeof d.watch !== 'string' || typeof d.circle !== 'string')
+      return;
+    const opened = parseOpenFragment(`#watch=${d.watch}&circle=${d.circle}`);
+    if (!opened) return;
+    pendingOpen = { ...opened, until: Date.now() + 20_000 };
+    if (session && screen && !screen.el.matches('[data-testid="screen-live"]')) {
+      show(homeScreen(session));
+    }
   });
 }
 
