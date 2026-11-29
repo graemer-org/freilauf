@@ -20,11 +20,16 @@
  * messages (≤ 8 KiB, rate-limited by ChalkSync, not by the presence limits below). Apps without
  * it never receive them — and would ignore them as unknown types.
  *
+ * Push subscriptions (ADR 0015, `pushSync.ts`) work the same way: members announcing `"push":1`
+ * exchange `push-*` messages (≤ 8 KiB, rate-limited by PushSync).
+ *
  * Everything from peers is validated field by field and bounded (`sanitizePresence`); at most
  * 32 peers are tracked; each peer may send 1 message per second on average (bursts of 6) and one
  * watch request per 10 s (bursts of 2). Nothing is stored: the list lives in memory only.
  */
 import { CHALK_PROTOCOL, isChalkWire, type ChalkLink } from './chalkSync';
+import { PUSH_PROTOCOL } from './push';
+import { isPushWire, type PushLink } from './pushSync';
 import { TokenBucket } from './cheers';
 import { circleProof, circleRooms, normaliseCircle, type Circle } from './circle';
 import type { IceServerConfig } from './ice';
@@ -86,6 +91,8 @@ export interface PresenceInfo {
   phone?: boolean;
   /** Speaks the chalk-message protocol of this version (ADR 0014). */
   chalk?: number;
+  /** Speaks the push-subscription protocol of this version (ADR 0015). */
+  push?: number;
 }
 
 function finite(v: unknown, min: number, max: number): v is number {
@@ -149,6 +156,10 @@ export function sanitizePresence(value: unknown): PresenceInfo | null {
   const chalk = v['chalk'];
   if (typeof chalk === 'number' && Number.isInteger(chalk) && chalk >= 1 && chalk <= 99) {
     out.chalk = chalk;
+  }
+  const push = v['push'];
+  if (typeof push === 'number' && Number.isInteger(push) && push >= 1 && push <= 99) {
+    out.push = push;
   }
   return out;
 }
@@ -246,6 +257,8 @@ export interface MeetingPointOptions {
   presence: LocalPresence;
   /** Announce and accept the chalk-message protocol (ADR 0014). */
   chalk?: boolean;
+  /** Announce and accept the push-subscription protocol (ADR 0015). */
+  push?: boolean;
 }
 
 interface PeerRecord {
@@ -264,6 +277,7 @@ interface PeerRecord {
 interface MeetingPointEvents {
   change: undefined;
   chalk: { peerId: string; data: string };
+  push: { peerId: string; data: string };
   'watch-request': WatchRequest;
   log: TransportLog;
   failure: TransportFailure;
@@ -296,6 +310,7 @@ export class MeetingPoint {
   #failure: TransportFailure | null = null;
   #off: Unsubscribe[] = [];
   readonly #chalk: boolean;
+  readonly #push: boolean;
 
   /** Opens the circle's meeting point. Rejects with a `GroupError` like `GroupRide.join`. */
   static async open(
@@ -325,6 +340,7 @@ export class MeetingPoint {
     this.#name = sanitizeName(options.name) || 'Friend';
     this.#presence = { ...options.presence };
     this.#chalk = options.chalk === true;
+    this.#push = options.push === true;
     this.#now = deps.now ?? Date.now;
     this.#timers = deps.timers ?? defaultTimers;
     this.#announceMs = deps.announceIntervalMs ?? PRESENCE_ANNOUNCE_MS;
@@ -431,6 +447,7 @@ export class MeetingPoint {
       ...(p.watch ? { watch: true } : {}),
       ...(p.phone ? { phone: true } : {}),
       ...(this.#chalk ? { chalk: CHALK_PROTOCOL } : {}),
+      ...(this.#push ? { push: PUSH_PROTOCOL } : {}),
     };
     return (
       sanitizePresence(info) ?? { id: this.memberId, name: this.#name, state: 'idle', forS: 0 }
@@ -495,6 +512,19 @@ export class MeetingPoint {
     return this.#transport.send(peerId, data);
   }
 
+  /** Push-protocol messages from proven members (only with `push: true`). */
+  onPush(listener: (m: { peerId: string; data: string }) => void): Unsubscribe {
+    return this.#events.on('push', listener);
+  }
+
+  /** Sends a push-protocol message to a proven, connected member that speaks it. */
+  sendPush(peerId: string, data: string): boolean {
+    if (this.#closed || !this.#push || !isPushWire(data)) return false;
+    const rec = this.#peers.get(peerId);
+    if (!rec?.authed || !rec.info?.push || !this.#connected(peerId)) return false;
+    return this.#transport.send(peerId, data);
+  }
+
   onWatchRequest(listener: (request: WatchRequest) => void): Unsubscribe {
     return this.#events.on('watch-request', listener);
   }
@@ -553,6 +583,12 @@ export class MeetingPoint {
     if (isChalkWire(data)) {
       if (this.#chalk && rec.authed && rec.info?.chalk) {
         this.#events.emit('chalk', { peerId, data });
+      }
+      return;
+    }
+    if (isPushWire(data)) {
+      if (this.#push && rec.authed && rec.info?.push) {
+        this.#events.emit('push', { peerId, data });
       }
       return;
     }
@@ -658,6 +694,20 @@ export function meetingPointChalkLink(mp: MeetingPoint): ChalkLink {
         .map((m) => ({ peerId: m.peerId, memberId: m.id, name: m.name, phone: m.phone === true })),
     send: (peerId, raw) => mp.sendChalk(peerId, raw),
     onMessage: (listener) => mp.onChalk(({ peerId, data }) => listener(peerId, data)),
+    onPeers: (listener) => mp.onChange(listener),
+  };
+}
+
+/** The meeting point as PushSync sees it: proven members announcing the push protocol. */
+export function meetingPointPushLink(mp: MeetingPoint): PushLink {
+  return {
+    peers: () =>
+      mp
+        .getMembers()
+        .filter((m) => (m.push ?? 0) >= PUSH_PROTOCOL)
+        .map((m) => ({ peerId: m.peerId, memberId: m.id, name: m.name, phone: m.phone === true })),
+    send: (peerId, raw) => mp.sendPush(peerId, raw),
+    onMessage: (listener) => mp.onPush(({ peerId, data }) => listener(peerId, data)),
     onPeers: (listener) => mp.onChange(listener),
   };
 }

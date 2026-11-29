@@ -8,7 +8,10 @@ import {
   draftChalk,
   GroupRide,
   meetingPointChalkLink,
+  meetingPointPushLink,
   MeetingPoint,
+  PushSync,
+  type PushSubscriptionRecord,
   parseInvite,
   type ChalkStyle,
   type CheerKind,
@@ -31,6 +34,11 @@ export interface SessionDeps {
   openMeetingPoint?: typeof MeetingPoint.open;
   joinRoom?: typeof GroupRide.join;
   now?: () => number;
+  /** "Notify me when friends ride" (push.ts): what to announce, and who confirmed it. */
+  push?: {
+    own(): PushSubscriptionRecord | null;
+    acked(memberId: string, name: string, updatedAt: number): void;
+  } | null;
 }
 
 export class Watch {
@@ -80,7 +88,9 @@ export class CompanionSession {
   #closed = false;
   #since: number;
   #listeners = new Set<() => void>();
-  #deps: Required<SessionDeps>;
+  #deps: Required<Omit<SessionDeps, 'push'>>;
+  #pushDeps: SessionDeps['push'];
+  #push: PushSync | null = null;
   watch: Watch | null = null;
   /** Chalk messages written here, kept until delivered (and expired), and the circle's routes. */
   readonly outbox: ChalkOutbox;
@@ -96,6 +106,7 @@ export class CompanionSession {
       joinRoom: deps.joinRoom ?? ((c, n, d) => GroupRide.join(c, n, d)),
       now: deps.now ?? Date.now,
     };
+    this.#pushDeps = deps.push ?? null;
     this.#since = this.#deps.now();
     const stored = loadChalk(this.#deps.now());
     this.outbox = stored.outbox;
@@ -172,6 +183,8 @@ export class CompanionSession {
       this.#mp = null;
       this.#chalk?.close();
       this.#chalk = null;
+      this.#push?.close();
+      this.#push = null;
       this.status = 'retrying';
       this.#retryAt = now + RETRY_MS;
     }
@@ -209,6 +222,7 @@ export class CompanionSession {
           name: this.name,
           presence: { state: 'idle', since: this.#since, phone: true },
           chalk: true,
+          push: true,
         },
         {},
       );
@@ -238,6 +252,18 @@ export class CompanionSession {
           this.#emit();
         }
       });
+      this.#push?.close();
+      const pushDeps = this.#pushDeps;
+      if (pushDeps) {
+        const push = new PushSync({
+          link: meetingPointPushLink(mp),
+          role: 'phone',
+          own: () => pushDeps.own(),
+          now: this.#deps.now,
+        });
+        push.onAcked((a) => pushDeps.acked(a.memberId, a.name, a.updatedAt));
+        this.#push = push;
+      }
       mp.onChange(() => this.#emit());
       mp.onFailure(() => {
         this.status = 'retrying';
@@ -250,6 +276,11 @@ export class CompanionSession {
       this.#opening = false;
       this.#emit();
     }
+  }
+
+  /** The phone's push record changed: announce it now. */
+  pokePush(): void {
+    this.#push?.poke();
   }
 
   rename(name: string): void {
@@ -328,6 +359,8 @@ export class CompanionSession {
     this.#closed = true;
     this.#chalk?.close();
     this.#chalk = null;
+    this.#push?.close();
+    this.#push = null;
     this.stopWatching();
     this.#mp?.close();
     this.#mp = null;

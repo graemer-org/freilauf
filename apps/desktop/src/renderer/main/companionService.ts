@@ -3,6 +3,10 @@
  * circle's meeting point while the app is open, a room friends can watch a solo ride in (opened
  * when one of them asks), watching a friend from the app, and the cheers that arrive.
  *
+ * It also keeps the circle's phones for "Tell friends' phones when I start riding" (ADR 0015):
+ * subscriptions arrive over the meeting point (PushSync) and the main process sends the
+ * notification once a new ride has lasted a minute.
+ *
  * None of this reaches the ride: cheers and spectators never touch the ride controller, the
  * recording or the trainer (companionService.test.ts checks it with a real RideController).
  */
@@ -16,7 +20,10 @@ import {
   draftChalk,
   parseChalkBook,
   parseCircleLink,
+  PUSH_PROTOCOL,
+  PushSync,
   type ChalkBook,
+  type PushLink,
   type ChalkLink,
   type ChalkStyle,
   type RouteCatalogueEntry,
@@ -33,7 +40,7 @@ import {
   type PresenceRideMode,
 } from '@freilauf/p2p';
 import { routeBaseId } from '@freilauf/routes';
-import type { LiveSocial, LiveState } from '../../shared/contract';
+import type { LiveSocial, LiveState, PushSendRequest, PushSendResult } from '../../shared/contract';
 import {
   CHALK_STORAGE_KEY,
   ChalkFeed,
@@ -58,6 +65,15 @@ import {
   type MeetingPointRow,
 } from '../core/companion';
 import type { ScopedLog } from '../core/logger';
+import {
+  agoText,
+  phoneRows,
+  pushDue,
+  PushStore,
+  pushTargets,
+  RidePushTrigger,
+  type PhoneRow,
+} from '../core/push';
 import type { KeyValueStorage } from '../core/workoutLibrary';
 
 /** What the service needs from a meeting point (`MeetingPoint` of @freilauf/p2p). */
@@ -76,6 +92,9 @@ export interface MeetingPointLike {
   /** Chalk messages (ADR 0014); absent on meeting points that do not carry them. */
   onChalk?(listener: (m: { peerId: string; data: string }) => void): () => void;
   sendChalk?(peerId: string, data: string): boolean;
+  /** Push subscriptions (ADR 0015); absent on meeting points that do not carry them. */
+  onPush?(listener: (m: { peerId: string; data: string }) => void): () => void;
+  sendPush?(peerId: string, data: string): boolean;
   close(): void;
 }
 
@@ -157,6 +176,22 @@ export interface ChalkView {
   canWrite: boolean;
 }
 
+/** "Tell friends' phones when I start riding" for the active circle (ADR 0015). */
+export interface PushView {
+  /** This app can send (the desktop app; not the browser version). */
+  available: boolean;
+  /** Why not, in one line (null when available). */
+  unavailable: string | null;
+  /** The switch, for the active circle. */
+  notify: boolean;
+  /** The circle's phones this app knows (own phone marked, not notified). */
+  phones: PhoneRow[];
+  /** "12 min ago" (null: never). */
+  lastSent: string | null;
+  /** What happened the last time ("Sent to 2 phones."), or why nothing was sent. */
+  note: string | null;
+}
+
 export interface CompanionView {
   circles: { id: string; name: string; link: string; appLink: string; ownServer: boolean }[];
   activeId: string | null;
@@ -174,6 +209,7 @@ export interface CompanionView {
   tally: CheerTally;
   spectate: SpectateView | null;
   chalk: ChalkView;
+  push: PushView;
 }
 
 export type ChalkWriteResult = { ok: true; id: string } | { ok: false; message: string };
@@ -189,7 +225,13 @@ export interface CompanionDeps {
   timers?: Timers;
   log?: ScopedLog;
   onChange: (view: CompanionView) => void;
+  /** Sends a riding notification through the main process (null: this host cannot). */
+  push?: ((request: PushSendRequest) => Promise<PushSendResult[]>) | null;
 }
+
+/** Shown where sending is not possible (the browser version). */
+export const PUSH_UNAVAILABLE_IN_BROWSER =
+  'Not available in the browser version: web pages may not send to push services. Use the desktop app.';
 
 const RETRY_MS = 30_000;
 const ASK_TIMEOUT_MS = 20_000;
@@ -242,6 +284,12 @@ export class CompanionService {
   readonly #chalkFeed = new ChalkFeed();
   readonly #passTracker = new ChalkPassTracker();
   #roadCache: { key: string; items: RoadChalk[] } | null = null;
+  // push to friends' phones
+  readonly #push: PushStore;
+  readonly #pushTrigger = new RidePushTrigger();
+  #pushSync: PushSync | null = null;
+  #pushOff: (() => void)[] = [];
+  #pushNote: string | null = null;
 
   constructor(deps: CompanionDeps) {
     this.#deps = deps;
@@ -255,6 +303,7 @@ export class CompanionService {
     }
     this.#book = parseChalkBook(raw, this.#now());
     this.#bookSaved = this.#book.revision;
+    this.#push = new PushStore(deps.storage, this.#now());
     this.#feed.muted = this.#store.data.prefs.muteCheers;
     this.#since = this.#now();
     this.#view = this.#compute();
@@ -306,6 +355,7 @@ export class CompanionService {
     // Its chalk messages go too (they belong to that circle).
     this.#book.forgetCircle(id);
     this.#saveBook(true);
+    this.#push.forget(id);
     this.#refresh();
   }
 
@@ -319,6 +369,15 @@ export class CompanionService {
     this.#feed.muted = this.#store.data.prefs.muteCheers;
     if (patch.presence === false) this.#closeMeetingPoint();
     if (patch.allowWatch === false) this.#closeWatchRoom();
+    this.#refresh();
+  }
+
+  /** "Tell friends' phones when I start riding" for the active circle. */
+  setNotifyPhones(on: boolean): void {
+    const circle = this.#store.active;
+    if (!circle) return;
+    this.#push.setNotify(circle.id, on);
+    this.#deps.log?.info('notify phones', { on });
     this.#refresh();
   }
 
@@ -339,6 +398,7 @@ export class CompanionService {
     this.#feed.reset();
     this.#chalkFeed.reset();
     this.#passTracker.reset();
+    this.#pushTrigger.rideStarted();
     this.#refresh();
   }
 
@@ -537,6 +597,136 @@ export class CompanionService {
     this.#chalkSync = null;
   }
 
+  // ───────────── friends' phones (ADR 0015) ─────────────
+
+  #openPushSync(mp: MeetingPointLike, circleId: string): void {
+    this.#closePushSync();
+    const onPush = mp.onPush?.bind(mp);
+    const sendPush = mp.sendPush?.bind(mp);
+    if (!onPush || !sendPush) return;
+    const link: PushLink = {
+      peers: () =>
+        mp
+          .getMembers()
+          .filter((m) => (m.push ?? 0) >= PUSH_PROTOCOL)
+          .map((m) => ({
+            peerId: m.peerId,
+            memberId: m.id,
+            name: m.name,
+            phone: m.phone === true,
+          })),
+      send: sendPush,
+      onMessage: (listener) => onPush(({ peerId, data }) => listener(peerId, data)),
+      onPeers: (listener) => mp.onChange(listener),
+    };
+    const sync = new PushSync({
+      link,
+      role: 'member',
+      store: this.#push.circle(circleId).subs,
+      now: this.#now,
+      ...(this.#deps.timers ? { timers: this.#deps.timers } : {}),
+    });
+    this.#pushSync = sync;
+    this.#pushOff = [
+      sync.onChanged(() => {
+        this.#push.save();
+        this.#refresh();
+      }),
+    ];
+  }
+
+  #closePushSync(): void {
+    for (const off of this.#pushOff) off();
+    this.#pushOff = [];
+    this.#pushSync?.close();
+    this.#pushSync = null;
+  }
+
+  /** A new ride has lasted a minute: one notification per circle that wants it (≤ 1 per 30 min). */
+  #notifyPhones(ctx: CompanionContext): void {
+    const send = this.#deps.push;
+    const now = this.#now();
+    const memberId = this.#store.data.memberId;
+    const prefs = this.#store.data.prefs;
+    for (const circleId of this.#push.notifying()) {
+      const circle = this.#store.data.circles.find((c) => c.id === circleId);
+      if (!circle) continue;
+      const cp = this.#push.circle(circleId);
+      const isActive = circleId === this.#store.active?.id;
+      if (!send) continue;
+      if (!pushDue(cp.lastSentAt, now)) {
+        this.#deps.log?.info('phones not notified: already told within 30 min');
+        if (isActive) this.#pushNote = 'Friends’ phones were told less than 30 minutes ago.';
+        continue;
+      }
+      const targets = pushTargets(cp.subs.live(now), ctx.name, memberId);
+      if (targets.length === 0) {
+        if (isActive) this.#pushNote = 'No friend’s phone to tell yet.';
+        continue;
+      }
+      cp.lastSentAt = now;
+      this.#push.save();
+      const request: PushSendRequest = {
+        circleSecret: circle.secret,
+        subscriptions: targets,
+        payload: {
+          name: ctx.name || 'Rider',
+          mode: ctx.mode,
+          ...(ctx.route ? { route: ctx.route.name } : {}),
+          since: this.#since,
+          r: memberId,
+          ...(prefs.presence && prefs.allowWatch && isActive ? { watch: true as const } : {}),
+        },
+      };
+      this.#deps.log?.info('telling friends’ phones', { phones: targets.length });
+      send(request).then(
+        (results) => {
+          let gone = 0;
+          for (const r of results) {
+            if (r.outcome === 'gone' && cp.subs.remove(r.id, this.#now())) gone++;
+          }
+          const sent = results.filter((r) => r.outcome === 'sent').length;
+          this.#deps.log?.info('friends’ phones told', { sent, gone, total: results.length });
+          if (gone > 0) {
+            this.#push.save();
+            if (isActive) this.#pushSync?.poke();
+          }
+          if (isActive) {
+            this.#pushNote =
+              sent > 0
+                ? `Sent to ${sent} ${sent === 1 ? 'phone' : 'phones'}.`
+                : 'Could not reach the phones’ push services this time.';
+          }
+          this.#refresh();
+        },
+        (err: unknown) => {
+          this.#deps.log?.warn('could not tell friends’ phones', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          if (isActive) this.#pushNote = 'Could not send to friends’ phones.';
+          this.#refresh();
+        },
+      );
+    }
+    this.#refresh();
+  }
+
+  #pushView(): PushView {
+    const circle = this.#store.active;
+    const available = typeof this.#deps.push === 'function';
+    const now = this.#now();
+    const ctxName = this.#ctx?.name ?? '';
+    const cp = circle && this.#push.has(circle.id) ? this.#push.circle(circle.id) : null;
+    return {
+      available,
+      unavailable: available ? null : PUSH_UNAVAILABLE_IN_BROWSER,
+      notify: cp?.notify ?? false,
+      phones: cp ? phoneRows(cp.subs.live(now), ctxName, this.#store.data.memberId, now) : [],
+      lastSent: cp && cp.lastSentAt > 0 ? agoText(now - cp.lastSentAt) : null,
+      note: this.#pushNote,
+    };
+  }
+
   /** Cheers of the ride so far (for the summary). */
   get tally(): CheerTally {
     return this.#feed.tally;
@@ -625,6 +815,7 @@ export class CompanionService {
     this.#driveWatchRoom(ctx);
     this.#driveSpectate();
     this.#drivePassing(ctx);
+    if (this.#pushTrigger.tick(ctx.rideState, this.#now())) this.#notifyPhones(ctx);
     this.#chalkFeed.tick(this.#now());
     this.#saveBook();
     this.#feed.tick(this.#now());
@@ -634,6 +825,7 @@ export class CompanionService {
 
   dispose(): void {
     this.#saveBook(true);
+    this.#push.save();
     this.#closeChalkSync();
     this.#disposed = true;
     this.stopWatching();
@@ -680,6 +872,7 @@ export class CompanionService {
         name: ctx.name,
         presence: this.#presence(ctx),
         chalk: true,
+        push: true,
       })
       .then(
         (mp) => {
@@ -695,6 +888,7 @@ export class CompanionService {
           this.#mp = mp;
           this.#mpCircleId = circleId;
           this.#openChalkSync(mp, circleId);
+          this.#openPushSync(mp, circleId);
           this.#mpOff = [
             mp.onChange(() => this.#refresh()),
             mp.onWatchRequest((r) => {
@@ -730,6 +924,7 @@ export class CompanionService {
 
   #closeMeetingPoint(): void {
     this.#closeChalkSync();
+    this.#closePushSync();
     for (const off of this.#mpOff) off();
     this.#mpOff = [];
     this.#mp?.close();
@@ -919,6 +1114,7 @@ export class CompanionService {
       tally: this.#feed.tally,
       spectate: this.#spectateView(),
       chalk: this.#chalkView(),
+      push: this.#pushView(),
     };
   }
 

@@ -54,6 +54,8 @@ export const IPC = {
   weatherArchive: 'weather:archive',
   weatherCancel: 'weather:cancel',
 
+  pushSend: 'push:send',
+
   watchRelayStatus: 'watch-relay:status',
   /** main → main window */
   watchRelayStatusChanged: 'watch-relay:status-changed',

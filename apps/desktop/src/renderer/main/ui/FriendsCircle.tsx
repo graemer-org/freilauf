@@ -268,6 +268,65 @@ function SpectatePanel() {
   );
 }
 
+/** "Tell friends' phones when I start riding" and the phones that will be told (ADR 0015). */
+function NotifyPhones() {
+  const app = useApp();
+  const push = useCompanion((c) => c.push);
+  return (
+    <div className="notify-phones" data-testid="notify-phones">
+      <Toggle
+        label="Tell friends’ phones when I start riding"
+        hint="A minute into a new ride, your app sends “Anna is riding” to the phones in this circle that asked for it — at most once every 30 minutes. It goes encrypted through each phone’s push service, which sees when, not what."
+        checked={push.notify && push.available}
+        disabled={!push.available}
+        testId="pref-notify-phones"
+        onChange={(on) => app.setNotifyPhones(on)}
+      />
+      {!push.available && push.unavailable && (
+        <p className="hint" data-testid="notify-unavailable">
+          {push.unavailable}
+        </p>
+      )}
+      {push.available && push.notify && (
+        <div className="notify-list" data-testid="notify-list">
+          <span className="room-label">Phones that will be told</span>
+          {push.phones.length === 0 ? (
+            <p className="hint" data-testid="notify-no-phones">
+              No phone yet. Friends switch on “Notify me when friends ride” on the circle’s page on
+              their phone; it reaches your app through the meeting point.
+            </p>
+          ) : (
+            <ul className="list meeting-list">
+              {push.phones.map((p) => (
+                <li
+                  key={p.id}
+                  className="meeting-row"
+                  data-testid="notify-phone"
+                  data-name={p.name}
+                  data-own={p.own ? 'true' : 'false'}
+                >
+                  <span className="meeting-dot" aria-hidden="true" />
+                  <span className="meeting-text">
+                    <strong>{p.name}</strong>
+                    <span className="hint">
+                      {p.own ? 'Your name — not told (your own phone)' : `Phone · ${p.refreshed}`}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {(push.lastSent || push.note) && (
+            <p className="hint" data-testid="notify-last">
+              {push.lastSent && `Last told ${push.lastSent}.`} {push.note}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Start screen: the friends' circle, its meeting point and the switches. */
 export function FriendsSection() {
   const app = useApp();
@@ -352,6 +411,7 @@ export function FriendsSection() {
                 testId="pref-show-chalk"
                 onChange={(on) => app.setCompanionPrefs({ showChalk: on })}
               />
+              <NotifyPhones />
             </div>
             <div className="button-row circle-actions">
               <a className="link" href={COMPANION_GUIDE_URL} target="_blank" rel="noreferrer">

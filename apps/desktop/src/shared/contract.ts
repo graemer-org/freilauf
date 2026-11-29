@@ -658,6 +658,40 @@ export interface RideListItem {
 }
 
 /** Exposed by the preload script as `window.freilauf` in both windows. */
+/**
+ * "Tell friends' phones when I start riding" (ADR 0015): one notification for one circle, sent
+ * by the main process (the renderer's CSP and CORS keep it from reaching push services).
+ */
+export interface PushSendRequest {
+  /** The circle's secret: main derives the VAPID key and the circle tag from it. */
+  circleSecret: string;
+  /** The phones' subscriptions (≤ 50; validated again in main). */
+  subscriptions: unknown[];
+  /** What the notification says (main adds the circle tag `c`). */
+  payload: {
+    name: string;
+    mode: 'free' | 'route' | 'workout' | 'rumble' | 'group';
+    route?: string;
+    since: number;
+    r: string;
+    watch?: true;
+  };
+}
+
+/**
+ * sent: the push service accepted it; gone: 404/410, forget the subscription; backoff: 429/5xx
+ * or that service is backing off; failed: network error, timeout or another status; refused: not
+ * a valid subscription or not on a known push service.
+ */
+export type PushSendOutcome = 'sent' | 'gone' | 'backoff' | 'failed' | 'refused';
+
+export interface PushSendResult {
+  /** The subscription's id (the phone's member id). */
+  id: string;
+  outcome: PushSendOutcome;
+  status?: number;
+}
+
 export interface FreilaufApi {
   /** True when started with FREILAUF_SIM=1: use simulated devices. */
   readonly simMode: boolean;
@@ -753,6 +787,14 @@ export interface FreilaufApi {
      */
     archive(requestId: string, query: string): Promise<OverpassReply>;
     cancelArchive(requestId: string): void;
+  };
+
+  /**
+   * Web Push to friends' phones (ADR 0015). Absent in the browser build: push services do not
+   * allow cross-origin requests from web pages.
+   */
+  push?: {
+    send(request: PushSendRequest): Promise<PushSendResult[]>;
   };
 
   /** Share with my watch (desktop on Windows; the browser build reports it as unavailable). */

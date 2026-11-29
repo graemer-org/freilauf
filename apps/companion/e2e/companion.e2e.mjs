@@ -7,7 +7,10 @@
 // - two phones open the same circle link: the secret leaves the address bar, each asks for a
 //   name, and each sees the other in the meeting point ("On a phone"); a phone never offers
 //   Watch for a phone;
-// - offline, the page still opens from the service worker's cache.
+// - offline, the page still opens from the service worker's cache;
+// - "Notify me when friends ride": offered (off) on an Android phone; on an iPhone in the browser
+//   the switch is disabled and the page explains installing first; the service worker carries
+//   the push handlers. (Subscribing and delivery: apps/desktop/e2e/push.spec.ts.)
 //
 //   node apps/companion/e2e/companion.e2e.mjs
 // The watch-and-cheer flow with the desktop app is apps/desktop/e2e/companion.spec.ts.
@@ -116,14 +119,24 @@ try {
   const secret = body + ALPHABET[sum % ALPHABET.length];
   const fragment = `c=${secret}&n=Tuesday%20crew&s=${encodeURIComponent(signalling.url)}`;
 
-  const phone = async (label) => {
+  const phone = async (label, notifications = false) => {
     const context = await browser.newContext({ ...devices['Pixel 7'] });
+    // Headless Chromium answers "denied" for notifications; a phone that was never asked says
+    // "default" (the page then offers the switch).
+    if (notifications) {
+      await context.addInitScript(() =>
+        Object.defineProperty(Notification, 'permission', {
+          get: () => 'default',
+          configurable: true,
+        }),
+      );
+    }
     const page = await context.newPage();
     return { context, page, problems: watchProblems(page, label) };
   };
 
   // ── the page itself ──
-  const a = await phone('phone A');
+  const a = await phone('phone A', true);
   const res = await a.page.goto(site.base);
   check('page served', res?.status() === 200);
   const csp = await a.page
@@ -200,6 +213,56 @@ try {
     'status: connected',
     (await a.page.getByTestId('status').getAttribute('data-state')) === 'ready',
   );
+
+  // Notifications: offered on Android, off until switched on.
+  const pushCard = a.page.getByTestId('push-card');
+  await pushCard.waitFor();
+  await a.page.waitForFunction(
+    () => document.querySelector('[data-testid="push-card"]')?.getAttribute('data-state') === 'off',
+  );
+  check(
+    'notifications: offered, off by default',
+    !(await a.page.getByTestId('push-toggle').isDisabled()) &&
+      !(await a.page.getByTestId('push-toggle').isChecked()),
+  );
+  const swCode = await (await a.page.request.get(new URL('sw.js', site.base).href)).text();
+  check(
+    'service worker handles push and notification taps',
+    /addEventListener\("push"/.test(swCode) &&
+      /addEventListener\("notificationclick"/.test(swCode) &&
+      /installPushHandlers\(self\)/.test(swCode),
+  );
+  // Phone B never allowed notifications (headless Chromium blocks them): it says so.
+  await b.page.getByTestId('push-card').waitFor();
+  await b.page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="push-card"]')?.getAttribute('data-state') === 'denied',
+  );
+  check(
+    'notifications blocked: switch disabled, how to allow explained',
+    (await b.page.getByTestId('push-toggle').isDisabled()) &&
+      /blocked/.test(await b.page.getByTestId('push-hint').innerText()),
+  );
+  // An iPhone in the browser: no switch, but how to install.
+  const iphone = await browser.newContext({ ...devices['iPhone 13'] });
+  const ip = await iphone.newPage();
+  const ipProblems = watchProblems(ip, 'iPhone');
+  await ip.goto(`${site.base}#${fragment}`);
+  await ip.getByTestId('name-input').fill('Ivy');
+  await ip.getByTestId('name-save').click();
+  await ip.getByTestId('push-card').waitFor();
+  await ip.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="push-card"]')?.getAttribute('data-state') ===
+      'ios-install',
+  );
+  check(
+    'iPhone in the browser: switch disabled, “Add to Home Screen” explained',
+    (await ip.getByTestId('push-toggle').isDisabled()) &&
+      /Add to Home Screen/.test(await ip.getByTestId('push-hint').innerText()),
+  );
+  await iphone.close();
+  check('iPhone page without errors', ipProblems.length === 0, ipProblems.join(' | '));
 
   // Reload: circle and name are remembered (no fragment needed).
   await a.page.reload();
