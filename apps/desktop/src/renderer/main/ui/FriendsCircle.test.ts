@@ -17,12 +17,20 @@ function view(overrides: Partial<CompanionView> = {}): CompanionView {
   return {
     circles: [],
     activeId: null,
-    prefs: { presence: false, allowWatch: false, muteCheers: false },
+    prefs: { presence: false, allowWatch: false, muteCheers: false, showChalk: true },
     meetingPoint: { status: 'no-circle', note: null, members: [] },
     watching: [],
     bubble: null,
     tally: { count: 0, names: [] },
     spectate: null,
+    chalk: {
+      shown: true,
+      revision: 0,
+      route: null,
+      pill: null,
+      tally: { count: 0, names: [] },
+      canWrite: false,
+    },
     ...overrides,
   };
 }
@@ -102,7 +110,7 @@ describe('meeting point on the start screen', () => {
       view({
         circles: [circle],
         activeId: 'c1',
-        prefs: { presence: true, allowWatch: true, muteCheers: false },
+        prefs: { presence: true, allowWatch: true, muteCheers: false, showChalk: true },
         meetingPoint: {
           status: 'ready',
           note: null,
@@ -143,7 +151,7 @@ describe('meeting point on the start screen', () => {
       view({
         circles: [circle],
         activeId: 'c1',
-        prefs: { presence: true, allowWatch: false, muteCheers: false },
+        prefs: { presence: true, allowWatch: false, muteCheers: false, showChalk: true },
         meetingPoint: { status: 'ready', note: null, members: [] },
         spectate: {
           memberId: 'a',

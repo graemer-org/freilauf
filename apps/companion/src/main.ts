@@ -9,13 +9,25 @@
  * be added as screens or live-view sections without touching the others.
  */
 import {
+  CHALK_STYLES,
+  CHALK_TEXT_MAX,
   CHEER_KINDS,
   CHEER_LABELS,
   parseCircleLink,
+  sanitizeChalkText,
+  type ChalkStyle,
   type Circle,
   type CheerKind,
 } from '@freilauf/p2p';
-import { h, setText } from './dom';
+import {
+  forgetChalk,
+  outboxRows,
+  pointLabel,
+  profileGeometry,
+  routeCards,
+  type OutboxRowModel,
+} from './chalk';
+import { h, setText, svg } from './dom';
 import { cleanName, cooldownText, liveModel, memberCards } from './model';
 import { CompanionSession, type Watch } from './session';
 import { load, save, type Saved } from './store';
@@ -202,6 +214,7 @@ function homeScreen(s: CompanionSession): Screen {
     { class: 'btn small', testid: 'install', attrs: { type: 'button', hidden: '' } },
     'Install on this phone',
   );
+  const chalkNote = h('p', { class: 'hint', testid: 'chalk-summary' });
   installBtn.addEventListener('click', () => void installPrompt?.prompt());
   const ios =
     /iPhone|iPad|iPod/.test(navigator.userAgent) &&
@@ -213,6 +226,27 @@ function homeScreen(s: CompanionSession): Screen {
     h('h2', { class: 'section' }, 'Meeting point'),
     list,
     empty,
+    h('h2', { class: 'section' }, 'Chalk on the road'),
+    h(
+      'div',
+      { class: 'card stack chalk-card' },
+      h(
+        'p',
+        {},
+        'Write a short message on the road of a route — your friends see it painted on the tarmac when they ride past.',
+      ),
+      chalkNote,
+      h(
+        'button',
+        {
+          class: 'btn primary',
+          testid: 'chalk-open',
+          attrs: { type: 'button' },
+          on: { click: () => show(routesScreen(s)) },
+        },
+        'Write on the road',
+      ),
+    ),
     h(
       'footer',
       { class: 'foot' },
@@ -255,6 +289,7 @@ function homeScreen(s: CompanionSession): Screen {
               session = null;
               saved = { ...saved, circle: null };
               save(saved);
+              forgetChalk();
               show(welcomeScreen(null));
             },
           },
@@ -269,6 +304,17 @@ function homeScreen(s: CompanionSession): Screen {
       setText(status, STATUS_TEXT[s.status]);
       status.dataset['state'] = s.status;
       installBtn.hidden = installPrompt === null;
+      const sent = outboxRows(s.outbox.list(Date.now()), s.routes);
+      const waiting = sent.filter((r) => !r.delivered).length;
+      setText(
+        chalkNote,
+        sent.length === 0
+          ? ''
+          : waiting > 0
+            ? `${waiting} of your messages ${waiting === 1 ? 'is' : 'are'} waiting to be delivered.`
+            : `Your ${sent.length === 1 ? 'message was' : `${sent.length} messages were`} delivered.`,
+      );
+      chalkNote.hidden = sent.length === 0;
       const cards = memberCards(s.members(), Date.now());
       empty.hidden = cards.length > 0 || s.status !== 'ready';
       const seen = new Set<string>();
@@ -315,6 +361,327 @@ function homeScreen(s: CompanionSession): Screen {
           rows.delete(id);
         }
       }
+    },
+  };
+}
+
+// ─────────────────────────── chalk on the road ───────────────────────────
+
+const STYLE_LABEL: Record<ChalkStyle, string> = {
+  white: 'White',
+  yellow: 'Yellow',
+  pink: 'Pink',
+  blue: 'Blue',
+  green: 'Green',
+};
+
+function backButton(label: string, onClick: () => void): HTMLButtonElement {
+  return h(
+    'button',
+    {
+      class: 'back',
+      testid: 'back',
+      attrs: { type: 'button', 'aria-label': label },
+      on: { click: onClick },
+    },
+    '‹',
+  );
+}
+
+/** Your messages and their delivery state ("Waiting to be delivered", "Delivered to Anna"). */
+function outboxList(): { el: HTMLUListElement; update(rows: OutboxRowModel[]): void } {
+  const el = h('ul', { class: 'outbox', testid: 'outbox' });
+  return {
+    el,
+    update(rows) {
+      const key = rows.map((r) => `${r.id}:${r.state}`).join('|');
+      if (el.dataset['key'] === key) return;
+      el.dataset['key'] = key;
+      el.replaceChildren(
+        ...rows.map((r) =>
+          h(
+            'li',
+            {
+              class: 'outbox-row',
+              testid: 'outbox-row',
+              attrs: { 'data-state': r.delivered ? 'delivered' : 'waiting', 'data-text': r.text },
+            },
+            h('span', { class: 'outbox-text' }, r.text),
+            h('span', { class: 'detail' }, r.where),
+            h(
+              'span',
+              {
+                class: `outbox-state${r.delivered ? ' is-delivered' : ''}`,
+                testid: 'outbox-state',
+              },
+              r.state,
+            ),
+          ),
+        ),
+      );
+    },
+  };
+}
+
+function routesScreen(s: CompanionSession): Screen {
+  const list = h('ul', { class: 'members routes', testid: 'chalk-routes' });
+  const empty = h(
+    'p',
+    { class: 'empty', testid: 'chalk-routes-empty' },
+    'No routes yet. Routes appear here once a friend’s Freilauf app is online in the meeting point — their routes are then remembered on this phone.',
+  );
+  const mine = outboxList();
+  const mineTitle = h('h2', { class: 'section' }, 'Your messages');
+  const el = h(
+    'section',
+    { class: 'screen', testid: 'screen-routes' },
+    header(
+      'Write on the road',
+      'Pick a route your friends ride.',
+      backButton('Back to the meeting point', () => show(homeScreen(s))),
+    ),
+    list,
+    empty,
+    mineTitle,
+    mine.el,
+    h(
+      'p',
+      { class: 'hint' },
+      'Messages wait on this phone until a friend’s app is online in the meeting point while this page is open; their apps pass them on to the rest of the circle. They expire after 90 days.',
+    ),
+  );
+  return {
+    el,
+    update() {
+      const cards = routeCards(s.routes, s.outbox.list(Date.now()));
+      empty.hidden = cards.length > 0;
+      const key = cards.map((c) => `${c.id}:${c.detail}:${c.mine}`).join('|');
+      if (list.dataset['key'] !== key) {
+        list.dataset['key'] = key;
+        list.replaceChildren(
+          ...cards.map((c) => {
+            const li = h(
+              'li',
+              { class: 'member route-row', testid: 'chalk-route', attrs: { 'data-name': c.name } },
+              h(
+                'div',
+                { class: 'member-text' },
+                h('strong', {}, c.name),
+                h('span', { class: 'detail' }, c.detail),
+                c.mine > 0 ? h('span', { class: 'status' }, `${c.mine} from you`) : null,
+              ),
+              h(
+                'button',
+                {
+                  class: 'btn primary small',
+                  testid: 'chalk-route-open',
+                  attrs: { type: 'button' },
+                  on: { click: () => show(routeScreen(s, c.id)) },
+                },
+                'Choose',
+              ),
+            );
+            return li;
+          }),
+        );
+      }
+      const rows = outboxRows(s.outbox.list(Date.now()), s.routes);
+      mine.update(rows);
+      mineTitle.hidden = rows.length === 0;
+    },
+  };
+}
+
+const PROFILE_W = 340;
+const PROFILE_H = 140;
+
+function routeScreen(s: CompanionSession, routeId: string): Screen {
+  const known = s.routes.get(routeId);
+  if (!known) return routesScreen(s);
+  const route = known.route;
+  const geo = profileGeometry(route.profile, PROFILE_W, PROFILE_H);
+  let at: number | null = null;
+  let style: ChalkStyle = 'white';
+  const marker = svg('line', {
+    class: 'pick-line',
+    x1: '0',
+    x2: '0',
+    y1: '0',
+    y2: String(PROFILE_H),
+  });
+  const dot = svg('circle', { class: 'pick-dot', r: '6', cx: '0', cy: '0' });
+  const pick = svg('g', { class: 'pick', visibility: 'hidden' }, marker, dot);
+  const mineMarks = svg('g', { class: 'mine-marks' });
+  const plot = svg(
+    'svg',
+    {
+      class: 'profile',
+      viewBox: `0 0 ${PROFILE_W} ${PROFILE_H}`,
+      preserveAspectRatio: 'none',
+      role: 'img',
+      'aria-label': `Elevation profile of ${route.name}. Tap where to write.`,
+    },
+    svg('path', { class: 'profile-area', d: geo.area }),
+    svg('path', { class: 'profile-line', d: geo.line, 'vector-effect': 'non-scaling-stroke' }),
+    mineMarks,
+    pick,
+  );
+  const where = h(
+    'p',
+    { class: 'pick-label', testid: 'chalk-point', attrs: { 'aria-live': 'polite' } },
+    'Tap the profile where your message should be.',
+  );
+  const profileBox = h(
+    'div',
+    {
+      class: 'profile-box',
+      testid: 'chalk-profile',
+      attrs: { role: 'button', tabindex: '0', 'aria-label': 'Choose a point on the route' },
+    },
+    plot,
+  );
+  const choose = (t: number) => {
+    at = Math.max(0, Math.min(1, t));
+    const x = at * PROFILE_W;
+    marker.setAttribute('x1', x.toFixed(1));
+    marker.setAttribute('x2', x.toFixed(1));
+    dot.setAttribute('cx', x.toFixed(1));
+    dot.setAttribute('cy', geo.yAt(at).toFixed(1));
+    pick.setAttribute('visibility', 'visible');
+    setText(where, pointLabel(route, at));
+    profileBox.dataset['at'] = (at * route.lengthM).toFixed(0);
+    refresh();
+    input.focus({ preventScroll: true });
+  };
+  profileBox.addEventListener('click', (e) => {
+    const r = profileBox.getBoundingClientRect();
+    if (r.width > 0) choose((e.clientX - r.left) / r.width);
+  });
+  profileBox.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      choose((at ?? 0.5) + (e.key === 'ArrowRight' ? step : -step));
+    }
+  });
+  const input = h('input', {
+    testid: 'chalk-text',
+    attrs: {
+      type: 'text',
+      maxlength: String(CHALK_TEXT_MAX),
+      autocomplete: 'off',
+      enterkeyhint: 'send',
+      placeholder: 'Auf geht’s!',
+      'aria-label': 'Your message',
+    },
+  });
+  const count = h('span', { class: 'hint count', attrs: { 'aria-live': 'polite' } });
+  const swatches = CHALK_STYLES.map((st) => {
+    const b = h('button', {
+      class: `swatch chalk-${st}`,
+      testid: `chalk-style-${st}`,
+      attrs: {
+        type: 'button',
+        'aria-label': STYLE_LABEL[st],
+        'aria-pressed': String(st === style),
+      },
+    });
+    b.addEventListener('click', () => {
+      style = st;
+      for (const [i, x] of swatches.entries())
+        x.setAttribute('aria-pressed', String(CHALK_STYLES[i] === style));
+    });
+    return b;
+  });
+  const write = h(
+    'button',
+    { class: 'btn primary', testid: 'chalk-write', attrs: { type: 'submit' } },
+    'Write on the road',
+  );
+  const feedback = h('p', { class: 'hint', testid: 'chalk-feedback', attrs: { role: 'status' } });
+  const mine = outboxList();
+  const refresh = () => {
+    const clean = sanitizeChalkText(input.value);
+    setText(count, `${CHALK_TEXT_MAX - [...clean].length} left`);
+    write.disabled = at === null || clean === '';
+  };
+  input.addEventListener('input', refresh);
+  const form = h(
+    'form',
+    {
+      class: 'card stack',
+      on: {
+        submit: (e) => {
+          e.preventDefault();
+          if (at === null) return;
+          const res = s.writeChalk(route.id, at * route.lengthM, input.value, style);
+          if (!res.ok) {
+            setText(feedback, res.message);
+            return;
+          }
+          input.value = '';
+          refresh();
+          setText(
+            feedback,
+            'Saved on this phone. It is delivered as soon as a friend’s app is online in the meeting point.',
+          );
+          navigator.vibrate?.(20);
+          screen?.update();
+        },
+      },
+    },
+    h('label', { class: 'label' }, 'Your message', input),
+    h(
+      'div',
+      { class: 'compose-row' },
+      h(
+        'div',
+        { class: 'swatches', attrs: { role: 'group', 'aria-label': 'Chalk colour' } },
+        ...swatches,
+      ),
+      count,
+    ),
+    write,
+    feedback,
+  );
+  const el = h(
+    'section',
+    { class: 'screen', testid: 'screen-route' },
+    header(
+      route.name,
+      `${(route.lengthM / 1000).toFixed(1)} km${known.by.length ? ` · ${known.by.join(', ')}` : ''}`,
+      backButton('Back to the routes', () => show(routesScreen(s))),
+    ),
+    h('div', { class: 'card stack' }, profileBox, where),
+    form,
+    h('h2', { class: 'section' }, 'Your messages on this route'),
+    mine.el,
+  );
+  refresh();
+  return {
+    el,
+    update() {
+      const entries = s.outbox.list(Date.now()).filter((e) => e.m.routeId === route.id);
+      const key = entries.map((e) => e.m.id).join(',');
+      if (mineMarks.dataset['key'] !== key) {
+        mineMarks.dataset['key'] = key;
+        mineMarks.replaceChildren(
+          ...entries.map((e) => {
+            const t = Math.min(1, e.m.atM / route.lengthM);
+            const x = (t * PROFILE_W).toFixed(1);
+            const y = geo.yAt(t);
+            return svg('line', {
+              class: `mine-mark chalk-${e.m.style ?? 'white'}`,
+              x1: x,
+              x2: x,
+              y1: (y - 16).toFixed(1),
+              y2: (y - 5).toFixed(1),
+              'vector-effect': 'non-scaling-stroke',
+            });
+          }),
+        );
+      }
+      mine.update(outboxRows(entries, s.routes));
     },
   };
 }

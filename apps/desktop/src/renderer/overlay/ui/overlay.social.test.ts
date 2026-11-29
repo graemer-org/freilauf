@@ -22,3 +22,16 @@ describe('overlay: watching and cheers (docs/companion.md)', () => {
     });
   });
 });
+
+describe('overlay: chalk message passed (ADR 0014)', () => {
+  it('a pill with the text, control characters removed; absent on old data', () => {
+    const live = {
+      ...PLACEHOLDER_LIVE,
+      social: { watching: 0, cheer: null, chalk: { id: 2, text: '✎ Anna: Auf\u0007 geht’s!' } },
+    };
+    expect(overlaySocialPills(live).chalk).toEqual({ id: 2, text: '✎ Anna: Auf  geht’s!' });
+    expect(
+      overlaySocialPills({ ...live, social: { watching: 1, cheer: null } }).chalk,
+    ).toBeUndefined();
+  });
+});

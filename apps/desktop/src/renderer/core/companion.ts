@@ -31,12 +31,15 @@ export interface CompanionPrefs {
   allowWatch: boolean;
   /** Cheers are not shown (still counted for the summary). */
   muteCheers: boolean;
+  /** Chalk messages are drawn on the road (ADR 0014). They are still received and passed on. */
+  showChalk: boolean;
 }
 
 export const DEFAULT_COMPANION_PREFS: CompanionPrefs = {
   presence: false,
   allowWatch: false,
   muteCheers: false,
+  showChalk: true,
 };
 
 export interface StoredCircle extends Circle {
@@ -113,7 +116,7 @@ export function parseCompanionData(raw: string | null): CompanionData {
   const prefs = v['prefs'];
   if (typeof prefs === 'object' && prefs !== null) {
     const p = prefs as Record<string, unknown>;
-    for (const key of ['presence', 'allowWatch', 'muteCheers'] as const) {
+    for (const key of ['presence', 'allowWatch', 'muteCheers', 'showChalk'] as const) {
       if (typeof p[key] === 'boolean') data.prefs[key] = p[key];
     }
   }

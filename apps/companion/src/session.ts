@@ -4,15 +4,21 @@
  * as the desktop app (@freilauf/p2p); the relay library is loaded on first use.
  */
 import {
+  ChalkSync,
+  draftChalk,
   GroupRide,
+  meetingPointChalkLink,
   MeetingPoint,
   parseInvite,
+  type ChalkStyle,
   type CheerKind,
   type CheerSendResult,
   type Circle,
   type GroupRider,
   type MeetingPointMember,
 } from '@freilauf/p2p';
+import { loadChalk, saveChalk, type RouteCache } from './chalk';
+import type { ChalkOutbox } from '@freilauf/p2p';
 
 const RETRY_MS = 10_000;
 const ASK_TIMEOUT_MS = 20_000;
@@ -76,6 +82,10 @@ export class CompanionSession {
   #listeners = new Set<() => void>();
   #deps: Required<SessionDeps>;
   watch: Watch | null = null;
+  /** Chalk messages written here, kept until delivered (and expired), and the circle's routes. */
+  readonly outbox: ChalkOutbox;
+  readonly routes: RouteCache;
+  #chalk: ChalkSync | null = null;
 
   constructor(circle: Circle, name: string, memberId: string, deps: SessionDeps = {}) {
     this.circle = circle;
@@ -87,6 +97,58 @@ export class CompanionSession {
       now: deps.now ?? Date.now,
     };
     this.#since = this.#deps.now();
+    const stored = loadChalk(this.#deps.now());
+    this.outbox = stored.outbox;
+    this.routes = stored.routes;
+  }
+
+  /** Routes of the circle are known (from a rider's app, now or earlier). */
+  get canWrite(): boolean {
+    return this.routes.list().length > 0;
+  }
+
+  /** Writes a chalk message into the outbox; it goes out when a rider's app is online. */
+  writeChalk(
+    routeId: string,
+    atM: number,
+    text: string,
+    style: ChalkStyle,
+  ): { ok: true } | { ok: false; message: string } {
+    const d = draftChalk(
+      { routeId, atM, text, style },
+      { name: this.name || 'Friend', memberId: this.memberId },
+      this.#deps.now(),
+    );
+    if (!d.ok)
+      return {
+        ok: false,
+        message:
+          d.reason === 'empty' ? 'Write something first.' : 'That route cannot be written on.',
+      };
+    const added = this.outbox.add(d.message, this.#deps.now());
+    if (!added.ok) {
+      return {
+        ok: false,
+        message:
+          added.reason === 'limit'
+            ? 'You have 30 messages on this route already.'
+            : 'That message cannot be written.',
+      };
+    }
+    this.#save();
+    this.#chalk?.poke();
+    this.#emit();
+    return { ok: true };
+  }
+
+  removeChalk(id: string): void {
+    this.outbox.remove(id);
+    this.#save();
+    this.#emit();
+  }
+
+  #save(): void {
+    saveChalk({ outbox: this.outbox, routes: this.routes });
   }
 
   onChange(fn: () => void): () => void {
@@ -108,6 +170,8 @@ export class CompanionSession {
     const now = this.#deps.now();
     if (this.#mp?.closed) {
       this.#mp = null;
+      this.#chalk?.close();
+      this.#chalk = null;
       this.status = 'retrying';
       this.#retryAt = now + RETRY_MS;
     }
@@ -144,6 +208,7 @@ export class CompanionSession {
           memberId: this.memberId,
           name: this.name,
           presence: { state: 'idle', since: this.#since, phone: true },
+          chalk: true,
         },
         {},
       );
@@ -153,6 +218,26 @@ export class CompanionSession {
       }
       this.#mp = mp;
       this.status = 'ready';
+      this.#chalk?.close();
+      const sync = new ChalkSync({
+        link: meetingPointChalkLink(mp),
+        store: this.outbox.syncStore(),
+        role: 'outbox',
+        now: this.#deps.now,
+      });
+      this.#chalk = sync;
+      sync.onDelivered((d) => {
+        if (this.outbox.confirm(d.ids, d.memberId, d.name)) {
+          this.#save();
+          this.#emit();
+        }
+      });
+      sync.onCatalogue((c) => {
+        if (this.routes.merge(c.name, c.routes, this.#deps.now())) {
+          this.#save();
+          this.#emit();
+        }
+      });
       mp.onChange(() => this.#emit());
       mp.onFailure(() => {
         this.status = 'retrying';
@@ -241,6 +326,8 @@ export class CompanionSession {
 
   close(): void {
     this.#closed = true;
+    this.#chalk?.close();
+    this.#chalk = null;
     this.stopWatching();
     this.#mp?.close();
     this.#mp = null;

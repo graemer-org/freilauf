@@ -7,12 +7,20 @@ import { useAppState } from './hooks';
 const EMPTY: CompanionView = {
   circles: [],
   activeId: null,
-  prefs: { presence: false, allowWatch: false, muteCheers: false },
+  prefs: { presence: false, allowWatch: false, muteCheers: false, showChalk: true },
   meetingPoint: { status: 'no-circle', note: null, members: [] },
   watching: [],
   bubble: null,
   tally: { count: 0, names: [] },
   spectate: null,
+  chalk: {
+    shown: true,
+    revision: 0,
+    route: null,
+    pill: null,
+    tally: { count: 0, names: [] },
+    canWrite: false,
+  },
 };
 
 /** Selects from the companion view (docs/companion.md). Same rules as `useAppState`. */

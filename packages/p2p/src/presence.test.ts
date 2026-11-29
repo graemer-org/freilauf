@@ -291,3 +291,91 @@ describe.each(TEST_TRANSPORTS)('MeetingPoint (%s)', (kind) => {
     anna.close();
   });
 });
+
+describe.each(TEST_TRANSPORTS)('chalk messages over the meeting point (%s)', (kind) => {
+  const secret = generateCircleSecret();
+  const circle = { name: 'Crew', secret };
+
+  async function settle(clock: FakeClock, ms = 1500) {
+    for (let t = 0; t < ms; t += 50) {
+      await clock.advanceAsync(50);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  it('apps that speak it reconcile; an app without it keeps working and never gets them', async () => {
+    const { ChalkBook, bookSyncStore, draftChalk } = await import('./chalk');
+    const { ChalkSync, chalkBatches } = await import('./chalkSync');
+    const { meetingPointChalkLink } = await import('./presence');
+    const clock = new FakeClock(Date.UTC(2026, 10, 29, 18));
+    const net = network(kind, clock);
+    const open = (memberId: string, name: string, peer: string, chalk: boolean) =>
+      MeetingPoint.open(
+        { circle, memberId, name, presence: idle(clock.now()), chalk },
+        net.deps(peer),
+      );
+    const anna = await open('anna000001', 'Anna', 'peer-a', true);
+    const ben = await open('ben0000001', 'Ben', 'peer-b', true);
+    const old = await open('old0000001', 'Olga', 'peer-o', false);
+    const books = [new ChalkBook(null, clock.now()), new ChalkBook(null, clock.now())];
+    const syncs = [anna, ben].map(
+      (mp, i) =>
+        new ChalkSync({
+          link: meetingPointChalkLink(mp),
+          store: bookSyncStore(books[i]!, 'c1'),
+          role: 'member',
+          timers: clock.timers,
+          now: clock.now,
+        }),
+    );
+    const d = draftChalk(
+      { routeId: 'builtin-rolling-loop', atM: 250, text: 'Auf geht’s!' },
+      { name: 'Anna', memberId: 'anna000001' },
+      clock.now(),
+    );
+    if (!d.ok) throw new Error('draft');
+    books[0]!.addOwn('c1', d.message, clock.now());
+    syncs[0]!.poke();
+    await settle(clock, 6000);
+    expect(books[1]!.get(d.message.id)?.m.text).toBe('Auf geht’s!');
+    // Everyone still sees everyone; the old app is just not a chalk peer.
+    expect(old.getMembers().map((m) => m.name)).toEqual(['Anna', 'Ben']);
+    expect(anna.getMembers().find((m) => m.name === 'Olga')?.chalk).toBeUndefined();
+    expect(anna.getMembers().find((m) => m.name === 'Ben')?.chalk).toBe(1);
+    expect(
+      meetingPointChalkLink(anna)
+        .peers()
+        .map((p) => p.name),
+    ).toEqual(['Ben']);
+    const olga = anna.getMembers().find((m) => m.name === 'Olga')!;
+    expect(anna.sendChalk(olga.peerId, chalkBatches([d.message])[0]!)).toBe(false);
+    for (const s of syncs) s.close();
+    for (const mp of [anna, ben, old]) mp.close();
+  });
+});
+
+describe('old apps and chalk messages', () => {
+  it('the meeting-point decoder of step 1 ignores every chalk message type', async () => {
+    const { chalkBatches, catalogueMessages } = await import('./chalkSync');
+    const record = {
+      v: 1 as const,
+      id: 'abcdefghij1234',
+      routeId: 'builtin-rolling-loop',
+      atM: 5,
+      text: 'Hi',
+      author: 'Anna',
+      authorId: 'anna000001',
+      createdAt: Date.now(),
+    };
+    const samples = [
+      `{"v":1,"t":"chalk-sum","d":"${'0'.repeat(128)}","n":0}`,
+      '{"v":1,"t":"chalk-ids","b":0,"i":0,"last":true,"ids":[]}',
+      '{"v":1,"t":"chalk-ack","ids":["abcdefghij1234"]}',
+      ...chalkBatches([record]),
+      ...catalogueMessages([
+        { id: 'builtin-rolling-loop', name: 'Loop', lengthM: 12_000, loop: true, profile: [1, 2] },
+      ]),
+    ];
+    for (const raw of samples) expect(decodeMeetingPointMessage(raw)).toBeNull();
+  });
+});

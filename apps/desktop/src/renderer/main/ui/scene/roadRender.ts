@@ -28,6 +28,7 @@ import {
 import { formatGrade, hash01, valueNoise } from './sceneMath';
 import type { GradeSign } from './routeSample';
 import { GATE_DRAW_M, type PowerUpSceneFrame, type RiderFx } from './powerUpScene';
+import { ChalkTextures, drawChalkOnRoad, type RoadChalkDraw } from './chalkRoad';
 import {
   type PlacedBuilding,
   roofOf,
@@ -123,6 +124,8 @@ export interface RoadFrame {
   hideGaps?: boolean;
   /** Stored scenery of the route (buildings, land cover, water, town signs); absent = none. */
   scenery?: SceneryModel | null;
+  /** Chalk messages on the road ahead (ADR 0014), farthest first; absent = none. */
+  chalk?: readonly RoadChalkDraw[];
 }
 
 interface FogColours {
@@ -203,6 +206,9 @@ export class RoadRenderer {
   drawnBuildings = 0;
   drawnTrees = 0;
   sceneryShown = false;
+  /** Chalk messages drawn in the last frame (test hook data-chalk). */
+  drawnChalk = 0;
+  private readonly chalkTextures = new ChalkTextures();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -345,8 +351,10 @@ export class RoadRenderer {
     this.silhouette(f.camera, hy, p);
     this.ground(hy, fog);
 
+    this.drawnChalk = 0;
     for (let level = FOG_LEVELS - 1; level >= 0; level--) {
       this.roadLevel(f, level, hy, fog);
+      if (f.chalk && f.chalk.length > 0) this.chalkLevel(f, level, p);
       this.objectsLevel(f, level, fog);
     }
 
@@ -583,6 +591,25 @@ export class RoadRenderer {
         }
       }
     }
+  }
+
+  /** Chalk messages lying on the asphalt of this fog level (by their near end). */
+  private chalkLevel(f: RoadFrame, level: number, p: ScenePalette): void {
+    const items = f.chalk!.filter(
+      (c) => fogLevel(Math.max(CAMERA.nearM, c.aheadM + CAMERA.backM), FOG_LEVELS) === level,
+    );
+    if (items.length === 0) return;
+    this.drawnChalk += drawChalkOnRoad(
+      this.ctx,
+      this.strip,
+      this.vp,
+      f.camera,
+      this.dpr,
+      items,
+      this.chalkTextures,
+      p.dark,
+      this.family,
+    );
   }
 
   // ─────────── roadside ───────────

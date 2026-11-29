@@ -10,6 +10,8 @@ export * from './documents';
 export * from './cheers';
 export * from './circle';
 export * from './presence';
+export * from './chalk';
+export * from './chalkSync';
 export { defaultTimers, type Timers, type Unsubscribe } from './runtime';
 // Self-hosted signalling (advanced fallback; see docs/adr/0003-signalling-via-public-relays.md).
 export * from './transports/selfHosted';

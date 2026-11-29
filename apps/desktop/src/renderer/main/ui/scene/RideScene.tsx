@@ -5,6 +5,8 @@ import { isEditableTarget, useApp } from '../hooks';
 import { routeTrackOf, sceneScenery } from '../routesApi';
 import { OSM_ATTRIBUTION } from '@freilauf/routes';
 import { unwrappedDistance } from './RoadScene';
+import { chalkRouteId } from '@freilauf/p2p';
+import { chalkInView } from '../../../core/chalk';
 import { buildPalette } from './palette';
 import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
@@ -426,7 +428,19 @@ function startScene(
     frame.scenery = scenery && routeOffset !== null ? scenery : null;
     frame.routeM = routeOffset !== null ? frame.distanceM + routeOffset : 0;
     frame.powerUps = boost.update(frame.distanceM, t);
-    const boostKey = `${frame.powerUps.gates.map((g) => Math.round(g)).join(',')}|${frame.powerUps.effect}|${frame.powerUps.phase}|${frame.powerUps.flash >= 0}|${rumbleKey(frame.powerUps.rumble)}|${frame.others.map((o) => (o.fx ? `${o.fx.hit}${o.fx.cape}${o.fx.protected}${o.fx.repair}` : '')).join(',')}`;
+    // Chalk messages ahead on this road (ADR 0014): small marks on the road surface.
+    const chalkRoute = app.store.getState().companion?.chalk?.route;
+    const chalkItems =
+      track && routeOffset !== null && chalkRoute && chalkRoute.routeId === chalkRouteId(track.id)
+        ? chalkRoute.items
+        : null;
+    frame.chalk = chalkItems
+      ? chalkInView(chalkItems, frame.routeM ?? 0, {
+          lengthM: track!.totalDistanceM,
+          loop: track!.loop,
+        }).map((v) => ({ aheadM: v.aheadM, style: v.item.style }))
+      : undefined;
+    const boostKey = `${(frame.chalk ?? []).map((c) => Math.round(c.aheadM)).join(',')}|${frame.powerUps.gates.map((g) => Math.round(g)).join(',')}|${frame.powerUps.effect}|${frame.powerUps.phase}|${frame.powerUps.flash >= 0}|${rumbleKey(frame.powerUps.rumble)}|${frame.others.map((o) => (o.fx ? `${o.fx.hit}${o.fx.cape}${o.fx.protected}${o.fx.repair}` : '')).join(',')}`;
 
     // Reduced motion: draw only when something visible changed.
     const changed =
@@ -484,6 +498,7 @@ function startScene(
       root.dataset.flying = pa.flying;
       root.dataset.scenery = view.sceneryShown ? 'on' : 'off';
       root.dataset.buildings = String(view.drawnBuildings);
+      root.dataset.chalk = String(view.drawnChalk);
       if (attribution) attribution.hidden = !view.sceneryShown;
     }
     if (t - lastLabel >= LABEL_MS) {

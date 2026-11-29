@@ -7,9 +7,20 @@
  * recording or the trainer (companionService.test.ts checks it with a real RideController).
  */
 import {
+  bookSyncStore,
   buildCircleAppLink,
   buildCircleLink,
+  CHALK_PROTOCOL,
+  ChalkSync,
+  chalkRouteId,
+  draftChalk,
+  parseChalkBook,
   parseCircleLink,
+  type ChalkBook,
+  type ChalkLink,
+  type ChalkStyle,
+  type RouteCatalogueEntry,
+  type Timers,
   type CheerKind,
   type CheerSendResult,
   type Circle,
@@ -23,6 +34,18 @@ import {
 } from '@freilauf/p2p';
 import { routeBaseId } from '@freilauf/routes';
 import type { LiveSocial, LiveState } from '../../shared/contract';
+import {
+  CHALK_STORAGE_KEY,
+  ChalkFeed,
+  ChalkPassTracker,
+  chalkPillText,
+  chalkRows,
+  roadChalk,
+  type ChalkPill,
+  type ChalkRow,
+  type ChalkTally,
+  type RoadChalk,
+} from '../core/chalk';
 import {
   CheerFeed,
   CompanionStore,
@@ -50,6 +73,9 @@ export interface MeetingPointLike {
   onLog?(
     listener: (line: { level: 'info' | 'warn' | 'error'; message: string }) => void,
   ): () => void;
+  /** Chalk messages (ADR 0014); absent on meeting points that do not carry them. */
+  onChalk?(listener: (m: { peerId: string; data: string }) => void): () => void;
+  sendChalk?(peerId: string, data: string): boolean;
   close(): void;
 }
 
@@ -83,6 +109,10 @@ export interface CompanionContext {
   /** The group ride the rider is in, if any. */
   group: { joinLink: string } | null;
   live: LiveState | null;
+  /** The route that drives the ride (or is selected), for chalk messages on its road. */
+  routeShape?: { id: string; lengthM: number; loop: boolean } | null;
+  /** Routes offered to the circle's phones to write on (see routeCatalogue). */
+  catalogue?: readonly RouteCatalogueEntry[];
 }
 
 /** The group ride's spectators and cheers (JoinedGroup, optional on old adapters). */
@@ -111,6 +141,22 @@ export interface SpectateView {
   cheerWaitMs: number;
 }
 
+/** Chalk messages on the road as the ride view, the scenes and the summary show them. */
+export interface ChalkView {
+  /** "Show chalk messages on the road" (Settings, default on). */
+  shown: boolean;
+  /** Changes with every change to the stored messages (lists re-read `chalkRows`). */
+  revision: number;
+  /** The selected route's messages on the road (only while shown). */
+  route: { routeId: string; items: RoadChalk[] } | null;
+  /** "✎ Anna: Auf geht’s!" while passing a message. */
+  pill: (ChalkPill & { label: string }) | null;
+  /** Messages passed this ride. */
+  tally: ChalkTally;
+  /** A circle exists to write to. */
+  canWrite: boolean;
+}
+
 export interface CompanionView {
   circles: { id: string; name: string; link: string; appLink: string; ownServer: boolean }[];
   activeId: string | null;
@@ -127,7 +173,10 @@ export interface CompanionView {
   /** Cheers of the current ride. */
   tally: CheerTally;
   spectate: SpectateView | null;
+  chalk: ChalkView;
 }
+
+export type ChalkWriteResult = { ok: true; id: string } | { ok: false; message: string };
 
 export interface CompanionDeps {
   storage: KeyValueStorage | null;
@@ -136,6 +185,8 @@ export interface CompanionDeps {
   companionUrl: string;
   defaultRelays: readonly string[];
   now?: () => number;
+  /** Timers for the chalk-message sync (tests pass a fake clock's). */
+  timers?: Timers;
   log?: ScopedLog;
   onChange: (view: CompanionView) => void;
 }
@@ -182,11 +233,28 @@ export class CompanionService {
     off: (() => void)[];
   } | null = null;
   #disposed = false;
+  // chalk messages
+  readonly #book: ChalkBook;
+  #bookSaved = 0;
+  #bookSavedAt = 0;
+  #chalkSync: ChalkSync | null = null;
+  #chalkOff: (() => void)[] = [];
+  readonly #chalkFeed = new ChalkFeed();
+  readonly #passTracker = new ChalkPassTracker();
+  #roadCache: { key: string; items: RoadChalk[] } | null = null;
 
   constructor(deps: CompanionDeps) {
     this.#deps = deps;
     this.#now = deps.now ?? Date.now;
     this.#store = new CompanionStore(deps.storage);
+    let raw: string | null = null;
+    try {
+      raw = deps.storage?.getItem(CHALK_STORAGE_KEY) ?? null;
+    } catch {
+      raw = null;
+    }
+    this.#book = parseChalkBook(raw, this.#now());
+    this.#bookSaved = this.#book.revision;
     this.#feed.muted = this.#store.data.prefs.muteCheers;
     this.#since = this.#now();
     this.#view = this.#compute();
@@ -235,6 +303,9 @@ export class CompanionService {
   leaveCircle(id: string): void {
     if (this.#mpCircleId === id) this.#closeMeetingPoint();
     this.#store.remove(id);
+    // Its chalk messages go too (they belong to that circle).
+    this.#book.forgetCircle(id);
+    this.#saveBook(true);
     this.#refresh();
   }
 
@@ -263,10 +334,207 @@ export class CompanionService {
     this.#refresh();
   }
 
-  /** A new ride started: the cheer count starts over. */
+  /** A new ride started: the cheer count (and the chalk messages passed) start over. */
   rideStarted(): void {
     this.#feed.reset();
+    this.#chalkFeed.reset();
+    this.#passTracker.reset();
     this.#refresh();
+  }
+
+  /** Chalk messages passed this ride (for the summary). */
+  get chalkTally(): ChalkTally {
+    return this.#chalkFeed.tally;
+  }
+
+  // ───────────── chalk messages (ADR 0014) ─────────────
+
+  /** Writes a message on a route, addressed to the active circle. */
+  writeChalk(draft: {
+    routeId: string;
+    atM: number;
+    text: string;
+    style?: ChalkStyle;
+    name: string;
+  }): ChalkWriteResult {
+    const circle = this.#store.active;
+    if (!circle) {
+      return { ok: false, message: 'Create or join a friends’ circle first — messages go to it.' };
+    }
+    const d = draftChalk(
+      {
+        routeId: draft.routeId,
+        atM: draft.atM,
+        text: draft.text,
+        ...(draft.style ? { style: draft.style } : {}),
+      },
+      { name: draft.name, memberId: this.#store.data.memberId },
+      this.#now(),
+    );
+    if (!d.ok) {
+      return {
+        ok: false,
+        message:
+          d.reason === 'empty'
+            ? 'Write something first.'
+            : d.reason === 'route'
+              ? 'Messages can only be written on built-in routes and routes imported from a file.'
+              : 'That point is not on the route.',
+      };
+    }
+    const added = this.#book.addOwn(circle.id, d.message, this.#now());
+    if (!added.ok) {
+      return {
+        ok: false,
+        message:
+          added.reason === 'limit'
+            ? 'You have 30 messages on this route already — delete one first.'
+            : 'That message cannot be written.',
+      };
+    }
+    this.#deps.log?.info('wrote a chalk message', { length: d.message.text.length });
+    this.#saveBook(true);
+    this.#chalkSync?.poke();
+    this.#refresh();
+    return { ok: true, id: d.message.id };
+  }
+
+  /** "Messages on this route", hidden ones included. */
+  chalkRows(routeId: string): ChalkRow[] {
+    return chalkRows(this.#book, routeId, this.#now());
+  }
+
+  /** Authors hidden with "Hide everything from this person". */
+  blockedAuthors(): { circle: string; authorId: string; name: string }[] {
+    return [...this.#book.blocked];
+  }
+
+  pinChalk(id: string, pinned: boolean): boolean {
+    const ok = this.#book.setPinned(id, pinned);
+    this.#chalkChanged();
+    return ok;
+  }
+
+  hideChalk(id: string, hidden: boolean): void {
+    this.#book.setHidden(id, hidden);
+    this.#chalkChanged();
+  }
+
+  deleteChalk(id: string): void {
+    this.#book.remove(id);
+    this.#chalkChanged();
+  }
+
+  hideChalkAuthor(circle: string, authorId: string, name: string): void {
+    this.#book.blockAuthor(circle, authorId, name);
+    this.#chalkChanged();
+  }
+
+  showChalkAuthor(circle: string, authorId: string): void {
+    this.#book.unblockAuthor(circle, authorId);
+    this.#chalkChanged();
+  }
+
+  #chalkChanged(): void {
+    this.#roadCache = null;
+    this.#saveBook(true);
+    this.#refresh();
+  }
+
+  #saveBook(force = false): void {
+    if (this.#book.revision === this.#bookSaved) return;
+    const now = this.#now();
+    if (!force && now - this.#bookSavedAt < 2_000) return;
+    try {
+      this.#deps.storage?.setItem(CHALK_STORAGE_KEY, JSON.stringify(this.#book));
+    } catch {
+      // storage full or denied: kept in memory for this session
+    }
+    this.#bookSaved = this.#book.revision;
+    this.#bookSavedAt = now;
+  }
+
+  /** The selected route's messages on the road, spaced (cached by book revision). */
+  #roadItems(): { routeId: string; items: RoadChalk[] } | null {
+    const shape = this.#ctx?.routeShape;
+    const routeId = shape ? chalkRouteId(shape.id) : null;
+    if (!shape || !routeId || !this.#store.data.prefs.showChalk) return null;
+    const key = `${this.#book.revision}|${routeId}|${shape.lengthM}|${shape.loop}|${Math.floor(this.#now() / 3_600_000)}`;
+    if (this.#roadCache?.key !== key) {
+      this.#roadCache = {
+        key,
+        items: roadChalk(this.#book.forRoute(routeId, this.#now()), shape),
+      };
+    }
+    return { routeId, items: this.#roadCache.items };
+  }
+
+  #drivePassing(ctx: CompanionContext): void {
+    const road = this.#roadItems();
+    const pos = ctx.live?.route;
+    const shape = ctx.routeShape;
+    if (!road || !pos || !shape || pos.routeId !== shape.id || ctx.rideState === 'idle') {
+      this.#passTracker.reset();
+      return;
+    }
+    const lap = Math.max(1, Math.floor(pos.lap || 1));
+    const d = shape.loop ? (lap - 1) * shape.lengthM + pos.distanceM : pos.distanceM;
+    const now = this.#now();
+    for (const item of this.#passTracker.update(road.routeId, d, road.items, shape)) {
+      this.#chalkFeed.passed(item, now);
+    }
+  }
+
+  #openChalkSync(mp: MeetingPointLike, circleId: string): void {
+    this.#closeChalkSync();
+    const onChalk = mp.onChalk?.bind(mp);
+    const sendChalk = mp.sendChalk?.bind(mp);
+    if (!onChalk || !sendChalk) return;
+    const link: ChalkLink = {
+      peers: () =>
+        mp
+          .getMembers()
+          .filter((m) => (m.chalk ?? 0) >= CHALK_PROTOCOL)
+          .map((m) => ({
+            peerId: m.peerId,
+            memberId: m.id,
+            name: m.name,
+            phone: m.phone === true,
+          })),
+      send: sendChalk,
+      onMessage: (listener) => onChalk(({ peerId, data }) => listener(peerId, data)),
+      onPeers: (listener) => mp.onChange(listener),
+    };
+    const sync = new ChalkSync({
+      link,
+      store: bookSyncStore(this.#book, circleId),
+      role: 'member',
+      catalogue: () => this.#ctx?.catalogue ?? [],
+      now: this.#now,
+      ...(this.#deps.timers ? { timers: this.#deps.timers } : {}),
+    });
+    this.#chalkSync = sync;
+    this.#chalkOff = [
+      sync.onReceived((r) => {
+        this.#deps.log?.info('chalk messages arrived', { count: r.added.length });
+        this.#roadCache = null;
+        this.#saveBook();
+        this.#refresh();
+      }),
+      sync.onDelivered((d) => {
+        if (this.#book.markDelivered(d.ids, d.name)) {
+          this.#saveBook();
+          this.#refresh();
+        }
+      }),
+    ];
+  }
+
+  #closeChalkSync(): void {
+    for (const off of this.#chalkOff) off();
+    this.#chalkOff = [];
+    this.#chalkSync?.close();
+    this.#chalkSync = null;
   }
 
   /** Cheers of the ride so far (for the summary). */
@@ -277,9 +545,11 @@ export class CompanionService {
   /** What the overlay shows (watching, the current cheer). Null when there is nothing. */
   social(): LiveSocial | null {
     const v = this.#view;
-    if (v.watching.length === 0 && !v.bubble) return null;
+    const pill = v.chalk.pill;
+    if (v.watching.length === 0 && !v.bubble && !pill) return null;
     return {
       watching: v.watching.length,
+      chalk: pill ? { id: pill.id, text: pill.label } : null,
       cheer: v.bubble
         ? {
             id: v.bubble.id,
@@ -354,12 +624,17 @@ export class CompanionService {
     this.#ensureMeetingPoint();
     this.#driveWatchRoom(ctx);
     this.#driveSpectate();
+    this.#drivePassing(ctx);
+    this.#chalkFeed.tick(this.#now());
+    this.#saveBook();
     this.#feed.tick(this.#now());
     if (this.#mp && !this.#mp.closed) this.#mp.setPresence(this.#presence(ctx), ctx.name);
     this.#refresh();
   }
 
   dispose(): void {
+    this.#saveBook(true);
+    this.#closeChalkSync();
     this.#disposed = true;
     this.stopWatching();
     this.#closeWatchRoom();
@@ -404,6 +679,7 @@ export class CompanionService {
         memberId: this.#store.data.memberId,
         name: ctx.name,
         presence: this.#presence(ctx),
+        chalk: true,
       })
       .then(
         (mp) => {
@@ -418,6 +694,7 @@ export class CompanionService {
           }
           this.#mp = mp;
           this.#mpCircleId = circleId;
+          this.#openChalkSync(mp, circleId);
           this.#mpOff = [
             mp.onChange(() => this.#refresh()),
             mp.onWatchRequest((r) => {
@@ -452,6 +729,7 @@ export class CompanionService {
   }
 
   #closeMeetingPoint(): void {
+    this.#closeChalkSync();
     for (const off of this.#mpOff) off();
     this.#mpOff = [];
     this.#mp?.close();
@@ -640,6 +918,20 @@ export class CompanionService {
       bubble: this.#feed.current,
       tally: this.#feed.tally,
       spectate: this.#spectateView(),
+      chalk: this.#chalkView(),
+    };
+  }
+
+  #chalkView(): ChalkView {
+    const shown = this.#store.data.prefs.showChalk;
+    const pill = shown ? this.#chalkFeed.pill : null;
+    return {
+      shown,
+      revision: this.#book.revision,
+      route: this.#roadItems(),
+      pill: pill ? { ...pill, label: chalkPillText(pill) } : null,
+      tally: this.#chalkFeed.tally,
+      canWrite: this.#store.active !== null,
     };
   }
 

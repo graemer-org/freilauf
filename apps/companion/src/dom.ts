@@ -35,3 +35,17 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 export function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** An SVG element with attributes (values are set as attributes, never parsed as markup). */
+export function svg(
+  tag: string,
+  attrs: Record<string, string> = {},
+  ...children: Element[]
+): SVGElement {
+  const el = document.createElementNS(SVG_NS, tag) as SVGElement;
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  for (const c of children) el.append(c);
+  return el;
+}

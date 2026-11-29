@@ -15,8 +15,8 @@
 - [group-rides.md](group-rides.md) — ride with friends: create a ride and send the link (no
   setup), what the public relay servers see, troubleshooting, and the advanced own-server option
 - [companion.md](companion.md) — friends' circle, meeting point and the phone companion page: see
-  who rides, ride along or watch, cheer; Android and iPhone; what the relays and the page's server
-  see
+  who rides, ride along or watch, cheer, [chalk messages on the road](companion.md#chalk-messages-on-the-road);
+  Android and iPhone; what the relays and the page's server see
 - [power-ups.md](power-ups.md) — power-ups: collecting and earning them, what each one does, the
   fairness rule (only the race position changes, never the recording), settings
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
@@ -54,6 +54,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0011](adr/0011-osm-scenery.md)                  | Scenery from OpenStreetMap: fetched once on request, route-relative model, licence    |
 | [0012](adr/0012-historical-wind.md)              | Historical wind: source, privacy, attribution, physics model, like-with-like fairness |
 | [0013](adr/0013-companion-meeting-point.md)      | Friends' circles, meeting point, spectators and cheers, the static companion page     |
+| [0014](adr/0014-chalk-messages.md)               | Chalk messages on the road: circle-addressed records, reconciliation, display only    |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

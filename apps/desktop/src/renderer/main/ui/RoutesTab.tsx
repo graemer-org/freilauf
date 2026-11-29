@@ -1,6 +1,9 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { normalizeRouteStart } from '@freilauf/routes';
+import { chalkRouteId } from '@freilauf/p2p';
+import { ChalkComposer, ChalkList } from './ChalkUi';
+import { useCompanion } from './CheerUi';
 import { downloadText } from './download';
 import { useApp, useAppState } from './hooks';
 import { RouteOutline, RouteProfile } from './RouteGraphics';
@@ -131,6 +134,20 @@ export function RouteDetails({
     [entry.profile, entry.totalDistanceM],
   );
   const label = routeImageLabel(entry);
+  // Chalk messages (ADR 0014): only routes with a shareable identity can carry them.
+  const chalkId = chalkRouteId(entry.id);
+  const [writeAt, setWriteAt] = useState<number | null>(null);
+  const chalkRevision = useCompanion((c) => c.chalk?.revision ?? 0);
+  const chalkShown = useCompanion((c) => c.chalk?.shown ?? true);
+  const chalkMarks = useMemo(
+    () =>
+      chalkId && chalkShown && total > 0
+        ? (app.chalkRows?.(chalkId) ?? [])
+            .filter((r) => !r.hidden)
+            .map((r) => ({ id: r.id, at: Math.min(1, r.atM / total), style: r.style }))
+        : [],
+    [app, chalkId, chalkShown, total, chalkRevision],
+  );
   const save = (): void => {
     const file = actions.exportRoute(entry.id);
     if (!file) {
@@ -161,11 +178,21 @@ export function RouteDetails({
             currentM={startM}
             onPick={(m) => jumps.setStart(entry.id, m)}
             disabled={riding}
+            {...(chalkId
+              ? {
+                  extraAction: {
+                    label: 'Write on the road here',
+                    testId: 'chalk-write-here',
+                    onPick: (m: number) => setWriteAt(m),
+                  },
+                }
+              : {})}
           >
             <RouteProfile
               profile={entry.profile}
               size="lg"
               startAt={startM > 0 && total > 0 ? startM / total : undefined}
+              chalk={chalkMarks}
               label={`Elevation profile of ${label}`}
             />
           </ProfilePicker>
@@ -196,6 +223,15 @@ export function RouteDetails({
         </p>
       )}
       {entry.description && <p className="wo-description">{entry.description}</p>}
+      {chalkId && <ChalkList routeId={chalkId} />}
+      {chalkId && writeAt !== null && (
+        <ChalkComposer
+          routeId={chalkId}
+          routeName={entry.name}
+          atM={writeAt}
+          onClose={() => setWriteAt(null)}
+        />
+      )}
       <SceneryDetails entry={entry} riding={riding} />
       <WeatherDetails entry={entry} riding={riding} />
       <dl className="rt-facts">

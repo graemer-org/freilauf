@@ -820,6 +820,17 @@ body,
   display: none;
 }
 
+.ov-chalk {
+  animation-duration: 4s;
+}
+
+.ov-chalk-text {
+  max-width: 28em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ov-watching::before {
   background: var(--ov-accent);
 }

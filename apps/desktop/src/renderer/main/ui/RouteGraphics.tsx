@@ -22,6 +22,8 @@ export interface RouteProfileProps {
   riders?: readonly { id: string; at: number; stale: boolean }[];
   /** 0…1: where the ride starts (a chosen start point); not drawn at 0. */
   startAt?: number | undefined;
+  /** Chalk messages on the road (ADR 0014), as 0…1 along the route. */
+  chalk?: readonly { id: string; at: number; style: string }[];
   testId?: string;
 }
 
@@ -36,6 +38,7 @@ export const RouteProfile = memo(function RouteProfile({
   progress,
   riders,
   startAt,
+  chalk,
   testId,
 }: RouteProfileProps) {
   const clipId = `rp-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -80,6 +83,18 @@ export const RouteProfile = memo(function RouteProfile({
           x2={r.at * PROFILE_W}
           y1={elevAt(r.at) - 14}
           y2={PROFILE_H}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      {chalk?.map((c) => (
+        <line
+          key={c.id}
+          className={`rt-profile-chalk chalk-${c.style}`}
+          data-testid="route-chalk-marker"
+          x1={c.at * PROFILE_W}
+          x2={c.at * PROFILE_W}
+          y1={elevAt(c.at) - 16}
+          y2={elevAt(c.at) - 6}
           vectorEffect="non-scaling-stroke"
         />
       ))}

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RouteTrack } from '@freilauf/routes';
 import { normalizeRouteStart } from '@freilauf/routes';
 import type { LiveState } from '../../../shared/contract';
+import { chalkRouteId } from '@freilauf/p2p';
+import { ChalkComposer } from './ChalkUi';
+import { useCompanion } from './CheerUi';
 import { useApp, useAppState } from './hooks';
 import {
   AHEAD_BEHIND_SHARE,
@@ -117,6 +120,29 @@ function RouteCard({ track }: { track: RouteTrack }) {
   const km = formatKm(total);
   const pct = Math.round(progress * 100);
 
+  // Chalk messages on this road (ADR 0014): marks on the profile, and writing at a point.
+  const chalkId = chalkRouteId(track.id);
+  const chalkRoad = useCompanion((c) => c.chalk?.route ?? null);
+  const chalkMarks = useMemo(
+    () =>
+      chalkRoad && chalkRoad.routeId === chalkId && total > 0
+        ? chalkRoad.items.map((i) => ({
+            id: i.key,
+            at: Math.min(1, i.atM / total),
+            style: i.style,
+          }))
+        : [],
+    [chalkRoad, chalkId, total],
+  );
+  const [writeAt, setWriteAt] = useState<number | null>(null);
+  const extraAction = chalkId
+    ? {
+        label: 'Write on the road here',
+        testId: 'chalk-write-here',
+        onPick: (m: number) => setWriteAt(m),
+      }
+    : undefined;
+
   // ── choosing a point: the start before the ride, a jump during it ──
   const mode = idle ? 'start' : 'jump';
   const onPick = useCallback((m: number) => jumps?.jumpTo(m), [jumps]);
@@ -142,6 +168,7 @@ function RouteCard({ track }: { track: RouteTrack }) {
       progress={progress}
       riders={others}
       startAt={startAt}
+      chalk={chalkMarks}
       testId="route-profile"
       label={`Elevation profile of ${track.name}, ${km}: ${pct} % done.`}
     />
@@ -237,6 +264,7 @@ function RouteCard({ track }: { track: RouteTrack }) {
                   info={info}
                   currentM={d}
                   onPick={onPick}
+                  {...(extraAction ? { extraAction } : {})}
                 >
                   {fullProfile}
                 </ProfilePicker>
@@ -292,6 +320,14 @@ function RouteCard({ track }: { track: RouteTrack }) {
           )}
         </div>
       </div>
+      {chalkId && writeAt !== null && (
+        <ChalkComposer
+          routeId={chalkId}
+          routeName={track.name}
+          atM={writeAt}
+          onClose={() => setWriteAt(null)}
+        />
+      )}
     </section>
   );
 }

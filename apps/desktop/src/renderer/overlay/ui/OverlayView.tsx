@@ -226,7 +226,8 @@ export function OverlayView({
         ghost ||
         wind ||
         social.watching ||
-        social.cheer ? (
+        social.cheer ||
+        social.chalk ? (
           <div className="ov-status-row">
             {warnings.map((w) => (
               <div key={w.kind} className="ov-warning" data-testid="overlay-warning" role="alert">
@@ -280,6 +281,16 @@ export function OverlayView({
                 <div className="ov-backdrop" aria-hidden="true" />
                 <span className="ov-pu-text ov-text">{social.cheer.text}</span>
                 <span className="ov-pu-detail ov-text">{social.cheer.detail}</span>
+              </div>
+            ) : null}
+            {social.chalk ? (
+              <div
+                key={`chalk-${social.chalk.id}`}
+                className="ov-powerup ov-cheer ov-chalk"
+                data-testid="overlay-chalk"
+              >
+                <div className="ov-backdrop" aria-hidden="true" />
+                <span className="ov-pu-text ov-text ov-chalk-text">{social.chalk.text}</span>
               </div>
             ) : null}
             {social.watching ? (

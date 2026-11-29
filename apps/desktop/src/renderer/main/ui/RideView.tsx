@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BatteryBadge } from './Battery';
 import { DEVICE_KINDS, DEVICE_LABEL, describeDevice } from './deviceStatus';
+import { ChalkPassingPill } from './ChalkUi';
 import { CheerBubbleView, WatchingBadge } from './CheerUi';
 import { GroupTab } from './GroupTab';
 import { ConnectionBanners, DeviceDots, LOST_TEXT, SimBadge } from './Header';
@@ -238,6 +239,7 @@ export function RideView(props: RideViewProps) {
         onOpenWorkouts={props.onOpenWorkouts}
       />
       <CheerBubbleView />
+      <ChalkPassingPill />
       {sheet && (
         <RideSheet
           sheet={sheet}

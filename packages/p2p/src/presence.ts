@@ -15,10 +15,16 @@
  *   {"v":1,"t":"presence","p":{…PresenceInfo}}  only to and from proven peers
  *   {"v":1,"t":"watch-req"}                      "please open a room I can watch"
  *
+ * Chalk messages (ADR 0014, `chalkSync.ts`) use the same room: a member that speaks that protocol
+ * announces `"chalk":1` in its presence, and only such members are sent `chalk-*` / `routes`
+ * messages (≤ 8 KiB, rate-limited by ChalkSync, not by the presence limits below). Apps without
+ * it never receive them — and would ignore them as unknown types.
+ *
  * Everything from peers is validated field by field and bounded (`sanitizePresence`); at most
  * 32 peers are tracked; each peer may send 1 message per second on average (bursts of 6) and one
  * watch request per 10 s (bursts of 2). Nothing is stored: the list lives in memory only.
  */
+import { CHALK_PROTOCOL, isChalkWire, type ChalkLink } from './chalkSync';
 import { TokenBucket } from './cheers';
 import { circleProof, circleRooms, normaliseCircle, type Circle } from './circle';
 import type { IceServerConfig } from './ice';
@@ -78,6 +84,8 @@ export interface PresenceInfo {
   watch?: boolean;
   /** The phone companion page (it never rides). */
   phone?: boolean;
+  /** Speaks the chalk-message protocol of this version (ADR 0014). */
+  chalk?: number;
 }
 
 function finite(v: unknown, min: number, max: number): v is number {
@@ -138,6 +146,10 @@ export function sanitizePresence(value: unknown): PresenceInfo | null {
   }
   if (v['watch'] === true) out.watch = true;
   if (v['phone'] === true) out.phone = true;
+  const chalk = v['chalk'];
+  if (typeof chalk === 'number' && Number.isInteger(chalk) && chalk >= 1 && chalk <= 99) {
+    out.chalk = chalk;
+  }
   return out;
 }
 
@@ -232,6 +244,8 @@ export interface MeetingPointOptions {
   memberId: string;
   name: string;
   presence: LocalPresence;
+  /** Announce and accept the chalk-message protocol (ADR 0014). */
+  chalk?: boolean;
 }
 
 interface PeerRecord {
@@ -249,6 +263,7 @@ interface PeerRecord {
 
 interface MeetingPointEvents {
   change: undefined;
+  chalk: { peerId: string; data: string };
   'watch-request': WatchRequest;
   log: TransportLog;
   failure: TransportFailure;
@@ -280,6 +295,7 @@ export class MeetingPoint {
   #closed = false;
   #failure: TransportFailure | null = null;
   #off: Unsubscribe[] = [];
+  readonly #chalk: boolean;
 
   /** Opens the circle's meeting point. Rejects with a `GroupError` like `GroupRide.join`. */
   static async open(
@@ -308,6 +324,7 @@ export class MeetingPoint {
     this.memberId = options.memberId;
     this.#name = sanitizeName(options.name) || 'Friend';
     this.#presence = { ...options.presence };
+    this.#chalk = options.chalk === true;
     this.#now = deps.now ?? Date.now;
     this.#timers = deps.timers ?? defaultTimers;
     this.#announceMs = deps.announceIntervalMs ?? PRESENCE_ANNOUNCE_MS;
@@ -413,6 +430,7 @@ export class MeetingPoint {
       ...(p.invite ? { invite: p.invite, ...(p.join ? { join: true } : {}) } : {}),
       ...(p.watch ? { watch: true } : {}),
       ...(p.phone ? { phone: true } : {}),
+      ...(this.#chalk ? { chalk: CHALK_PROTOCOL } : {}),
     };
     return (
       sanitizePresence(info) ?? { id: this.memberId, name: this.#name, state: 'idle', forS: 0 }
@@ -462,6 +480,19 @@ export class MeetingPoint {
 
   onChange(listener: () => void): Unsubscribe {
     return this.#events.on('change', listener);
+  }
+
+  /** Chalk-protocol messages from proven members (only with `chalk: true`). */
+  onChalk(listener: (m: { peerId: string; data: string }) => void): Unsubscribe {
+    return this.#events.on('chalk', listener);
+  }
+
+  /** Sends a chalk-protocol message to a proven, connected member. */
+  sendChalk(peerId: string, data: string): boolean {
+    if (this.#closed || !this.#chalk || !isChalkWire(data)) return false;
+    const rec = this.#peers.get(peerId);
+    if (!rec?.authed || !rec.info?.chalk || !this.#connected(peerId)) return false;
+    return this.#transport.send(peerId, data);
   }
 
   onWatchRequest(listener: (request: WatchRequest) => void): Unsubscribe {
@@ -518,6 +549,13 @@ export class MeetingPoint {
     const rec = this.#peers.get(peerId);
     if (!rec || this.#closed) return;
     const now = this.#now();
+    // Chalk messages have their own limits (ChalkSync) and never count against presence.
+    if (isChalkWire(data)) {
+      if (this.#chalk && rec.authed && rec.info?.chalk) {
+        this.#events.emit('chalk', { peerId, data });
+      }
+      return;
+    }
     if (!rec.bucket.take(now)) return;
     const msg = decodeMeetingPointMessage(data);
     if (!msg) return;
@@ -605,4 +643,21 @@ export class MeetingPoint {
     this.#announce();
     if (expired) this.#changed();
   }
+}
+
+/**
+ * The meeting point as ChalkSync sees it: proven members announcing the chalk protocol, their
+ * chalk messages, and a change signal (members coming and going).
+ */
+export function meetingPointChalkLink(mp: MeetingPoint): ChalkLink {
+  return {
+    peers: () =>
+      mp
+        .getMembers()
+        .filter((m) => (m.chalk ?? 0) >= CHALK_PROTOCOL)
+        .map((m) => ({ peerId: m.peerId, memberId: m.id, name: m.name, phone: m.phone === true })),
+    send: (peerId, raw) => mp.sendChalk(peerId, raw),
+    onMessage: (listener) => mp.onChalk(({ peerId, data }) => listener(peerId, data)),
+    onPeers: (listener) => mp.onChange(listener),
+  };
 }
