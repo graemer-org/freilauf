@@ -721,6 +721,61 @@ Sent once per circle per 30 min, after 60 s of a new ride, sequentially (10 s ti
 404/410 turn the record into a removal, 429/5xx pause that push service (`Retry-After` ≤ 1 h,
 else 10 min); nothing is retried.
 
+## Riding now: the public board (ADR 0016)
+
+Not WebRTC: small signed Nostr events published straight to the relays (`nostr.ts`, `board.ts`,
+exported as `@freilauf/p2p/board`). Relays: Settings → Group's list, else `DEFAULT_RELAY_URLS`
+(the companion: the defaults, or a JSON list in `localStorage['freilauf.companion.board.relays']`,
+used by the tests). Events are NIP-01 (`id` = SHA-256 of `[0,pubkey,created_at,kind,tags,content]`,
+`sig` = BIP-340 over the id with `@noble/secp256k1`).
+
+**Heartbeat** — kind `30078` (NIP-78, addressable), a fresh key per ride, every 60 s while riding
+(the first at once), retained by the pool and re-sent to relays that reconnect:
+
+```jsonc
+{
+  "kind": 30078,
+  "tags": [
+    ["d", "9f3c0a17e2b4d685"], // random ride id, 16 hex
+    ["t", "freilauf-riding-v1"],
+    ["expiration", "1795000150"], // NIP-40: created_at + 150
+  ],
+  "content": "{\"v\":1,\"el\":1834,\"mode\":\"route\",\"km\":12.4,\"up\":340,\"name\":\"Kai\",\"loc\":[47.5,11.5],\"cheers\":1}",
+}
+// content fields: v = 1; el riding time s (integer, ≤ 43200); mode free|route|workout|group|rumble;
+// km (0.1); up m (multiple of 10); name? (≤ 20, sanitised); loc? [lat, lon] on the 0.5° grid;
+// cheers? 1 = accepts cheers. Ended: same d, content {"v":1,"end":1}, expiration + 60.
+```
+
+Readers: `REQ` `{"kinds":[30078],"#t":["freilauf-riding-v1"],"since":now-150,"limit":300}`.
+
+**Cheer** — kind `21078` (ephemeral), a fresh key per viewing session:
+
+```jsonc
+{
+  "kind": 21078,
+  "tags": [
+    ["p", "<ride pubkey>"],
+    ["t", "freilauf-cheer-v1"],
+  ],
+  "content": "{\"v\":1,\"kind\":\"clap\"}",
+} // clap | bell | flame | allez | thumbs, nothing else
+```
+
+The rider subscribes `{"kinds":[21078],"#p":[<own pubkey>],"since":now-10}`.
+
+**Validation (reader).** Shape (hex ids/keys/sigs, ≤ 16 tags, content ≤ 2048) → our filter →
+schema and bounds (exact kind and tag, `d` 16 hex, content ≤ 400 bytes, `el` ≤ 12 h,
+`km` ≤ 1 + el·100 km/h, `up` ≤ 50 + el·1 m/s, known mode; a bad `name`/`loc` is dropped) →
+`created_at` within [now − 150 s, now + 60 s], `expiration` in the future → signature. One entry
+per pubkey (newest `created_at`), removed on `end`, expired 150 s after the last heartbeat, ≤ 300
+entries. Cheers: exactly `{v, kind}`, one `p` tag equal to the ride's key, ≤ 60 s old.
+
+**Rates.** Pool: frames ≤ 8 KiB, ≤ 20 frames/s per relay (bursts of 40), ≤ 64 pending
+verifications, duplicates (by id) across relays dropped; reconnect 2 s → 5 min backoff. Rider:
+cheers ≤ 3 then 1/5 s per sender key and ≤ 6 then 1/5 s overall; shown ≤ 1 new bubble per 5 s.
+Viewer: ≤ 3 then 1/5 s per ride.
+
 ## Limits
 
 | What                    | Limit                                                                               |
@@ -743,6 +798,7 @@ else 10 min); nothing is retried.
 | Presence message        | 1 KiB, ≥ 1 s apart, every 5 s                                                       |
 | Chalk messages          | 8 KiB per wire message, 4/s per peer; 2000 stored, 200 per route, 90 days           |
 | Push subscriptions      | 8 KiB per wire message; 50 phones per circle, 60 days; 1 notification / 30 min      |
+| Public board            | heartbeat 60 s, expiry 150 s, ≤ 300 entries, ≤ 20 relay frames/s, ≤ 8 KiB frames    |
 
 A full mesh of 8 means 7 connections per rider; that is fine for a few hundred bytes per
 second each but would not scale to large groups (that would need an SFU-like relay).

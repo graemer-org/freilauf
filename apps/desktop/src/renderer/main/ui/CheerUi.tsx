@@ -12,6 +12,7 @@ const EMPTY: CompanionView = {
   watching: [],
   bubble: null,
   tally: { count: 0, names: [] },
+  publicCheers: 0,
   spectate: null,
   chalk: {
     shown: true,
@@ -100,6 +101,7 @@ export function CheerBubbleView() {
       className="cheer-bubble"
       data-testid="cheer-bubble"
       data-kind={bubble.kind}
+      data-anonymous={bubble.anonymous ? 'true' : undefined}
       role="status"
       aria-live="polite"
     >

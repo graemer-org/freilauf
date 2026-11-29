@@ -6,6 +6,7 @@ import {
   DEFAULT_WEATHER_ARCHIVE_URL,
 } from '../../../shared/contract';
 import { isOverpassUrl, isWeatherArchiveUrl } from '../../../main/settings';
+import { BoardSettings } from './BoardUi';
 import { RiderEnergyFields } from './EnergyUi';
 import { NumberField, RangeField, TextField, Toggle } from './fields';
 import { PowerUpSettings } from './PowerUpSettings';
@@ -326,6 +327,8 @@ export function SettingsTab({ onOpenFtpTests }: { onOpenFtpTests?: () => void })
           </div>
         </details>
       </section>
+
+      <BoardSettings />
 
       <RouteSettings />
 

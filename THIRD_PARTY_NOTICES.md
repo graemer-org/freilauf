@@ -10,21 +10,26 @@ Versions and licences as recorded in each package's `package.json` in `node_modu
 (lockfile `pnpm-lock.yaml`). All are MIT; nothing here requires more than keeping the copyright
 and licence notice, which each package's `LICENSE` file provides.
 
-| Package               | Version | Licence | Used by                                  | Copyright                                                          |
-| --------------------- | ------- | ------- | ---------------------------------------- | ------------------------------------------------------------------ |
-| `react`               | 19.3.1  | MIT     | desktop, web                             | Meta Platforms, Inc.                                               |
-| `react-dom`           | 19.3.1  | MIT     | desktop, web                             | Meta Platforms, Inc.                                               |
-| `scheduler`           | 0.28.0  | MIT     | desktop, web (via `react-dom`)           | Meta Platforms, Inc.                                               |
-| `zustand`             | 5.1.0   | MIT     | desktop, web                             | Paul Henschel                                                      |
-| `trystero`            | 0.27.0  | MIT     | desktop, web (group rides)               | Dan Motzenbecker                                                   |
-| `@trystero-p2p/nostr` | 0.27.0  | MIT     | desktop, web (via `trystero`)            | Dan Motzenbecker                                                   |
-| `@trystero-p2p/core`  | 0.27.0  | MIT     | desktop, web (via `trystero`)            | Dan Motzenbecker                                                   |
-| `@noble/secp256k1`    | 3.2.0   | MIT     | desktop, web (via `@trystero-p2p/nostr`) | Paul Miller                                                        |
-| `ws`                  | 8.23.0  | MIT     | `apps/signalling`, the Docker image      | Einar Otto Stangvik, Arnout Kazemier, Luigi Pinca and contributors |
+| Package               | Version | Licence | Used by                                                           | Copyright                                                          |
+| --------------------- | ------- | ------- | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `react`               | 19.3.1  | MIT     | desktop, web                                                      | Meta Platforms, Inc.                                               |
+| `react-dom`           | 19.3.1  | MIT     | desktop, web                                                      | Meta Platforms, Inc.                                               |
+| `scheduler`           | 0.28.0  | MIT     | desktop, web (via `react-dom`)                                    | Meta Platforms, Inc.                                               |
+| `zustand`             | 5.1.0   | MIT     | desktop, web                                                      | Paul Henschel                                                      |
+| `trystero`            | 0.27.0  | MIT     | desktop, web (group rides)                                        | Dan Motzenbecker                                                   |
+| `@trystero-p2p/nostr` | 0.27.0  | MIT     | desktop, web (via `trystero`)                                     | Dan Motzenbecker                                                   |
+| `@trystero-p2p/core`  | 0.27.0  | MIT     | desktop, web (via `trystero`)                                     | Dan Motzenbecker                                                   |
+| `@noble/secp256k1`    | 3.2.0   | MIT     | desktop, web, companion (public board; via `@trystero-p2p/nostr`) | Paul Miller                                                        |
+| `ws`                  | 8.23.0  | MIT     | `apps/signalling`, the Docker image                               | Einar Otto Stangvik, Arnout Kazemier, Luigi Pinca and contributors |
 
 `trystero` 0.27.0 pulls in exactly `@trystero-p2p/nostr` → `@trystero-p2p/core` and
 `@noble/secp256k1` at runtime; none of them has further dependencies. No package listed here
-has a licence other than MIT.
+has a licence other than MIT. The public "Riding now" board (ADR 0016) uses `@noble/secp256k1`
+directly too (BIP-340 signatures) — the same package and version, so nothing new is shipped.
+
+The companion page's "Riding now" map draws a land outline derived from **Natural Earth**
+1:110m land polygons (public domain, naturalearthdata.com — "Made with Natural Earth"),
+simplified by `apps/companion/scripts/world-map.mjs`.
 
 ## The watch-relay helper (Windows)
 

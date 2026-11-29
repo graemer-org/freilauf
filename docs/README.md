@@ -16,7 +16,8 @@
   setup), what the public relay servers see, troubleshooting, and the advanced own-server option
 - [companion.md](companion.md) — friends' circle, meeting point and the phone companion page: see
   who rides, ride along or watch, cheer, [chalk messages on the road](companion.md#chalk-messages-on-the-road),
-  [notifications "Anna is riding"](companion.md#notifications-anna-is-riding); Android and iPhone;
+  [notifications "Anna is riding"](companion.md#notifications-anna-is-riding),
+  [the public "Riding now" board](companion.md#riding-now-the-public-board); Android and iPhone;
   what the relays, the push services and the page's server see
 - [power-ups.md](power-ups.md) — power-ups: collecting and earning them, what each one does, the
   fairness rule (only the race position changes, never the recording), settings
@@ -57,6 +58,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0013](adr/0013-companion-meeting-point.md)      | Friends' circles, meeting point, spectators and cheers, the static companion page      |
 | [0014](adr/0014-chalk-messages.md)               | Chalk messages on the road: circle-addressed records, reconciliation, display only     |
 | [0015](adr/0015-web-push-without-backend.md)     | Notifications via Web Push with the rider's app as server; circle VAPID key; allowlist |
+| [0016](adr/0016-public-riding-now-board.md)      | "Riding now": anonymous public board as signed Nostr events on public relays           |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

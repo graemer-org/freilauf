@@ -11,6 +11,9 @@
 // - "Notify me when friends ride": offered (off) on an Android phone; on an iPhone in the browser
 //   the switch is disabled and the page explains installing first; the service worker carries
 //   the push handlers. (Subscribing and delivery: apps/desktop/e2e/push.spec.ts.)
+// - "Riding now" (ADR 0016) without a circle, against local fake Nostr relays: the honest empty
+//   state, then a synthetic rider — "1 riding now", a dot on the map, the entry, an anonymous
+//   cheer that reaches the relay; nothing loads the board's code before the tab opens.
 //
 //   node apps/companion/e2e/companion.e2e.mjs
 // The watch-and-cheer flow with the desktop app is apps/desktop/e2e/companion.spec.ts.
@@ -73,6 +76,26 @@ async function serveStatic(dir) {
   const port = await freePort();
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   return { base: `http://127.0.0.1:${port}/companion/`, close: () => server.close() };
+}
+
+/** A fake Nostr relay (packages/p2p/src/testing/fakeNostrRelay.ts); `seed`: one synthetic rider. */
+async function startNostrRelay(seed) {
+  const args = [path.join(repo, 'packages/p2p/src/testing/fakeNostrRelay.ts')];
+  if (seed) args.push('--seed', JSON.stringify(seed));
+  const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+  const lines = [];
+  const url = await new Promise((resolve, reject) => {
+    child.once('exit', (code) => reject(new Error(`fake relay exited with ${code}`)));
+    child.stdout.on('data', (d) => {
+      for (const line of String(d).split('\n')) {
+        if (!line) continue;
+        lines.push(line);
+        const m = /listening (ws:\/\/\S+)/.exec(line);
+        if (m) resolve(m[1]);
+      }
+    });
+  });
+  return { url, lines, stop: () => child.kill('SIGTERM') };
 }
 
 async function startSignalling() {
@@ -278,6 +301,105 @@ try {
     .catch(() => false);
   check('opens offline (service worker shell)', offline);
   await a.context.setOffline(false);
+
+  // ── "Riding now": the public board, no circle needed (fake relays) ──
+  const emptyRelay = await startNostrRelay(null);
+  const riderRelay = await startNostrRelay({ name: 'Kai', loc: [47.5, 11.5], el: 1800 });
+  try {
+    const ctx = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+    const relaysFor = (url) =>
+      ctx.addInitScript(
+        (u) => localStorage.setItem('freilauf.companion.board.relays', JSON.stringify([u])),
+        url,
+      );
+    await relaysFor(emptyRelay.url);
+    const page = await ctx.newPage();
+    const pageProblems = watchProblems(page, 'board');
+    const sockets = [];
+    page.on('websocket', (ws) => sockets.push(ws.url()));
+    const scripts = [];
+    page.on('request', (r) => {
+      if (r.resourceType() === 'script') scripts.push(r.url());
+    });
+    await page.goto(site.base);
+    await page.getByTestId('screen-welcome').waitFor();
+    check(
+      'welcome screen: no relay contacted and the board code not loaded',
+      sockets.length === 0 && !scripts.some((u) => /boardSession|board-/.test(u)),
+      `${sockets.join(',')} ${scripts.join(',')}`,
+    );
+    await page.getByTestId('tab-board').click();
+    await page.getByTestId('screen-board').waitFor();
+    await page.getByTestId('board-empty').waitFor({ state: 'visible', timeout: 15_000 });
+    check(
+      'empty board: says so honestly (only riders who opted in)',
+      /only shows riders who switched on/.test(await page.getByTestId('board-empty').innerText()) &&
+        (await page.getByTestId('board-count').innerText()) === '0 riding now',
+    );
+    check(
+      'the board connects to the configured relay only',
+      sockets.every((u) => u.startsWith(emptyRelay.url)),
+      sockets.join(','),
+    );
+    // Another relay with one rider on it (the override is read when the tab opens).
+    await page.evaluate(
+      (u) => localStorage.setItem('freilauf.companion.board.relays', JSON.stringify([u])),
+      riderRelay.url,
+    );
+    await page.getByTestId('tab-circle').click();
+    await page.getByTestId('screen-welcome').waitFor();
+    await page.evaluate(
+      (u) => localStorage.setItem('freilauf.companion.board.relays', JSON.stringify([u])),
+      riderRelay.url,
+    );
+    await page.getByTestId('tab-board').click();
+    await page
+      .getByTestId('board-count')
+      .filter({ hasText: '1 riding now' })
+      .waitFor({ timeout: 15_000 });
+    check('a rider on the relay: "1 riding now"', true);
+    const entry = page.getByTestId('board-entry');
+    check(
+      'the entry: pseudonym, kind of ride, time, distance, climbing',
+      /Kai/.test(await entry.innerText()) &&
+        /Route · 3\d min/.test(await entry.innerText()) &&
+        /8\.4 km · 120 m up/.test(await entry.innerText()),
+      await entry.innerText(),
+    );
+    check('a dot on the map', (await page.getByTestId('board-dot').count()) === 1);
+    await page.getByTestId('board-hide-names').check();
+    check('"Hide pseudonyms" shows "A rider"', /A rider/.test(await entry.innerText()));
+    await page.getByTestId('board-hide-names').uncheck();
+    await entry.click();
+    await page.getByTestId('screen-board-entry').waitFor();
+    await page.getByTestId('cheer-clap').click();
+    check(
+      'cheering: "Sent — anonymously"',
+      /Sent — anonymously/.test(await page.getByTestId('cheer-feedback').innerText()),
+    );
+    const deadline = Date.now() + 10_000;
+    while (!riderRelay.lines.some((l) => l.startsWith('cheer clap ')) && Date.now() < deadline)
+      await new Promise((r) => setTimeout(r, 100));
+    check(
+      'the cheer reached the relay, addressed to the ride',
+      riderRelay.lines.some((l) => l.startsWith('cheer clap ')),
+      riderRelay.lines.join(' | '),
+    );
+    // Hiding the ride on this phone.
+    await page.getByTestId('board-mute').click();
+    await page
+      .getByTestId('board-count')
+      .filter({ hasText: '0 riding now' })
+      .waitFor({ timeout: 5_000 });
+    check('"Hide this ride" removes it on this phone', true);
+    // Leaving the tab closes the relay connection.
+    await page.getByTestId('tab-circle').click();
+    check('no errors on the board', pageProblems.length === 0, pageProblems.join(' | '));
+    await ctx.close();
+  } finally {
+    emptyRelay.stop();
+    riderRelay.stop();
+  }
 
   const problems = [...a.problems, ...b.problems].filter(
     // Going offline on purpose makes the signalling socket fail once.

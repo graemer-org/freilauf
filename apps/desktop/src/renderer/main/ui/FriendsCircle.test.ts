@@ -22,6 +22,7 @@ function view(overrides: Partial<CompanionView> = {}): CompanionView {
     watching: [],
     bubble: null,
     tally: { count: 0, names: [] },
+    publicCheers: 0,
     spectate: null,
     chalk: {
       shown: true,

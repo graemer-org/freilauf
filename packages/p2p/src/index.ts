@@ -14,6 +14,7 @@ export * from './chalk';
 export * from './chalkSync';
 export * from './push';
 export * from './pushSync';
+// The public board (./board, ./nostr) is its own entry: `@freilauf/p2p/board` (publicBoard.ts).
 export { defaultTimers, type Timers, type Unsubscribe } from './runtime';
 // Self-hosted signalling (advanced fallback; see docs/adr/0003-signalling-via-public-relays.md).
 export * from './transports/selfHosted';

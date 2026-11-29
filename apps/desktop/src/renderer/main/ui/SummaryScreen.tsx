@@ -1,5 +1,5 @@
 import { chalkSummary } from '../../core/chalk';
-import { cheerSummary } from '../../core/companion';
+import { cheerSummary, publicCheerSummary } from '../../core/companion';
 import { useState } from 'react';
 import type { RideBest } from '../appStore';
 import {
@@ -93,6 +93,12 @@ export function SummaryScreen({ onDone, onAgain }: { onDone: () => void; onAgain
           <p className="summary-cheers" data-testid="summary-cheers">
             <span aria-hidden="true">👏 </span>
             {cheerSummary(summary.cheers)}
+          </p>
+        )}
+        {publicCheerSummary(summary.publicCheers) && (
+          <p className="summary-cheers" data-testid="summary-public-cheers">
+            <span aria-hidden="true">👏 </span>
+            {publicCheerSummary(summary.publicCheers)}
           </p>
         )}
         {chalkSummary(summary.chalk) && (

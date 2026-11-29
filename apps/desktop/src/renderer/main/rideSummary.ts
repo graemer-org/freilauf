@@ -57,6 +57,8 @@ export interface RideSummary {
   windLabel?: string | null;
   /** Cheers friends sent during the ride (docs/companion.md); absent/null without any. */
   cheers?: { count: number; names: string[] } | null;
+  /** Anonymous cheers from the public board (ADR 0016); absent without any. */
+  publicCheers?: number;
   /** Chalk messages ridden over (ADR 0014); absent/null without any. */
   chalk?: { count: number; names: string[] } | null;
 }
@@ -84,6 +86,8 @@ export interface SummarizeInput {
   windLabel?: string | null;
   /** See RideSummary.cheers. */
   cheers?: { count: number; names: readonly string[] } | null;
+  /** See RideSummary.publicCheers. */
+  publicCheers?: number;
   /** See RideSummary.chalk. */
   chalk?: { count: number; names: readonly string[] } | null;
   /** Age and sex for the heart-rate estimate (Settings.rider); absent = none. */
@@ -159,6 +163,9 @@ export function summarizeRide(input: SummarizeInput): RideSummary {
     ...(ride && input.windLabel ? { windLabel: input.windLabel } : {}),
     ...(input.cheers && input.cheers.count > 0
       ? { cheers: { count: input.cheers.count, names: [...input.cheers.names] } }
+      : {}),
+    ...(input.publicCheers && input.publicCheers > 0
+      ? { publicCheers: Math.floor(input.publicCheers) }
       : {}),
     ...(input.chalk && input.chalk.count > 0
       ? { chalk: { count: input.chalk.count, names: [...input.chalk.names] } }

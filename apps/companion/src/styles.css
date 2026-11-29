@@ -781,3 +781,87 @@ input.switch:disabled {
     transition: none;
   }
 }
+
+/* ── Tabs: my circle | riding now ── */
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.85rem;
+  background: var(--fill);
+}
+
+.tab {
+  min-height: 2.5rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+/* ── Riding now: the public board (ADR 0016) ── */
+
+.board-count {
+  margin: 0.25rem 0 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.map-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+}
+
+.world {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.world .land {
+  fill: var(--fill-strong);
+  stroke: none;
+}
+
+.map-dot {
+  fill: var(--ok);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.map-note {
+  padding: 0 0.3rem;
+}
+
+.board-entry {
+  cursor: pointer;
+}
+
+.board-entry .chev {
+  flex: none;
+  color: var(--text-2);
+  font-size: 1.4rem;
+}
+
+.board-entry-detail {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}

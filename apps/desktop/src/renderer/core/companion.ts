@@ -317,7 +317,14 @@ export interface CheerBubble {
   /** More than one cheer merged into this bubble. */
   count: number;
   shownAt: number;
+  /** From the public board: nobody's name ("Someone cheers you on"). */
+  anonymous?: true;
 }
+
+/** Anonymous cheers (public board, ADR 0016): at most one new bubble this often, merged. */
+export const PUBLIC_CHEER_GAP_MS = 5_000;
+export const PUBLIC_CHEER_FROM = 'Someone';
+export const PUBLIC_CHEER_TEXT = 'cheers you on';
 
 export interface CheerTally {
   count: number;
@@ -335,7 +342,50 @@ export class CheerFeed {
   #lastShownAt = -Infinity;
   #nextId = 1;
   #tally: CheerTally = { count: 0, names: [] };
+  #publicCount = 0;
+  #lastPublicAt = -Infinity;
   muted = false;
+
+  /**
+   * An anonymous cheer from the public board: counted on its own; shown as "Someone cheers you
+   * on", at most one new bubble per 5 s — more merge into the one waiting or on screen (×3).
+   */
+  pushAnonymous(kind: string, now: number): void {
+    if (!isCheerKind(kind)) return;
+    this.#publicCount += 1;
+    if (this.muted) return;
+    const cur = this.#current;
+    if (cur?.anonymous && now - cur.shownAt < CHEER_BUBBLE_MS) {
+      this.#current = { ...cur, count: cur.count + 1 };
+      return;
+    }
+    const waiting = this.#queue.find((q) => q.anonymous);
+    if (waiting) {
+      waiting.count += 1;
+      return;
+    }
+    const label = CHEER_LABELS[kind];
+    if (this.#queue.length >= CHEER_QUEUE_MAX) {
+      const last = this.#queue.at(-1);
+      if (last) last.count += 1;
+      return;
+    }
+    this.#queue.push({
+      id: this.#nextId++,
+      kind,
+      emoji: label.emoji,
+      text: PUBLIC_CHEER_TEXT,
+      from: PUBLIC_CHEER_FROM,
+      count: 1,
+      anonymous: true,
+    });
+    this.tick(now);
+  }
+
+  /** Anonymous cheers of the ride so far (the summary counts them apart from friends'). */
+  get publicCount(): number {
+    return this.#publicCount;
+  }
 
   push(cheer: { kind: string; fromName: string }, now: number): void {
     if (!isCheerKind(cheer.kind)) return;
@@ -361,10 +411,16 @@ export class CheerFeed {
   /** Advances the display; returns the bubble to show now (null: none). */
   tick(now: number): CheerBubble | null {
     if (this.#current && now - this.#current.shownAt >= CHEER_BUBBLE_MS) this.#current = null;
-    if (this.#queue.length > 0 && now - this.#lastShownAt >= CHEER_DISPLAY_GAP_MS) {
-      const next = this.#queue.shift()!;
-      this.#current = { ...next, shownAt: now };
+    const head = this.#queue[0];
+    if (
+      head &&
+      now - this.#lastShownAt >= CHEER_DISPLAY_GAP_MS &&
+      (!head.anonymous || now - this.#lastPublicAt >= PUBLIC_CHEER_GAP_MS)
+    ) {
+      this.#queue.shift();
+      this.#current = { ...head, shownAt: now };
       this.#lastShownAt = now;
+      if (head.anonymous) this.#lastPublicAt = now;
     }
     if (this.muted) {
       this.#current = null;
@@ -384,6 +440,7 @@ export class CheerFeed {
   /** A new ride: the count starts over. */
   reset(): void {
     this.#tally = { count: 0, names: [] };
+    this.#publicCount = 0;
     this.#queue = [];
     this.#current = null;
   }
@@ -397,6 +454,12 @@ export function cheerSummary(tally: CheerTally | null | undefined): string | nul
   const who =
     shown.length === 0 ? '' : ` from ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
   return `${tally.count} ${tally.count === 1 ? 'cheer' : 'cheers'}${who}`;
+}
+
+/** "3 anonymous cheers from the public board" (ADR 0016). */
+export function publicCheerSummary(count: number | null | undefined): string | null {
+  if (!count || count <= 0) return null;
+  return `${count} anonymous ${count === 1 ? 'cheer' : 'cheers'} from the public board`;
 }
 
 /** "2 watching" / "Anna is watching" for the ride view. */
