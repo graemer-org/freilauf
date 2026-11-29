@@ -7635,3 +7635,234 @@ div.server-note {
     display: none;
   }
 }
+
+/* ═════════════════════════ friends' circle, meeting point, cheers (docs/companion.md) ═════════════════════════ */
+
+.circle-card {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+}
+
+.circle-setup {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.circle-setup .control-row > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.circle-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-size: var(--text-base);
+}
+
+.circle-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-5);
+  padding: var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--fill);
+}
+
+.circle-invite-text {
+  display: grid;
+  flex: 1 1 20rem;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.circle-invite .invite-link {
+  background: var(--surface);
+}
+
+.qr {
+  flex: none;
+  width: 11rem;
+  height: 11rem;
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-card);
+}
+
+.meeting {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.meeting-list {
+  border-radius: var(--r-md);
+  background: var(--fill);
+}
+
+.meeting-row,
+.spectate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+
+.meeting-dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--off);
+}
+
+.meeting-dot.is-riding {
+  background: var(--ok);
+  box-shadow: 0 0 0 0.2rem rgb(23 128 61 / 0.18);
+}
+
+.meeting-text {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.meeting-row .button-row,
+.spectate-row .cheer-buttons {
+  margin-left: auto;
+}
+
+.circle-prefs {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.circle-actions {
+  align-items: center;
+}
+
+.circle-more > summary {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.circle-more[open] > summary {
+  margin-bottom: var(--s-3);
+}
+
+.spectate {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+
+.cheer-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.cheer-btn {
+  min-width: 2.25rem;
+  font-size: var(--text-base);
+}
+
+.cheer-buttons.is-compact .cheer-btn {
+  min-width: 0;
+  min-height: 1.75rem;
+  padding: 0 var(--s-2);
+  background: transparent;
+}
+
+.cheer-cell {
+  width: 1%;
+  text-align: right;
+}
+
+.watching-badge {
+  cursor: default;
+  color: var(--text);
+}
+
+.watching-badge:hover {
+  background: transparent;
+}
+
+.watching-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+/* The cheer of the moment: floats in near the top of the window (also when the ride view is
+   scrolled), stays ~3 s, fades. */
+.cheer-bubble {
+  position: fixed;
+  top: 4.5rem;
+  left: 50%;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  max-width: min(28rem, 80vw);
+  padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--text-md);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: cheer-float 3.2s var(--ease) both;
+}
+
+.cheer-bubble-emoji {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.cheer-bubble-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheer-bubble-count {
+  color: var(--text-2);
+}
+
+@keyframes cheer-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0.75rem) scale(0.9);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.04);
+  }
+  20%,
+  82% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheer-bubble {
+    animation: none;
+  }
+}
+
+.summary-cheers {
+  font-size: var(--text-md);
+  font-weight: 550;
+}

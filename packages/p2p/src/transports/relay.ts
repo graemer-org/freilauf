@@ -85,6 +85,8 @@ export async function loadTrystero(): Promise<TrysteroModuleLike> {
 
 /** Namespace of all Freilauf rooms on the relays. Changing it splits old and new versions. */
 export const FREILAUF_APP_ID = 'freilauf/group-ride/v1';
+/** Namespace of the friends' circles' meeting points (presence.ts, ADR 0013). */
+export const CIRCLE_APP_ID = 'freilauf/circle/v1';
 
 /**
  * The relays every Freilauf uses by default — pinned here rather than left to Trystero's own
@@ -133,6 +135,13 @@ export interface RelayTransportOptions {
   iceServers?: IceServerConfig[];
   /** Default `RELAY_CONNECT_TIMEOUT_MS`. */
   relayTimeoutMs?: number;
+  /**
+   * Namespace on the relays (default `FREILAUF_APP_ID`, ride rooms). The meeting point of a
+   * friends' circle uses `CIRCLE_APP_ID`, so the two kinds of room never meet.
+   */
+  appId?: string;
+  /** Most peers in the room, the local one included (default `MAX_RIDERS_PER_GROUP`). */
+  maxPeers?: number;
   timers: Timers;
   now: () => number;
 }
@@ -206,10 +215,10 @@ export class RelayTransport implements GroupTransport {
     try {
       joined = mod.joinRoom(
         {
-          appId: FREILAUF_APP_ID,
+          appId: this.#opts.appId ?? FREILAUF_APP_ID,
           password: this.#opts.secret,
           identity: 'none',
-          maxUsers: MAX_RIDERS_PER_GROUP,
+          maxUsers: this.#maxPeers,
           maxReceiveBytes: 4 * MAX_RELAY_MESSAGE_BYTES,
           // `redundancy` caps how many of `urls` are used (Trystero's default is 5): use all.
           relayConfig: { urls: [...this.relayUrls], redundancy: this.relayUrls.length },
@@ -401,7 +410,7 @@ export class RelayTransport implements GroupTransport {
         return;
       case 'room-full':
         if (this.#peers.size === 0) {
-          this.#fail('room-full', `The group already has ${MAX_RIDERS_PER_GROUP} riders.`);
+          this.#fail('room-full', `The group already has ${this.#maxPeers} riders.`);
         } else {
           this.#log('warn', 'a rider was turned away: the group is full', { peer });
           this.#events.emit('problem', { code: 'room-full', peerId: err.peerId, at });
@@ -413,6 +422,10 @@ export class RelayTransport implements GroupTransport {
   }
 
   /** What `start()` rejects with when the room was closed while it was still starting. */
+  get #maxPeers(): number {
+    return this.#opts.maxPeers ?? MAX_RIDERS_PER_GROUP;
+  }
+
   #closedError(): GroupError {
     const f = this.#failure;
     return f ? new GroupError(f.code, f.message) : new GroupError('closed', 'Left before joining.');

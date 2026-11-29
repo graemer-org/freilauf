@@ -23,6 +23,13 @@ beforeAll(async () => {
   writeFileSync(path.join(dir, 'assets', 'index-abc123.js'), `console.log(${'1+'.repeat(2000)}1);`);
   writeFileSync(path.join(dir, 'favicon.svg'), '<svg/>');
   writeFileSync(path.join(dir, '.secret'), 'nope');
+  mkdirSync(path.join(dir, 'companion', 'assets'), { recursive: true });
+  writeFileSync(
+    path.join(dir, 'companion', 'index.html'),
+    '<!doctype html><title>Companion</title>',
+  );
+  writeFileSync(path.join(dir, 'companion', 'sw.js'), '// sw');
+  writeFileSync(path.join(dir, 'companion', 'assets', 'index-x1.js'), '1');
   server = await createWebServer({ root: dir });
   base = `http://127.0.0.1:${await server.listen(0, '127.0.0.1')}`;
 });
@@ -54,6 +61,24 @@ describe('static resolution', () => {
   it('caches hashed assets forever and revalidates the rest', () => {
     expect(cacheControlFor('/assets/index-abc123.js')).toBe(IMMUTABLE);
     expect(cacheControlFor('/index.html')).toBe(REVALIDATE);
+    expect(cacheControlFor('/companion/assets/index-x1.js')).toBe(IMMUTABLE);
+    expect(cacheControlFor('/companion/sw.js')).toBe(REVALIDATE);
+  });
+
+  it('serves the companion page under /companion/ with its own fallback', () => {
+    const files = loadStaticFiles(dir);
+    const r = (p: string) => resolveRequest(files, p);
+    expect(r('/companion')).toEqual({ kind: 'redirect', location: '/companion/' });
+    const at = (p: string) => {
+      const x = r(p);
+      return x.kind === 'file' ? x.urlPath : x.kind;
+    };
+    expect(at('/companion/')).toBe('/companion/index.html');
+    expect(at('/companion/sw.js')).toBe('/companion/sw.js');
+    expect(at('/companion/assets/index-x1.js')).toBe('/companion/assets/index-x1.js');
+    expect(at('/companion/watch')).toBe('/companion/index.html');
+    expect(at('/companion/assets/missing.js')).toBe('not-found');
+    expect(at('/companion/missing.png')).toBe('not-found');
   });
 });
 
@@ -88,6 +113,16 @@ describe('web server', () => {
     expect((await fetch(`${base}/some/route`)).status).toBe(200);
     expect((await fetch(`${base}/assets/gone.js`)).status).toBe(404);
     expect((await fetch(`${base}/.secret`)).status).toBe(404);
+  });
+
+  it('redirects /companion to /companion/ and serves the page there', async () => {
+    const redirect = await fetch(`${base}/companion`, { redirect: 'manual' });
+    expect(redirect.status).toBe(301);
+    expect(redirect.headers.get('location')).toBe('/companion/');
+    const page = await fetch(`${base}/companion/`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('Companion');
+    expect(page.headers.get('content-security-policy')).toContain("connect-src 'self' ws: wss:");
   });
 
   it('answers health checks and refuses other methods', async () => {

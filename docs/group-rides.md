@@ -14,6 +14,7 @@ account. This page is for riders; the protocol and the code are described in
 - [Start a ride and invite friends](#start-a-ride-and-invite-friends)
 - [Join a friend's ride](#join-a-friends-ride)
 - [Freilauf Rumble](#freilauf-rumble)
+- [Friends who watch, and cheers](#friends-who-watch-and-cheers)
 - [How it works](#how-it-works)
 - [Privacy: what the relay servers see](#privacy-what-the-relay-servers-see)
 - [When it does not work](#when-it-does-not-work)
@@ -66,6 +67,28 @@ short, every hit is followed by protection, and only race positions move — rec
 the trainer's resistance never change. Everyone in the room sees the mode; the host can switch
 it at any time. A rider whose app has no Freilauf Rumble is named in the room and rides along
 with normal power-ups. All about it: [rumble.md](rumble.md).
+
+## Friends who watch, and cheers
+
+Not everyone has to ride. Friends can **watch** a ride — on a phone with the
+[companion page](companion.md), or from their own Freilauf — and **cheer**: 👏 Clap, 🔔 Ring
+ring, 🔥 On fire, 📣 Allez!, 👍 Thumbs up. Riders can cheer each other too: the 👏 next to each
+rider in the ride view's **Group** panel.
+
+- A watcher is **not a rider**: not in the ranking, never a Freilauf Rumble target, not part of
+  "Start together". The ride view's toolbar shows who watches ("Sam is watching", "2 watching"),
+  and **In the room** lists only riders. A watcher takes one of the 8 places of a ride.
+- A cheer pops up as a small bubble with the sender's name in the ride view and as a subtle pill
+  on the overlay; the summary counts them ("7 cheers from Anna, Ben"). At most one cheer every
+  few seconds per friend, so nobody can flood the screen. **Mute cheers** is in the
+  **Meeting point** section of the start screen.
+- Cheers and watchers change **nothing** in the ride: not the recording, not the FIT file, not
+  the trainer.
+
+How friends find your ride — the **meeting point** of a friends' circle, where they see who is
+riding and tap **Watch** or **Ride along** — is described in [companion.md](companion.md). A
+plain group ride works as before: whoever has the invite can join as a rider. Apps from before
+spectators existed simply see a watcher as someone in the room who never rides.
 
 ## How it works
 

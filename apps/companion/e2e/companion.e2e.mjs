@@ -1,0 +1,235 @@
+// End-to-end check of the companion page in mobile-emulated Chromium, without the desktop app:
+// the production build served as static files (as GitHub Pages serves docs/companion), a local
+// signalling server standing in for the relays (the sandbox cannot reach public relays).
+//
+// - the page, its CSP <meta>, the manifest and the offline shell (service worker);
+// - a damaged link and a non-link are refused with a plain message;
+// - two phones open the same circle link: the secret leaves the address bar, each asks for a
+//   name, and each sees the other in the meeting point ("On a phone"); a phone never offers
+//   Watch for a phone;
+// - offline, the page still opens from the service worker's cache.
+//
+//   node apps/companion/e2e/companion.e2e.mjs
+// The watch-and-cheer flow with the desktop app is apps/desktop/e2e/companion.spec.ts.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const here = import.meta.dirname;
+const app = path.resolve(here, '..');
+const repo = path.resolve(app, '..', '..');
+const results = [];
+let failed = false;
+
+function check(name, ok, detail = '') {
+  results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failed = true;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+};
+
+async function serveStatic(dir) {
+  const server = http.createServer((req, res) => {
+    const p = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname).replace(
+      /^\/companion/,
+      '',
+    );
+    const file = path.join(dir, p.endsWith('/') || p === '' ? `${p}/index.html` : p);
+    if (!file.startsWith(dir) || !existsSync(file)) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  const port = await freePort();
+  await new Promise((r) => server.listen(port, '127.0.0.1', r));
+  return { base: `http://127.0.0.1:${port}/companion/`, close: () => server.close() };
+}
+
+async function startSignalling() {
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(repo, 'apps/signalling/src/main.ts')], {
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise((resolve, reject) => {
+    child.once('exit', (code) => reject(new Error(`signalling exited with ${code}`)));
+    child.stdout.on('data', (d) => {
+      if (String(d).includes('listening')) resolve();
+    });
+  });
+  return { url: `ws://127.0.0.1:${port}`, stop: () => child.kill('SIGTERM') };
+}
+
+function watchProblems(page, label) {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(`${label} pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) {
+      problems.push(`${label} console.${m.type()}: ${m.text()}`);
+    }
+  });
+  return problems;
+}
+
+const out = mkdtempSync(path.join(os.tmpdir(), 'freilauf-companion-e2e-'));
+execFileSync(process.execPath, [path.join(app, 'scripts', 'publish.mjs'), '--out', out], {
+  stdio: 'ignore',
+});
+const site = await serveStatic(out);
+const signalling = await startSignalling();
+const browser = await chromium.launch();
+try {
+  // A circle link as the app makes it, for the local signalling server.
+  // (The same secret format as packages/p2p/src/circle.ts: 23 random symbols + a check symbol.)
+  const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let body = '';
+  for (let i = 0; i < 23; i++) body += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  let sum = 0;
+  for (let i = 0; i < body.length; i++) sum += (i + 1) * ALPHABET.indexOf(body[i]);
+  const secret = body + ALPHABET[sum % ALPHABET.length];
+  const fragment = `c=${secret}&n=Tuesday%20crew&s=${encodeURIComponent(signalling.url)}`;
+
+  const phone = async (label) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await context.newPage();
+    return { context, page, problems: watchProblems(page, label) };
+  };
+
+  // ── the page itself ──
+  const a = await phone('phone A');
+  const res = await a.page.goto(site.base);
+  check('page served', res?.status() === 200);
+  const csp = await a.page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute('content');
+  check(
+    'CSP meta: own scripts, WebSocket connections only',
+    /script-src 'self'/.test(csp ?? '') && /connect-src 'self' wss: ws:/.test(csp ?? ''),
+    csp ?? 'none',
+  );
+  const manifestHref = await a.page.locator('link[rel="manifest"]').getAttribute('href');
+  const manifest = await (await a.page.request.get(new URL(manifestHref, site.base).href)).json();
+  check(
+    'manifest: standalone, relative start URL, 192 and 512 px icons',
+    manifest.display === 'standalone' &&
+      manifest.start_url === './' &&
+      ['192x192', '512x512'].every((s) => manifest.icons.some((i) => i.sizes === s)),
+  );
+  await a.page.getByTestId('screen-welcome').waitFor();
+  check('no circle yet: the welcome screen', true);
+
+  // Refused input.
+  await a.page.getByTestId('paste-input').fill('freilauf://join/ABCDEF#GHJKMNPQRSTU');
+  await a.page.getByTestId('paste-go').click();
+  check(
+    'a ride invite is not a circle link',
+    /not a circle link/.test(await a.page.getByTestId('paste-error').innerText()),
+  );
+  const damaged = fragment.replace(/c=(\w)/, (_m, ch) => `c=${ch === 'A' ? 'B' : 'A'}`);
+  await a.page.getByTestId('paste-input').fill(`${site.base}#${damaged}`);
+  await a.page.getByTestId('paste-go').click();
+  check(
+    'a damaged link is caught',
+    /damaged/.test(await a.page.getByTestId('paste-error').innerText()),
+  );
+
+  // Offline shell: the service worker is in control after the first load.
+  const sw = await a.page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    return Boolean(reg.active);
+  });
+  check('service worker active', sw);
+
+  // ── two phones in the circle ──
+  await a.page.goto(`${site.base}#${fragment}`);
+  await a.page.getByTestId('screen-name').waitFor();
+  check('the secret leaves the address bar once stored', new URL(a.page.url()).hash === '');
+  await a.page.getByTestId('name-input').fill('Sam');
+  await a.page.getByTestId('name-save').click();
+  await a.page.getByTestId('screen-home').waitFor();
+  check('circle name shown', (await a.page.locator('h1').innerText()) === 'Tuesday crew');
+
+  const b = await phone('phone B');
+  await b.page.goto(`${site.base}#${fragment}`);
+  await b.page.getByTestId('name-input').fill('Kim <b>&');
+  await b.page.getByTestId('name-save').click();
+  const kim = a.page.locator('[data-testid="member"][data-name="Kim <b>&"]');
+  const seen = await kim
+    .waitFor({ timeout: 30_000 })
+    .then(() => true)
+    .catch(() => false);
+  check('phone A sees phone B in the meeting point', seen);
+  if (seen) {
+    check(
+      '…as a phone, without a Watch button',
+      /On a phone/.test(await kim.innerText()) && !(await kim.getByTestId('watch').isVisible()),
+    );
+    check(
+      '…its name as text, never as markup',
+      (await kim.locator('strong').innerHTML()) === 'Kim &lt;b&gt;&amp;',
+    );
+  }
+  check(
+    'status: connected',
+    (await a.page.getByTestId('status').getAttribute('data-state')) === 'ready',
+  );
+
+  // Reload: circle and name are remembered (no fragment needed).
+  await a.page.reload();
+  await a.page.getByTestId('screen-home').waitFor({ timeout: 10_000 });
+  check('remembered after a reload', true);
+
+  // Offline: the page still opens from the cache.
+  await a.context.setOffline(true);
+  const offline = await a.page
+    .reload()
+    .then(() => a.page.getByTestId('screen-home').waitFor({ timeout: 10_000 }))
+    .then(() => true)
+    .catch(() => false);
+  check('opens offline (service worker shell)', offline);
+  await a.context.setOffline(false);
+
+  const problems = [...a.problems, ...b.problems].filter(
+    // Going offline on purpose makes the signalling socket fail once.
+    (p) => !/ERR_INTERNET_DISCONNECTED|WebSocket connection/.test(p),
+  );
+  check('no console errors or CSP violations', problems.length === 0, problems.join(' | '));
+  await a.context.close();
+  await b.context.close();
+} catch (err) {
+  check('run completed', false, err instanceof Error ? (err.stack ?? err.message) : String(err));
+} finally {
+  await browser.close();
+  site.close();
+  signalling.stop();
+  rmSync(out, { recursive: true, force: true });
+}
+console.log(results.join('\n'));
+process.exit(failed ? 1 : 0);

@@ -90,6 +90,10 @@ export function adaptGroupRide(ride: GroupRide): JoinedGroup {
         attempts: p.attempts,
       })),
     onPeerJoined: (listener) => ride.onPeerJoined(listener),
+    // Spectators and cheers (ADR 0013): display only, never fed to the ride controller.
+    getSpectators: () => ride.getSpectators(),
+    onCheer: (listener) => ride.onCheer(listener),
+    sendCheer: (to, kind) => ride.sendCheer(to, kind),
     onPeersChange: (listener) => ride.onChange(listener),
   };
 }

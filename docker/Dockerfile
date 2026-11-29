@@ -1,5 +1,6 @@
-# Freilauf web app on one port (plus the optional group-ride signalling
-# fallback at /signal; group rides use public relays by default).
+# Freilauf web app on one port (with the phone companion page at /companion/,
+# plus the optional group-ride signalling fallback at /signal; group rides use
+# public relays by default).
 #
 #   docker compose up -d            (uses ../docker-compose.yml)
 #   docker build -f docker/Dockerfile -t freilauf-web .

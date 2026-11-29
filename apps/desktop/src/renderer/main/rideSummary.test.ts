@@ -200,3 +200,27 @@ describe('summarizeRide energy (docs/energy.md)', () => {
     expect(none.energy).toBeNull();
   });
 });
+
+describe('cheers in the summary', () => {
+  it('counts cheers of the ride (kept or not); none: absent', () => {
+    const live = { elapsedS: 60, distanceM: 400 };
+    const withCheers = summarizeRide({
+      ...base,
+      live,
+      ride: ride('r1', [200, 210]),
+      facts: null,
+      previous: [],
+      cheers: { count: 7, names: ['Anna', 'Ben'] },
+    });
+    expect(withCheers.cheers).toEqual({ count: 7, names: ['Anna', 'Ben'] });
+    const none = summarizeRide({
+      ...base,
+      live,
+      ride: null,
+      facts: null,
+      previous: [],
+      cheers: { count: 0, names: [] },
+    });
+    expect(none.cheers).toBeUndefined();
+  });
+});

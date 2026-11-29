@@ -160,6 +160,11 @@ Either way ride data flows directly between the riders' browsers. Riders behind 
 (symmetric) NATs may not be able to connect to each other — there is no TURN relay. Technical
 details: [p2p.md](p2p.md).
 
+**Companion page.** The container also serves the phone companion page of friends' circles at
+`/companion/` ([companion.md](companion.md)). Opened over HTTPS, the web version's circle links
+point to this copy; otherwise (and in the desktop app) to the public one on GitHub Pages. The
+circle's secret is in the link's `#` part and never reaches the container.
+
 ## Troubleshooting
 
 **"Bluetooth needs HTTPS"** — the page was opened over `http://` on an address

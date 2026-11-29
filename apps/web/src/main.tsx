@@ -1,7 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../../desktop/src/renderer/main/appStore';
+import { webRtcCompanionNetwork } from '../../desktop/src/renderer/main/companionNetwork';
 import { webRtcGroupConnector } from '../../desktop/src/renderer/main/groupConnector';
+import { DEFAULT_COMPANION_URL } from '@freilauf/p2p';
 import { bluetoothAvailability, type BluetoothEnvironment } from './bluetoothAvailability';
 import { createBrowserApi, downloadFile, queryFlag } from './browserApi';
 import {
@@ -113,6 +115,11 @@ window.addEventListener('unhandledrejection', (e) => {
   api.diagnosticLines();
 
 const app = new App(api, webRtcGroupConnector, {
+  companionNetwork: webRtcCompanionNetwork,
+  // Served over HTTPS (e.g. the Docker image behind a reverse proxy), this server has its own
+  // copy of the companion page at /companion/; otherwise circle links use the public one.
+  companionUrl:
+    location.protocol === 'https:' ? `${location.origin}/companion/` : DEFAULT_COMPANION_URL,
   createTransport: () =>
     bluetoothEnv.hasBluetoothApi && bluetoothEnv.isSecureContext
       ? new BrowserBluetoothTransport(navigator.bluetooth, {

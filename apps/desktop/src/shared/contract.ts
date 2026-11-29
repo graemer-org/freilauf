@@ -463,6 +463,19 @@ export interface LiveState {
   ghost?: GhostLive | null;
   /** The historical wind of this route ride (docs/routes.md); absent without one. */
   wind?: LiveWind | null;
+  /**
+   * Friends watching and the cheer to show now (docs/companion.md); absent when there is
+   * neither. Display only: nothing in the ride reads it.
+   */
+  social?: LiveSocial | null;
+}
+
+/** Spectators and cheers as the overlay shows them. */
+export interface LiveSocial {
+  /** Friends watching this ride. */
+  watching: number;
+  /** The cheer to show now (one at a time, throttled); null when none. */
+  cheer: { id: number; emoji: string; text: string; from: string; count: number } | null;
 }
 
 /** The wind the rider feels on a route ridden with a day's weather (docs/adr/0012-historical-wind.md). */

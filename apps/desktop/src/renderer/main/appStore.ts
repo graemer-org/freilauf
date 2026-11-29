@@ -102,11 +102,16 @@ import { utf8Length } from '@freilauf/community';
 import { lowBatteryNotice } from './batteryStatus';
 import { summarizeRide } from './rideSummary';
 import type { RideSummary } from './rideSummary';
+import { CompanionService } from './companionService';
+import type { CompanionNetwork, CompanionView } from './companionService';
+import type { CheerKind, CheerSendResult, IncomingCheer } from '@freilauf/p2p';
+import { DEFAULT_COMPANION_URL, DEFAULT_RELAY_URLS } from '@freilauf/p2p';
 
 export type { RouteEntry, RouteImportResult } from '../core/routeLibrary';
 export type { SceneryStatus } from '../core/sceneryService';
 export type { WeatherStatus } from '../core/weatherService';
 export type { RideBest, RideSummary } from './rideSummary';
+export type { CompanionView } from './companionService';
 
 /** A route another rider in the group is offering. */
 export interface SharedRoute {
@@ -238,6 +243,11 @@ export interface AppState {
   weather?: Record<string, WeatherStatus>;
   /** The selected route's stored wind profile (whether or not it is ridden with); null = none. */
   routeWind?: WindProfile | null;
+  /**
+   * Friends' circles, the meeting point, who watches and the cheers (docs/companion.md).
+   * Replaced only when something visible changed.
+   */
+  companion?: CompanionView;
 }
 
 /** What the start screen offers and the next ride races as a ghost. */
@@ -412,6 +422,12 @@ export interface JoinedGroup extends GroupLink, CommunityGroupLink {
   /** Tells everyone to start in inMs milliseconds. */
   announceStart(inMs: number): boolean;
   onStart(listener: (startsInMs: number, peerName: string) => void): () => void;
+  /** Peers that watch this ride (never riders; ADR 0013). */
+  getSpectators?(): { peerId: string; name: string }[];
+  /** Cheers for the local rider. Display only. */
+  onCheer?(listener: (cheer: IncomingCheer) => void): () => void;
+  /** Cheers a co-rider. */
+  sendCheer?(to: string, kind: CheerKind): CheerSendResult;
 }
 
 /**
@@ -443,7 +459,18 @@ export interface AppOptions {
   sceneryFetch?: Partial<import('@freilauf/routes').FetchSceneryOptions>;
   /** Weather fetch tuning (tests: no pauses or backoff, a fixed clock). */
   weatherFetch?: Partial<import('@freilauf/routes').FetchWeatherOptions>;
+  /** Circles' meeting points and ride rooms (docs/companion.md). Default: none (offline). */
+  companionNetwork?: CompanionNetwork;
+  /** The companion page circle links point to (default: the project's GitHub Pages copy). */
+  companionUrl?: string;
 }
+
+/** Without a network (tests, hosts that do not wire one): the meeting point cannot open. */
+const OFFLINE_COMPANION: CompanionNetwork = {
+  openMeetingPoint: () => Promise.reject(Object.assign(new Error('offline'), { code: 'offline' })),
+  openWatchRoom: () => Promise.reject(Object.assign(new Error('offline'), { code: 'offline' })),
+  spectate: () => Promise.reject(Object.assign(new Error('offline'), { code: 'offline' })),
+};
 
 function defaultStorage(): KeyValueStorage | null {
   try {
@@ -464,7 +491,8 @@ type AnyDevice = Trainer | HeartRateSensor | Controller;
 export class App {
   readonly #community: CommunityService;
   readonly store: StoreApi<AppState>;
-  static #initialState = (community: CommunityView): AppState => ({
+  readonly #companion: CompanionService;
+  static #initialState = (community: CommunityView, companion: CompanionView): AppState => ({
     ready: false,
     simMode: false,
     settings: null,
@@ -500,6 +528,7 @@ export class App {
     routeScenery: null,
     weather: {},
     routeWind: null,
+    companion,
   });
 
   readonly #api: FreilaufApi;
@@ -571,7 +600,21 @@ export class App {
       log: this.#logger.scope('community'),
       onNotice: (kind, message) => this.notify(kind, message),
     });
-    this.store = createStore<AppState>(() => App.#initialState(this.#community.view));
+    this.#companion = new CompanionService({
+      storage,
+      network: options.companionNetwork ?? OFFLINE_COMPANION,
+      companionUrl: options.companionUrl ?? DEFAULT_COMPANION_URL,
+      defaultRelays: DEFAULT_RELAY_URLS,
+      now: options.now,
+      log: this.#logger.scope('companion'),
+      onChange: (companion) => {
+        // The constructor's first view is part of the initial state.
+        if (this.store) this.store.setState({ companion });
+      },
+    });
+    this.store = createStore<AppState>(() =>
+      App.#initialState(this.#community.view, this.#companion.view),
+    );
     this.#scenery = new SceneryService({
       api: api.scenery,
       log: this.#logger.scope('scenery'),
@@ -621,7 +664,8 @@ export class App {
     this.#controller = new RideController({
       settings,
       log: this.#logger.scope('ride'),
-      onLive: (live) => {
+      onLive: (liveIn) => {
+        let live = liveIn;
         // The group's "Start together" countdown runs in the controller like the local one.
         const groupCountdownS =
           live.countdown?.kind === 'group' ? Math.ceil(live.countdown.remainingS) : null;
@@ -632,6 +676,9 @@ export class App {
             ? (this.#controller?.episodePlan ?? null)
             : undefined;
         if (revision !== undefined) this.#episodeRevision = revision;
+        // Watching friends and the cheer of the moment ride along to the overlay (display only).
+        const social = this.#companion.social();
+        if (social) live = { ...live, social };
         if (groupCountdownS !== this.store.getState().groupCountdownS) {
           this.store.setState({ live, groupCountdownS, ...(episodePlan ? { episodePlan } : {}) });
         } else this.store.setState({ live, ...(episodePlan ? { episodePlan } : {}) });
@@ -640,6 +687,7 @@ export class App {
       onRideStart: () => {
         // Every new ride, however it was started (button, Space, controller, group countdown).
         this.#rideHadCompany = false;
+        this.#companion.rideStarted();
         this.#controller?.setPowerUpTuning(this.#powerUpTuning());
         // Once per ride, at its start: a device that may not last the ride.
         const lowBattery = lowBatteryNotice(this.#devices);
@@ -671,6 +719,7 @@ export class App {
       this.#tickDiagnostics();
       this.#refreshPeers(); // "connecting" turns into "trouble" after a while
       this.#community.tick(); // no-op until the minute changes
+      this.#tickCompanion();
     }, TICK_MS);
     this.store.setState({ ready: true });
     void this.#scenery.init().then(() => this.#refreshRouteScenery());
@@ -703,6 +752,7 @@ export class App {
     this.#scenery.dispose();
     this.#weather.dispose();
     this.#community.dispose(); // withdraws its documents and writes pending changes
+    this.#companion.dispose();
     this.#group?.leave();
     this.#controller?.dispose();
     void this.#rig?.dispose();
@@ -956,6 +1006,7 @@ export class App {
         ghost: finished?.ghost ?? null,
         routeTime: routeTimeOf(finished?.ride ?? null, before.ghost?.candidates ?? []),
         windLabel: finished?.ride.route?.weather?.label ?? null,
+        cheers: this.#companion.tally,
         powerUpGainM: finished?.powerUps?.raceOffsetM ?? before.live?.powerUps?.raceOffsetM ?? 0,
         rumble:
           finished?.powerUps?.mode === 'rumble'
@@ -1721,6 +1772,7 @@ export class App {
     for (const off of this.#groupCleanup) off();
     this.#groupCleanup = [];
     this.#community.detach();
+    this.#companion.attachGroup(null);
     this.#group?.leave();
     this.#group = null;
     this.#cancelGroupCountdown();
@@ -1862,6 +1914,7 @@ export class App {
       this.#controller?.setGroup(group);
       this.#controller?.setGroupRules(action === 'create' ? this.#hostRules() : null);
       this.#community.attach(group);
+      this.#companion.attachGroup(group);
       this.#groupCleanup = [
         group.onSharedWorkoutsChange(() => this.#refreshSharedWorkouts()),
         group.onSharedRoutesChange?.(() => this.#refreshSharedRoutes()) ?? (() => {}),
@@ -1917,6 +1970,7 @@ export class App {
     for (const off of this.#groupCleanup) off();
     this.#groupCleanup = [];
     this.#community.detach();
+    this.#companion.attachGroup(null);
     group.leave();
     this.#group = null;
     this.#cancelGroupCountdown();
@@ -1996,8 +2050,14 @@ export class App {
     const group = this.#group;
     const current = this.store.getState().group;
     if (!group || current.phase !== 'joined') return;
+    // Spectators are not riders: they are listed as watching (CompanionView.watching).
+    const watching = new Set((group.getSpectators?.() ?? []).map((p) => p.peerId));
     const peers = group.getPeerStatuses
-      ? peerViews(group.getPeerStatuses(), this.#peerFirstSeen, Date.now())
+      ? peerViews(
+          group.getPeerStatuses().filter((p) => !watching.has(p.peerId)),
+          this.#peerFirstSeen,
+          Date.now(),
+        )
       : current.peers;
     const relay =
       current.transport === 'relays'
@@ -2163,6 +2223,96 @@ export class App {
     } catch (err) {
       this.notify('error', `Could not copy the log: ${errorMessage(err)}`);
       return false;
+    }
+  }
+
+  // ───────────── friends' circles (docs/companion.md) ─────────────
+
+  /** Creates a circle (own server / relays from Settings → Group, if set) and makes it active. */
+  createCircle(name: string): { ok: true; name: string } | { ok: false; message: string } {
+    const group = this.store.getState().settings?.group;
+    return this.#companion.createCircle(name, {
+      useOwnServer: group?.useOwnServer ?? false,
+      signallingUrl: group?.signallingUrl ?? '',
+      relayUrls: group?.relayUrls ?? [],
+    });
+  }
+
+  /** Joins a circle from a pasted link (or the message it came in). */
+  joinCircle(text: string): { ok: true; name: string } | { ok: false; message: string } {
+    return this.#companion.joinCircle(text);
+  }
+
+  leaveCircle(id: string): void {
+    this.#companion.leaveCircle(id);
+  }
+
+  setActiveCircle(id: string): void {
+    this.#companion.setActiveCircle(id);
+  }
+
+  setCompanionPrefs(patch: Partial<CompanionView['prefs']>): void {
+    this.#companion.setPrefs(patch);
+    this.#tickCompanion();
+  }
+
+  /** Meeting point "Join": rides along in the friend's group ride. */
+  async joinFriend(memberId: string): Promise<void> {
+    const invite = this.#companion.joinInvite(memberId);
+    if (invite) await this.joinGroup(invite);
+  }
+
+  /** Meeting point "Watch": watches the friend's ride (their app opens a room if needed). */
+  watchFriend(memberId: string): void {
+    this.#companion.watch(memberId);
+  }
+
+  stopWatchingFriend(): void {
+    this.#companion.stopWatching();
+  }
+
+  /** While watching a friend: cheers a rider of their room. */
+  cheerWatched(peerId: string, kind: CheerKind): CheerSendResult {
+    return this.#companion.cheer(peerId, kind);
+  }
+
+  /** Cheers a co-rider in the group ride. */
+  cheerRider(peerId: string, kind: CheerKind): CheerSendResult {
+    const result = this.#group?.sendCheer?.(peerId, kind) ?? {
+      ok: false as const,
+      reason: 'not-connected' as const,
+    };
+    if (!result.ok && result.reason === 'rate-limited') {
+      this.notify('info', 'One cheer every few seconds — try again in a moment.');
+    }
+    return result;
+  }
+
+  #tickCompanion(): void {
+    try {
+      const s = this.store.getState();
+      const group = s.group.phase === 'joined' ? s.group : null;
+      const groupMode = s.live?.group?.mode ?? (group?.role === 'host' ? s.groupMode : undefined);
+      this.#companion.update({
+        name: s.settings?.rider.name ?? '',
+        rideState: s.live?.ride.state ?? 'idle',
+        mode: group
+          ? groupMode === 'rumble'
+            ? 'rumble'
+            : 'group'
+          : s.selectedWorkoutId
+            ? 'workout'
+            : s.routeTrack
+              ? 'route'
+              : 'free',
+        route: s.routeTrack
+          ? { name: s.routeTrack.name, lengthM: s.routeTrack.totalDistanceM }
+          : null,
+        group: group ? { joinLink: group.joinLink } : null,
+        live: s.live,
+      });
+    } catch (err) {
+      this.#logger.log('warn', 'companion', 'companion tick failed', { error: errorMessage(err) });
     }
   }
 
