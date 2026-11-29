@@ -207,6 +207,8 @@ export interface CompanionView {
   bubble: CheerBubble | null;
   /** Cheers of the current ride. */
   tally: CheerTally;
+  /** Anonymous cheers from the public board this ride (ADR 0016), counted apart. */
+  publicCheers: number;
   spectate: SpectateView | null;
   chalk: ChalkView;
   push: PushView;
@@ -732,6 +734,20 @@ export class CompanionService {
     return this.#feed.tally;
   }
 
+  /** Anonymous cheers from the public board this ride (for the summary). */
+  get publicCheerCount(): number {
+    return this.#feed.publicCount;
+  }
+
+  /**
+   * An anonymous cheer from the public board (already checked and rate-limited by the board,
+   * ADR 0016): shown as "Someone cheers you on" unless cheers are muted, counted apart.
+   */
+  publicCheer(kind: CheerKind): void {
+    this.#feed.pushAnonymous(kind, this.#now());
+    this.#refresh();
+  }
+
   /** What the overlay shows (watching, the current cheer). Null when there is nothing. */
   social(): LiveSocial | null {
     const v = this.#view;
@@ -1112,6 +1128,7 @@ export class CompanionService {
       watching,
       bubble: this.#feed.current,
       tally: this.#feed.tally,
+      publicCheers: this.#feed.publicCount,
       spectate: this.#spectateView(),
       chalk: this.#chalkView(),
       push: this.#pushView(),

@@ -23,6 +23,7 @@ phones talk to each other the same way group rides do ([group-rides.md](group-ri
 - [Watching and cheering](#watching-and-cheering)
 - [Chalk messages on the road](#chalk-messages-on-the-road)
 - [Notifications: "Anna is riding"](#notifications-anna-is-riding)
+- [Riding now: the public board](#riding-now-the-public-board)
 - [Privacy: who sees what](#privacy-who-sees-what)
 - [Troubleshooting](#troubleshooting)
 - [Hosting the page yourself](#hosting-the-page-yourself)
@@ -207,6 +208,63 @@ forgotten. Apps keep at most **50 phones per circle**.
 one older than 20 minutes is dropped. Phones in power-saving modes may deliver late or not at
 all. Not tried on real push services yet (see the status note at the top).
 
+## Riding now: the public board
+
+Besides your private circle there is one public list: **Riding now** — who is riding Freilauf
+right now, anywhere. It lists only riders who switch it on, anonymously, and anyone can look at
+it, in the app or on the companion page (no circle needed). There is still no server of ours:
+riders' apps post a small note to the public relay servers once a minute, and viewers read them.
+
+**Being on the board (the app).** Settings → **Public board**:
+
+- **Show my rides anonymously on the public board** — off by default. While you ride, the app
+  announces the ride once a minute (and that it ended when you finish), signed with a **new
+  random key every ride**, so two rides cannot be linked.
+- **Pseudonym (optional)** — up to 20 characters shown instead of "A rider". Never your name
+  from the Rider settings. Web or e-mail addresses (or anything that looks like one) are not
+  allowed.
+- **Show my area** — off by default. Only for routes **imported from a GPX file**: the route's
+  start, rounded to a 0.5° grid (about 50 km), puts a dot on the board's map. Never for built-in
+  routes, never your real position.
+- **Accept anonymous cheers** — on by default (it only matters while you are on the board).
+- **Exactly what is sent** shows the note as it would go out now, for example
+  `{"v":1,"el":1834,"mode":"route","km":12.4,"up":340,"name":"Kai","cheers":1}`: riding time,
+  the kind of ride (free ride, route, workout, group ride, Freilauf Rumble), distance and metres
+  climbed (rounded), and only if you chose them a pseudonym and the area. **Never** your name,
+  the route's name, power, heart rate, speed or anything about your circle.
+
+The browser version can do all of this too.
+
+**Looking at the board.** On the start screen, **Riding now** → **Look at the public board**:
+the line then says "12 riding now"; **Show list** lists them (pseudonym or "A rider", kind of
+ride, time, distance, climbing) with cheer buttons and **Hide** (hides that ride on this
+computer). **Stop looking** disconnects again. Until you click it, the app does not contact the
+relays for the board at all.
+
+On a phone, open the companion page and tap **Riding now** (`…/companion/#board` opens it
+directly). It shows the count, a small world map with a dot per area riders chose to show
+(drawn on the phone from a built-in outline — no map service), and the list. Tap a rider for the
+cheer buttons and **Hide this ride on this phone**; **Hide pseudonyms** shows everyone as "A
+rider". When nobody is listed the page says so: most rides are simply not on the board.
+
+**Cheers from strangers.** Viewers can send 👏 🔔 🔥 📣 👍 — no text, no names. You see
+**"Someone cheers you on 👏"** in the ride view and on the overlay, at most one new bubble every
+5 seconds (more are merged, "×3"); the summary counts them on their own line ("3 anonymous
+cheers from the public board"). **Mute cheers** hides them too; **Accept anonymous cheers** off
+stops them. Like all cheers they never change the ride, the recording, the FIT file or the
+trainer.
+
+**Privacy.** The notes are **public**: anyone can read them while they last (150 s after the
+last one; they are not meant to be kept). The **relay servers** (run by others) see them and the
+**IP address** of every app and phone that posts or reads, and when. Freilauf stores nothing.
+The area, if shown, is a 0.5° square. Nothing can be verified: anyone could post a fake rider —
+the board checks the format and plausibility (at most 12 h, believable distance and climbing,
+current timestamps, at most 300 entries) but treat it as a curiosity, not a ranking.
+
+**Limits.** Riders appear within a minute of starting and disappear when they finish (or 150 s
+after their app stops). Not tried on the real public relays yet: whether each accepts these
+notes, and how fast, is unverified (the app keeps going with the relays that do).
+
 ## Privacy: who sees what
 
 **The link is the key.** Everyone with the circle link is in the circle, can see who is online
@@ -304,9 +362,12 @@ cannot connect to anyone then, of course.
   delivers only while the page is open.
 - **Notifications** need the desktop app on the rider's side and a phone browser with Web Push
   (on iPhone: the home-screen app, iOS 16.4+); at most once per 30 min per circle, ≤ 50 phones.
+- **Riding now** needs the public relays to accept its notes (unverified); entries cannot be
+  verified, the list holds at most 300.
 - Not yet: messages to a single rider and a phone remote for your own ride.
 
 Technical details — wire format, limits, the decision: [p2p.md](p2p.md#friends-circles-and-the-meeting-point-adr-0013),
 [ADR 0013](adr/0013-companion-meeting-point.md); chalk messages: [p2p.md](p2p.md#chalk-messages-adr-0014),
 [ADR 0014](adr/0014-chalk-messages.md); notifications: [p2p.md](p2p.md#push-subscriptions-adr-0015),
-[ADR 0015](adr/0015-web-push-without-backend.md).
+[ADR 0015](adr/0015-web-push-without-backend.md); the public board:
+[p2p.md](p2p.md#riding-now-the-public-board-adr-0016), [ADR 0016](adr/0016-public-riding-now-board.md).

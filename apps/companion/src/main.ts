@@ -27,6 +27,17 @@ import {
   routeCards,
   type OutboxRowModel,
 } from './chalk';
+import {
+  boardCards,
+  boardRelays,
+  countText,
+  loadBoardPrefs,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  mapDots,
+  saveBoardPrefs,
+} from './boardModel';
+import type { BoardSession } from './boardSession';
 import { h, setText, svg } from './dom';
 import { cleanName, cooldownText, liveModel, memberCards } from './model';
 import {
@@ -43,6 +54,8 @@ import './styles.css';
 interface Screen {
   el: HTMLElement;
   update(): void;
+  /** Part of the "Riding now" tab (its relay connections stay open while one is shown). */
+  board?: true;
 }
 
 const root = document.getElementById('app')!;
@@ -56,6 +69,7 @@ let push: PushController | null = null;
 let pendingOpen: { watch: string; circle: string; until: number } | null = null;
 
 function show(next: Screen): void {
+  if (!next.board) closeBoard();
   screen = next;
   root.replaceChildren(next.el);
   next.update();
@@ -123,6 +137,7 @@ function welcomeScreen(problem: string | null): Screen {
       'section',
       { class: 'screen', testid: 'screen-welcome' },
       header('Freilauf companion', 'Watch your friends ride and cheer them on.'),
+      tabs('circle'),
       h(
         'div',
         { class: 'card stack' },
@@ -236,6 +251,7 @@ function homeScreen(s: CompanionSession): Screen {
     'section',
     { class: 'screen', testid: 'screen-home' },
     header(s.circle.name, status),
+    tabs('circle'),
     h('h2', { class: 'section' }, 'Meeting point'),
     list,
     empty,
@@ -988,6 +1004,352 @@ function liveScreen(s: CompanionSession): Screen {
   };
 }
 
+// ─────────────────────────── tabs: my circle | riding now ───────────────────────────
+
+function circleScreen(): Screen {
+  if (session) return homeScreen(session);
+  return welcomeScreen(null);
+}
+
+function tabs(active: 'circle' | 'board'): HTMLElement {
+  const tab = (id: 'circle' | 'board', label: string, open: () => Screen) =>
+    h(
+      'button',
+      {
+        class: 'tab',
+        testid: `tab-${id}`,
+        attrs: { type: 'button', role: 'tab', 'aria-selected': String(id === active) },
+        on: { click: () => id !== active && show(open()) },
+      },
+      label,
+    );
+  return h(
+    'nav',
+    { class: 'tabs', attrs: { role: 'tablist', 'aria-label': 'Sections' } },
+    tab('circle', session ? 'My circle' : 'Circle', circleScreen),
+    tab('board', 'Riding now', boardScreen),
+  );
+}
+
+// ─────────────────────────── riding now: the public board (ADR 0016) ───────────────────────────
+
+let board: BoardSession | null = null;
+let boardLoading = false;
+/** Rides hidden on this phone (this visit). */
+const boardMuted = new Set<string>();
+let boardPrefs = loadBoardPrefs();
+/** The land outline (≈ 7 KB) comes with the board's chunk. */
+let landPath = '';
+
+function openBoard(): void {
+  if (board || boardLoading) return;
+  boardLoading = true;
+  // The Nostr client and the curve library are a separate chunk, loaded on first use.
+  void import('./boardSession').then(
+    (m) => {
+      boardLoading = false;
+      if (!screen?.board) return;
+      landPath = m.LAND_PATH;
+      board = new m.BoardSession(boardRelays(), boardMuted);
+      board.onChange(() => screen?.update());
+      screen.update();
+    },
+    () => {
+      boardLoading = false;
+    },
+  );
+}
+
+function closeBoard(): void {
+  if (!board) return;
+  for (const id of board.muted) boardMuted.add(id);
+  board.close();
+  board = null;
+}
+
+function boardScreen(): Screen {
+  const status = h('span', { class: 'pill', testid: 'board-status' });
+  const count = h('p', {
+    class: 'board-count',
+    testid: 'board-count',
+    attrs: { 'aria-live': 'polite' },
+  });
+  const dots = svg('g', { class: 'map-dots' });
+  const land = svg('path', { class: 'land', d: landPath });
+  const map = svg(
+    'svg',
+    {
+      class: 'world',
+      viewBox: `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`,
+      role: 'img',
+      'aria-label': 'World map with the areas riders chose to show',
+    },
+    land,
+    dots,
+  );
+  const mapNote = h('p', { class: 'hint small map-note', testid: 'board-map-note' });
+  const list = h('ul', { class: 'members board-list', testid: 'board-list' });
+  const empty = h(
+    'div',
+    { class: 'card stack board-empty', testid: 'board-empty' },
+    h('p', {}, 'Nobody on the board right now.'),
+    h(
+      'p',
+      { class: 'hint' },
+      'The board only shows riders who switched on “Show my rides anonymously on the public board” in their Freilauf app — most rides are not listed. Riders appear within a minute of starting.',
+    ),
+  );
+  const hide = h('input', {
+    class: 'switch',
+    testid: 'board-hide-names',
+    attrs: { type: 'checkbox', role: 'switch' },
+  });
+  hide.checked = boardPrefs.hideNames;
+  hide.addEventListener('change', () => {
+    boardPrefs = { ...boardPrefs, hideNames: hide.checked };
+    saveBoardPrefs(boardPrefs);
+    screen?.update();
+  });
+  const rows = new Map<
+    string,
+    { li: HTMLLIElement; name: HTMLElement; status: HTMLElement; detail: HTMLElement }
+  >();
+  const el = h(
+    'section',
+    { class: 'screen', testid: 'screen-board' },
+    header('Riding now', status),
+    tabs('board'),
+    count,
+    h('div', { class: 'card map-card', testid: 'board-map' }, map, mapNote),
+    list,
+    empty,
+    h(
+      'div',
+      { class: 'card stack' },
+      h(
+        'label',
+        { class: 'switch-row' },
+        h('span', { class: 'switch-label' }, 'Hide pseudonyms'),
+        hide,
+      ),
+      h(
+        'p',
+        { class: 'hint small' },
+        'Anonymous and public: each ride shows only the kind of ride, riding time, distance and climbing — and, if the rider chose, a pseudonym and the 0.5° square (about 50 km) where their route starts. A new random key every ride. Anyone could post here: nothing is verified, so take it with a pinch of salt. The relay servers carrying it (run by others) see this phone’s IP address; Freilauf stores nothing.',
+      ),
+    ),
+  );
+  openBoard();
+  return {
+    el,
+    board: true,
+    update() {
+      if (land.getAttribute('d') !== landPath) land.setAttribute('d', landPath);
+      const open = board?.relaysOpen ?? 0;
+      setText(status, !board ? 'Connecting…' : open > 0 ? 'Live' : 'Connecting…');
+      status.dataset['state'] = board && open > 0 ? 'ready' : 'connecting';
+      const entries = board?.entries() ?? [];
+      const ready = board !== null && open > 0;
+      setText(count, ready ? countText(entries.length) : 'Connecting to the public relays…');
+      count.dataset['count'] = String(entries.length);
+      empty.hidden = !ready || entries.length > 0;
+      const cells = mapDots(entries);
+      const key = cells.map((c) => `${c.key}:${c.count}`).join('|');
+      if (dots.dataset['key'] !== key) {
+        dots.dataset['key'] = key;
+        dots.replaceChildren(
+          ...cells.map((c) => {
+            const dot = svg('circle', {
+              class: 'map-dot',
+              'data-testid': 'board-dot',
+              cx: String(c.x),
+              cy: String(c.y),
+              r: String(Math.min(11, 6 + 1.5 * Math.log2(c.count))),
+            });
+            if (c.ids.length === 1)
+              dot.addEventListener('click', () => show(boardEntryScreen(c.ids[0]!)));
+            return dot;
+          }),
+        );
+      }
+      const located = entries.filter((e) => e.loc).length;
+      setText(
+        mapNote,
+        entries.length === 0
+          ? 'Riders who show their area appear as dots.'
+          : `${located} of ${entries.length} show their area (rounded to about 50 km).`,
+      );
+      const cards = boardCards(entries, boardPrefs.hideNames);
+      const seen = new Set<string>();
+      cards.forEach((c, i) => {
+        seen.add(c.id);
+        let row = rows.get(c.id);
+        if (!row) {
+          const name = h('strong', {});
+          const st = h('span', { class: 'status' });
+          const detail = h('span', { class: 'detail' });
+          const li = h(
+            'li',
+            {
+              class: 'member board-entry',
+              testid: 'board-entry',
+              attrs: { role: 'button', tabindex: '0' },
+              on: {
+                click: () => show(boardEntryScreen(c.id)),
+                keydown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') show(boardEntryScreen(c.id));
+                },
+              },
+            },
+            h('span', { class: 'dot', attrs: { 'aria-hidden': 'true' } }),
+            h('div', { class: 'member-text' }, name, st, detail),
+            h('span', { class: 'chev', attrs: { 'aria-hidden': 'true' } }, '›'),
+          );
+          li.dataset['state'] = 'riding';
+          row = { li, name, status: st, detail };
+          rows.set(c.id, row);
+        }
+        setText(row.name, c.name);
+        setText(row.status, c.status);
+        setText(row.detail, c.detail);
+        row.li.dataset['name'] = c.name;
+        if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] ?? null);
+      });
+      for (const [id, row] of rows) {
+        if (!seen.has(id)) {
+          row.li.remove();
+          rows.delete(id);
+        }
+      }
+    },
+  };
+}
+
+function boardEntryScreen(id: string): Screen {
+  const name = h('h2', { class: 'focus-name', testid: 'board-entry-name' });
+  const status = h('p', { class: 'sub', testid: 'board-entry-status' });
+  const detail = h('p', { class: 'board-entry-detail', testid: 'board-entry-detail' });
+  const note = h('p', { class: 'note', testid: 'board-entry-note', attrs: { role: 'status' } });
+  const feedback = h('p', {
+    class: 'cheer-feedback',
+    testid: 'cheer-feedback',
+    attrs: { 'aria-live': 'polite' },
+  });
+  let feedbackUntil = 0;
+  const buttons = CHEER_KINDS.map((kind) => {
+    const b = h(
+      'button',
+      {
+        class: 'cheer',
+        testid: `cheer-${kind}`,
+        attrs: { type: 'button', 'aria-label': CHEER_LABELS[kind].text },
+      },
+      h(
+        'span',
+        { class: 'cheer-emoji', attrs: { 'aria-hidden': 'true' } },
+        CHEER_LABELS[kind].emoji,
+      ),
+      h('span', { class: 'cheer-text' }, CHEER_LABELS[kind].text),
+    );
+    b.addEventListener('click', () => {
+      if (!board) return;
+      const res = board.cheer(id, kind);
+      setText(
+        feedback,
+        res.ok
+          ? `${CHEER_LABELS[kind].emoji} Sent — anonymously`
+          : res.reason === 'rate-limited'
+            ? cooldownText(res.retryInMs ?? 5000)
+            : res.reason === 'not-connected'
+              ? 'Not connected to the relays right now.'
+              : 'This ride does not take cheers.',
+      );
+      if (res.ok) navigator.vibrate?.(30);
+      feedbackUntil = Date.now() + 2500;
+    });
+    return b;
+  });
+  const mute = h(
+    'button',
+    {
+      class: 'link danger',
+      testid: 'board-mute',
+      attrs: { type: 'button' },
+      on: {
+        click: () => {
+          board?.mute(id);
+          boardMuted.add(id);
+          show(boardScreen());
+        },
+      },
+    },
+    'Hide this ride on this phone',
+  );
+  const el = h(
+    'section',
+    { class: 'screen live', testid: 'screen-board-entry' },
+    header(
+      'Riding now',
+      'Anonymous rider on the public board',
+      backButton('Back to the board', () => show(boardScreen())),
+    ),
+    h(
+      'div',
+      { class: 'live-body' },
+      name,
+      status,
+      detail,
+      note,
+      h('footer', { class: 'foot' }, mute),
+    ),
+    h(
+      'div',
+      { class: 'cheer-dock' },
+      feedback,
+      h(
+        'div',
+        {
+          class: 'cheer-bar',
+          testid: 'cheer-bar',
+          attrs: { role: 'group', 'aria-label': 'Cheer' },
+        },
+        ...buttons,
+      ),
+    ),
+  );
+  return {
+    el,
+    board: true,
+    update() {
+      const entry = board?.entries().find((e) => e.id === id) ?? null;
+      const card = entry ? boardCards([entry], boardPrefs.hideNames)[0]! : null;
+      el.dataset['status'] = entry ? 'live' : board ? 'gone' : 'connecting';
+      if (card) {
+        setText(name, card.name);
+        setText(status, card.status);
+        setText(detail, card.detail);
+      }
+      const text = !board
+        ? 'Connecting…'
+        : !entry
+          ? 'This ride is no longer on the board.'
+          : !entry.cheers
+            ? 'This rider does not take cheers.'
+            : '';
+      setText(note, text);
+      note.hidden = text === '';
+      for (const b of buttons) b.disabled = !entry || !entry.cheers;
+      if (Date.now() > feedbackUntil)
+        setText(
+          feedback,
+          entry?.cheers
+            ? `Cheer ${card?.name ?? 'the rider'} — they see “Someone cheers you on”`
+            : '',
+        );
+    },
+  };
+}
+
 // ─────────────────────────── start ───────────────────────────
 
 function enter(circle: Circle): void {
@@ -1031,8 +1393,13 @@ function start(): void {
     history.replaceState(null, '', location.pathname + location.search);
   }
   const fromLink = location.hash ? parseCircleLink(location.hash) : null;
+  // "…/companion/#board": straight to "Riding now" (no circle needed).
+  const wantsBoard = location.hash === '#board';
   if (fromLink?.ok) adopt(fromLink.circle);
-  else if (saved.circle) enter(saved.circle);
+  else if (wantsBoard) {
+    if (saved.circle) enter(saved.circle);
+    show(boardScreen());
+  } else if (saved.circle) enter(saved.circle);
   else
     show(
       welcomeScreen(
@@ -1044,6 +1411,10 @@ function start(): void {
 }
 
 window.addEventListener('hashchange', () => {
+  if (location.hash === '#board') {
+    show(boardScreen());
+    return;
+  }
   const parsed = parseCircleLink(location.hash);
   if (parsed.ok) adopt(parsed.circle);
 });
@@ -1055,10 +1426,12 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('pagehide', () => {
   session?.close();
   session = null;
+  closeBoard();
 });
 // Back from the browser's page cache: connect again.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted && !session) start();
+  if (e.persisted && screen?.board) openBoard();
 });
 setInterval(() => {
   session?.tick();

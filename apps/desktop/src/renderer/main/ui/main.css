@@ -8089,3 +8089,52 @@ div.server-note {
   stroke-width: 3;
   stroke-linecap: round;
 }
+
+/* ───────────── the public "Riding now" board (ADR 0016) ───────────── */
+
+.board-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin: 0;
+}
+
+.board-count {
+  font-weight: 600;
+}
+
+.board-list .cheer-buttons {
+  margin-left: auto;
+}
+
+.board-empty {
+  margin: 0;
+}
+
+.board-preview {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+
+.board-preview-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.board-preview-code {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  overflow-x: auto;
+  border-radius: var(--r-sm);
+  background: var(--fill);
+  font:
+    0.8rem/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

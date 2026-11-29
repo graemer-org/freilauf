@@ -7,12 +7,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./push": "./src/push.ts",
-    "./testing": "./src/testing/index.ts"
+    "./testing": "./src/testing/index.ts",
+    "./board": "./src/publicBoard.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@noble/secp256k1": "^3.2.0",
     "trystero": "^0.27.0"
   },
   "devDependencies": {

@@ -54,7 +54,8 @@ import { RideController } from '../core/rideController';
 import type { ShiftSource } from '../core/rideController';
 import type { EpisodeOptions, EpisodePlan, Workout } from '@freilauf/workouts';
 import type { GroupLink } from '../core/rideController';
-import type { GroupRules } from '@freilauf/p2p';
+import type { GroupRules, PresenceRideMode } from '@freilauf/p2p';
+import type { BoardPool } from '@freilauf/p2p/board';
 import type { GroupMode } from '../../shared/powerUps';
 import {
   decodeWorkout,
@@ -102,6 +103,7 @@ import { utf8Length } from '@freilauf/community';
 import { lowBatteryNotice } from './batteryStatus';
 import { summarizeRide } from './rideSummary';
 import type { RideSummary } from './rideSummary';
+import { BoardService, type BoardView } from './boardService';
 import { CompanionService } from './companionService';
 import type { ChalkWriteResult, CompanionNetwork, CompanionView } from './companionService';
 import { routeCatalogue, type ChalkRow } from '../core/chalk';
@@ -119,6 +121,7 @@ export type { SceneryStatus } from '../core/sceneryService';
 export type { WeatherStatus } from '../core/weatherService';
 export type { RideBest, RideSummary } from './rideSummary';
 export type { CompanionView } from './companionService';
+export type { BoardView } from './boardService';
 
 /** A route another rider in the group is offering. */
 export interface SharedRoute {
@@ -255,6 +258,8 @@ export interface AppState {
    * Replaced only when something visible changed.
    */
   companion?: CompanionView;
+  /** The public "Riding now" board (ADR 0016): switches, who rides now, this ride on it. */
+  board?: BoardView;
 }
 
 /** What the start screen offers and the next ride races as a ghost. */
@@ -470,6 +475,8 @@ export interface AppOptions {
   companionNetwork?: CompanionNetwork;
   /** The companion page circle links point to (default: the project's GitHub Pages copy). */
   companionUrl?: string;
+  /** The public board's relay connections (tests). Default: WebSockets to the relays. */
+  boardPool?: (urls: readonly string[]) => BoardPool;
 }
 
 /** Without a network (tests, hosts that do not wire one): the meeting point cannot open. */
@@ -499,7 +506,12 @@ export class App {
   readonly #community: CommunityService;
   readonly store: StoreApi<AppState>;
   readonly #companion: CompanionService;
-  static #initialState = (community: CommunityView, companion: CompanionView): AppState => ({
+  readonly #board: BoardService;
+  static #initialState = (
+    community: CommunityView,
+    companion: CompanionView,
+    board: BoardView,
+  ): AppState => ({
     ready: false,
     simMode: false,
     settings: null,
@@ -536,6 +548,7 @@ export class App {
     weather: {},
     routeWind: null,
     companion,
+    board,
   });
 
   readonly #api: FreilaufApi;
@@ -620,8 +633,18 @@ export class App {
         if (this.store) this.store.setState({ companion });
       },
     });
+    this.#board = new BoardService({
+      storage,
+      now: options.now,
+      log: this.#logger.scope('board'),
+      ...(options.boardPool ? { createPool: options.boardPool } : {}),
+      onPublicCheer: (kind) => this.#companion.publicCheer(kind),
+      onChange: (board) => {
+        if (this.store) this.store.setState({ board });
+      },
+    });
     this.store = createStore<AppState>(() =>
-      App.#initialState(this.#community.view, this.#companion.view),
+      App.#initialState(this.#community.view, this.#companion.view, this.#board.view),
     );
     this.#scenery = new SceneryService({
       api: api.scenery,
@@ -696,6 +719,7 @@ export class App {
         // Every new ride, however it was started (button, Space, controller, group countdown).
         this.#rideHadCompany = false;
         this.#companion.rideStarted();
+        this.#board.rideStarted();
         this.#controller?.setPowerUpTuning(this.#powerUpTuning());
         // Once per ride, at its start: a device that may not last the ride.
         const lowBattery = lowBatteryNotice(this.#devices);
@@ -761,6 +785,7 @@ export class App {
     this.#weather.dispose();
     this.#community.dispose(); // withdraws its documents and writes pending changes
     this.#companion.dispose();
+    this.#board.dispose();
     this.#group?.leave();
     this.#controller?.dispose();
     void this.#rig?.dispose();
@@ -1015,6 +1040,7 @@ export class App {
         routeTime: routeTimeOf(finished?.ride ?? null, before.ghost?.candidates ?? []),
         windLabel: finished?.ride.route?.weather?.label ?? null,
         cheers: this.#companion.tally,
+        publicCheers: this.#companion.publicCheerCount,
         chalk: this.#companion.chalkTally,
         powerUpGainM: finished?.powerUps?.raceOffsetM ?? before.live?.powerUps?.raceOffsetM ?? 0,
         rumble:
@@ -2260,6 +2286,23 @@ export class App {
     this.#companion.setActiveCircle(id);
   }
 
+  // ───────────── the public "Riding now" board (ADR 0016) ─────────────
+
+  setBoardPrefs(patch: Partial<BoardView['prefs']>): void {
+    this.#board.setPrefs(patch);
+    this.#tickCompanion();
+  }
+
+  /** An anonymous cheer to a ride on the board. */
+  cheerOnBoard(id: string, kind: CheerKind): CheerSendResult {
+    return this.#board.cheer(id, kind);
+  }
+
+  /** Hides a ride from the board on this computer. */
+  muteOnBoard(id: string): void {
+    this.#board.mute(id);
+  }
+
   setCompanionPrefs(patch: Partial<CompanionView['prefs']>): void {
     this.#companion.setPrefs(patch);
     this.#tickCompanion();
@@ -2365,18 +2408,20 @@ export class App {
       const s = this.store.getState();
       const group = s.group.phase === 'joined' ? s.group : null;
       const groupMode = s.live?.group?.mode ?? (group?.role === 'host' ? s.groupMode : undefined);
+      const mode = group
+        ? groupMode === 'rumble'
+          ? 'rumble'
+          : 'group'
+        : s.selectedWorkoutId
+          ? 'workout'
+          : s.routeTrack
+            ? 'route'
+            : 'free';
+      this.#tickBoard(s, mode);
       this.#companion.update({
         name: s.settings?.rider.name ?? '',
         rideState: s.live?.ride.state ?? 'idle',
-        mode: group
-          ? groupMode === 'rumble'
-            ? 'rumble'
-            : 'group'
-          : s.selectedWorkoutId
-            ? 'workout'
-            : s.routeTrack
-              ? 'route'
-              : 'free',
+        mode,
         route: s.routeTrack
           ? { name: s.routeTrack.name, lengthM: s.routeTrack.totalDistanceM }
           : null,
@@ -2393,6 +2438,33 @@ export class App {
       });
     } catch (err) {
       this.#logger.log('warn', 'companion', 'companion tick failed', { error: errorMessage(err) });
+    }
+  }
+
+  /** The public board: reads the live state only (never the controller). */
+  #tickBoard(s: AppState, mode: PresenceRideMode): void {
+    try {
+      const track = s.routeTrack;
+      // Only a route imported from a file has a real place; built-in routes are never located.
+      const imported =
+        track && s.routes.some((r) => r.id === track.id && r.source === 'imported') ? track : null;
+      const lat = imported?.lat[0];
+      const lon = imported?.lon[0];
+      this.#board.update({
+        live: s.live,
+        mode,
+        routeStart:
+          lat !== undefined &&
+          lon !== undefined &&
+          Number.isFinite(lat) &&
+          Number.isFinite(lon) &&
+          !(lat === 0 && lon === 0)
+            ? { lat, lon }
+            : null,
+        relayUrls: s.settings?.group.relayUrls ?? [],
+      });
+    } catch (err) {
+      this.#logger.log('warn', 'board', 'board tick failed', { error: errorMessage(err) });
     }
   }
 
