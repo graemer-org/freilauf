@@ -107,6 +107,8 @@ import { BoardService, type BoardView } from './boardService';
 import { CompanionService } from './companionService';
 import type { ChalkWriteResult, CompanionNetwork, CompanionView } from './companionService';
 import { routeCatalogue, type ChalkRow } from '../core/chalk';
+import { companyNames } from '../core/wrap/recap';
+import { WrapService } from './wrapService';
 import type {
   ChalkStyle,
   CheerKind,
@@ -583,6 +585,9 @@ export class App {
   #groupPeers = new Set<string>();
   /** At least one other rider was in the group at some point during the current ride. */
   #rideHadCompany = false;
+  /** The other riders of the group during the current ride (peer id → name), for its recap. */
+  #rideCompany = new Map<string, string>();
+  #wrapService: WrapService | null = null;
   /** Ghost traces of stored rides by ride id (memory only; see GHOST_CACHE_SIZE). */
   #ghostTraces = new Map<string, GhostTrace | null>();
   /** The imported ride file's trace, for the route it was matched to (memory only). */
@@ -718,6 +723,7 @@ export class App {
       onRideStart: () => {
         // Every new ride, however it was started (button, Space, controller, group countdown).
         this.#rideHadCompany = false;
+        this.#rideCompany = new Map();
         this.#companion.rideStarted();
         this.#board.rideStarted();
         this.#controller?.setPowerUpTuning(this.#powerUpTuning());
@@ -727,6 +733,7 @@ export class App {
       },
       saveRide: (ride, finished) => this.#api.rides.save(ride, finished),
       onError: (message) => this.notify('error', message),
+      rideRecap: () => this.#recapExtras(),
     });
 
     this.#cleanup.push(
@@ -1015,6 +1022,53 @@ export class App {
   /** Cancels a running countdown (Escape); false when none runs. */
   cancelCountdown(): boolean {
     return this.#controller?.cancelCountdown() ?? false;
+  }
+
+  /**
+   * The app's part of a finished ride's recap block (docs/wrap.md): cheers, chalk messages
+   * passed and company. Co-riders are named only when they are contacts; the rest are counted.
+   */
+  #recapExtras(): {
+    cheers: { named: number; anonymous: number; names: string[] } | null;
+    chalkPassed: number;
+    company: { riders: number; names: string[] } | null;
+  } {
+    const tally = this.#companion.tally;
+    const anonymous = this.#companion.publicCheerCount;
+    const chalk = this.#companion.chalkTally;
+    const riders = [...this.#rideCompany.values()];
+    const hadCompany = this.#rideHadCompany || riders.length > 0;
+    return {
+      cheers:
+        tally.count + anonymous > 0
+          ? { named: tally.count, anonymous, names: [...tally.names] }
+          : null,
+      chalkPassed: chalk.count,
+      company: hadCompany
+        ? {
+            riders: Math.max(1, riders.length),
+            names: companyNames(riders, Object.values(this.#community.state.contacts)),
+          }
+        : null,
+    };
+  }
+
+  /** Freilauf Wrap, the year in review (docs/wrap.md). */
+  get wrap(): WrapService {
+    this.#wrapService ??= new WrapService({
+      rides: this.#api.rides,
+      routeName: (id) => this.store.getState().routes.find((r) => routeBaseId(r.id) === id)?.name,
+      rider: () => this.store.getState().settings?.rider ?? null,
+      saveImage: (fileName, bytes) => this.#saveImage(fileName, bytes),
+      log: this.#logger.scope('wrap'),
+    });
+    return this.#wrapService;
+  }
+
+  async #saveImage(fileName: string, bytes: Uint8Array): Promise<string | null> {
+    const images = this.#api.images;
+    if (!images) throw new Error('Saving images is not available here.');
+    return images.savePng(fileName, bytes);
   }
 
   async finishRide(): Promise<void> {
@@ -2370,7 +2424,10 @@ export class App {
     style?: ChalkStyle;
   }): ChalkWriteResult {
     const name = this.store.getState().settings?.rider.name ?? '';
-    return this.#companion.writeChalk({ ...draft, name: name || 'Rider' });
+    const result = this.#companion.writeChalk({ ...draft, name: name || 'Rider' });
+    // Counted for Freilauf Wrap ("messages written"), per month, on this computer only.
+    if (result.ok) this.wrap.countChalkWritten();
+    return result;
   }
 
   chalkRows(routeId: string): ChalkRow[] {
@@ -2496,6 +2553,9 @@ export class App {
         this.#groupPeers = ids;
         if (ids.size > 0 && this.#controller && this.#controller.rideState !== 'idle') {
           this.#rideHadCompany = true;
+          for (const r of this.#group.getRiders()) {
+            if (this.#rideCompany.size < 64) this.#rideCompany.set(r.peerId, r.name);
+          }
         }
       }
     } catch {

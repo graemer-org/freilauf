@@ -64,6 +64,8 @@ export interface BrowserApiDeps {
   scenery?: SceneryRecordStore;
   /** fetch for the Overpass and weather requests (default: the page's fetch). */
   fetch?: BrowserFetch;
+  /** Hands a Freilauf Wrap image to the user; default: a browser download. */
+  saveImage?: (fileName: string, bytes: Uint8Array) => void;
 }
 
 export interface BrowserApi extends FreilaufApi {
@@ -237,6 +239,15 @@ export function createBrowserApi(deps: BrowserApiDeps): BrowserApi {
     weather: {
       archive: (requestId, query) => weather.query(requestId, query),
       cancelArchive: (requestId) => weather.cancel(requestId),
+    },
+
+    images: {
+      // Freilauf Wrap (docs/wrap.md): made in the page, saved as a download — nothing is sent.
+      savePng: async (fileName, bytes) => {
+        const name = /^[A-Za-z0-9._-]{1,100}\.png$/.test(fileName) ? fileName : 'freilauf-wrap.png';
+        (deps.saveImage ?? ((n, b) => downloadFile(n, b, 'image/png')))(name, bytes);
+        return name;
+      },
     },
 
     watchRelay: {

@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CommunityTab } from './CommunityTab';
 import { HistoryTab } from './HistoryTab';
+import type { WrapRequest } from './wrap/WrapEntry';
+import { WrapLauncher } from './wrap/WrapEntry';
 
 export type ActivityTab = 'history' | 'community';
 
@@ -16,11 +18,14 @@ export function ActivityScreen({
   onTab,
   onOpenGroup,
   onOpenFtpTests,
+  onOpenWrap,
 }: {
   tab: ActivityTab;
   onTab: (tab: ActivityTab) => void;
   onOpenGroup: () => void;
   onOpenFtpTests: () => void;
+  /** Opens Freilauf Wrap (absent: no entry). */
+  onOpenWrap?: (req: WrapRequest) => void;
 }) {
   const refs = useRef<Partial<Record<ActivityTab, HTMLButtonElement | null>>>({});
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -32,6 +37,7 @@ export function ActivityScreen({
   };
   return (
     <div className="activity">
+      {onOpenWrap && <WrapLauncher onOpen={onOpenWrap} />}
       <div className="activity-tabs">
         <div className="tabs" role="tablist" aria-label="Activity" onKeyDown={onKeyDown}>
           {TABS.map((t) => (

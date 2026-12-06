@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isEpisodeWorkoutId } from '@freilauf/workouts';
 import type { App } from '../appStore';
@@ -16,6 +16,8 @@ import { SettingsTab } from './SettingsTab';
 import { StartScreen } from './StartScreen';
 import { SummaryScreen } from './SummaryScreen';
 import { WorkoutsTab } from './WorkoutsTab';
+import type { WrapRequest } from './wrap/WrapEntry';
+import { WrapStory } from './wrap/WrapStory';
 import './main.css';
 
 /**
@@ -141,6 +143,9 @@ function Shell({
   );
   // Opening Workouts for an FTP test scrolls to the tests.
   const [ftpFocus, setFtpFocus] = useState(false);
+  // Freilauf Wrap's story, over whatever screen opened it (docs/wrap.md).
+  const [wrap, setWrap] = useState<WrapRequest | null>(null);
+  const closeWrap = useCallback(() => setWrap(null), []);
   const screen = stack[stack.length - 1] ?? 'start';
   const backTo = stack[stack.length - 2] ?? 'start';
 
@@ -235,6 +240,7 @@ function Shell({
             onOpenDevices={() => go('devices')}
             onOpenActivity={() => go('activity')}
             onOpenSettings={() => go('settings')}
+            onOpenWrap={setWrap}
             withGroup={withGroup}
             onWithGroup={setWithGroup}
             extras={extras}
@@ -295,6 +301,7 @@ function Shell({
               reset('start');
             }}
             onOpenFtpTests={() => go('workouts', { ftp: true })}
+            onOpenWrap={setWrap}
           />
         )}
         {screen === 'settings' && (
@@ -303,6 +310,7 @@ function Shell({
       </main>
       <DevicePicker />
       <Notices />
+      {wrap && <WrapStory period={wrap.period} demo={wrap.demo} onClose={closeWrap} />}
     </div>
   );
 }

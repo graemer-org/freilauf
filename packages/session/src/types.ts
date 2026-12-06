@@ -78,6 +78,54 @@ export interface RecordedRide {
   /** The route the ride followed; absent for free rides and rides recorded before it existed. */
   route?: RideRoute;
   samples: RideSample[];
+  /**
+   * Counters for Freilauf Wrap, the year in review (docs/wrap.md). Written once, when the ride
+   * is finished; absent in autosaves and in rides recorded before it existed. Never part of the
+   * FIT file, points or bests.
+   */
+  recap?: RideRecap;
+}
+
+/** Current version of RideRecap. Readers accept any version and use the fields they know. */
+export const RIDE_RECAP_VERSION = 1;
+
+/**
+ * What happened around a ride that its samples do not show: counters only (docs/wrap.md). Every
+ * field is optional and absent when it did not happen (no ghost, no Rumble, no cheers, …).
+ */
+export interface RideRecap {
+  /** RIDE_RECAP_VERSION when written. */
+  v: number;
+  /** The computer's UTC offset (minutes east of UTC) when the ride started: its local time. */
+  utcOffsetMin?: number;
+  /** The route's name as the rider saw it (≤ 80 characters); absent without a route. */
+  routeName?: string;
+  /** A workout: which kind, and the minutes ridden with it. */
+  workout?: { kind: 'workout' | 'episode' | 'ftpTest'; minutes: number };
+  /** The race against the ghost: won (ahead at the end), by how many seconds (+ = ahead). */
+  ghost?: { won: boolean; gapS: number; complete: boolean };
+  /** Power-ups of a normal ride: picked up and used. */
+  powerUps?: { picked: number; used: number };
+  /**
+   * Freilauf Rumble: items from feed bags, items used, hits landed on others and hits taken,
+   * and how often each item kind was used.
+   */
+  rumble?: {
+    feedBags: number;
+    used: number;
+    hitsGiven: number;
+    hitsTaken: number;
+    items?: Record<string, number>;
+  };
+  /** Cheers received: from friends (by name) and anonymous ones from the public board. */
+  cheers?: { named: number; anonymous: number; names?: string[] };
+  /** Chalk messages on the road ridden over. */
+  chalk?: { passed: number };
+  /**
+   * The ride had company (a group ride): how many others, and the names of those the rider
+   * keeps as contacts (others are only counted).
+   */
+  company?: { riders: number; names?: string[] };
 }
 
 /** Live values shown in the main window and overlay. */

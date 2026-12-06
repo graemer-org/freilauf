@@ -113,10 +113,15 @@ async function world(kind: (typeof TEST_TRANSPORTS)[number], pools: Record<strin
 
 const rumbleOf = (r: Rider) => r.live().powerUps!.rumble!;
 
-/** The recorded ride, its FIT bytes, its community facts and every trainer command. */
+/**
+ * The recorded ride, its FIT bytes, its community facts and every trainer command. The recap
+ * block (docs/wrap.md) counts the Rumble on purpose; everything else must not change.
+ */
 function recording(r: Rider, saved: RecordedRide) {
+  const bare: RecordedRide = { ...saved };
+  delete bare.recap;
   return {
-    saved,
+    saved: bare,
     fit: encodeFit(saved),
     facts: rideFacts({
       rideId: saved.id,
@@ -166,6 +171,9 @@ describe.each(TEST_TRANSPORTS)('Freilauf Rumble over GroupRide (%s)', (kind) => 
     const hit = await play(true);
     const calm = await play(false);
 
+    // Only the recap block counts the hit (docs/wrap.md).
+    expect(hit.w.ben.saved[0]!.recap?.rumble).toMatchObject({ hitsTaken: 1, hitsGiven: 0 });
+    expect(calm.w.ben.saved[0]!.recap?.rumble?.hitsTaken ?? 0).toBe(0);
     expect(hit.benLive.powerUps!.raceOffsetM).toBeLessThan(-10);
     expect(hit.benLive.powerUps!.rumble!.lossM).toBeLessThan(-10);
     expect(calm.benLive.powerUps!.raceOffsetM).toBe(0);

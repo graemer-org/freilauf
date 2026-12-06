@@ -114,7 +114,8 @@ test('ghost: ride a route twice and race the first ride', async () => {
       'New best time on this route',
     );
 
-    // The ride on disk names its route; nothing about the ghost is stored with it.
+    // The ride on disk names its route; the samples know nothing of the ghost. Only the
+    // optional recap block of Freilauf Wrap (docs/wrap.md) counts the race's outcome.
     const files = fs.readdirSync(path.join(userData, 'rides')).filter((f) => f.endsWith('.json'));
     expect(files).toHaveLength(2);
     for (const f of files) {
@@ -124,12 +125,20 @@ test('ghost: ride a route twice and race the first ride', async () => {
         'ftpW',
         'id',
         'name',
+        'recap',
         'riderMassKg',
         'route',
         'samples',
         'startedAt',
       ]);
+      expect(Object.keys(stored.ride.samples[0]).join()).not.toMatch(/ghost/i);
     }
+    const recaps = files.map(
+      (f) => JSON.parse(fs.readFileSync(path.join(userData, 'rides', f), 'utf8')).ride.recap,
+    );
+    expect(recaps.filter((r) => r.ghost)).toEqual([
+      expect.objectContaining({ ghost: expect.objectContaining({ won: true, complete: true }) }),
+    ]);
     expect(errors).toEqual([]);
   } finally {
     await app.close();

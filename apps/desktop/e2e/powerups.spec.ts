@@ -101,7 +101,11 @@ test('power-ups: pick one up on a route, use it with P, the race gain shows apar
     expect(Math.abs(summaryKm * 1000 - rides[0]!.distanceM)).toBeLessThan(10);
     expect(gainText).toMatch(/\+\d+ m from power-ups/);
     const saved = await main.evaluate((id) => window.freilauf.rides.load(id), rides[0]!.id);
-    expect(JSON.stringify(saved)).not.toMatch(/power-?up|race/i);
+    // Physics only: apart from the counters of the optional recap block (docs/wrap.md),
+    // nothing about power-ups or the race is stored.
+    const { recap, ...ride } = saved!;
+    expect(JSON.stringify(ride)).not.toMatch(/power-?up|race/i);
+    expect(recap?.powerUps?.used).toBeGreaterThanOrEqual(1);
     expect(errors).toEqual([]);
   } finally {
     await app.close();

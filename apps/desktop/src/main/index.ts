@@ -23,6 +23,7 @@ import { MAIN_MIN_SIZE, centeredBounds, fitToDisplays } from './geometry';
 import { registerIpc } from './ipc';
 import { OverlayController } from './overlay';
 import { OverpassClient } from './overpassClient';
+import { savePng } from './imageExport';
 import { RideStore } from './rideStore';
 import { SceneryStore } from './sceneryStore';
 import { WeatherClient } from './weatherClient';
@@ -309,6 +310,19 @@ function start(): void {
         onLive: (state) => {
           relayLive = { state, at: Date.now() };
         },
+        savePng: (fileName, bytes) =>
+          savePng(fileName, bytes, async (defaultFileName) => {
+            const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+            const opts: Electron.SaveDialogOptions = {
+              title: 'Save image',
+              defaultPath: path.join(app.getPath('pictures'), defaultFileName),
+              filters: [{ name: 'PNG image', extensions: ['png'] }],
+            };
+            const r = parent
+              ? await dialog.showSaveDialog(parent, opts)
+              : await dialog.showSaveDialog(opts);
+            return r.canceled || !r.filePath ? null : r.filePath;
+          }),
         exportFit: (id) =>
           rides.exportFit(id, async (defaultFileName) => {
             const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;

@@ -104,10 +104,18 @@ describe('RideController power-ups', () => {
     expect(boosted.offset).toBeGreaterThan(5);
     expect(boosted.finished.powerUps!.used).toBeGreaterThan(0);
     expect(boosted.finished.powerUps!.raceOffsetM).toBeCloseTo(boosted.offset, 0);
-    // The recording is the same to the last sample: distance, speed, everything.
+    // The recording is the same to the last sample: distance, speed, everything. Only the
+    // recap block for Freilauf Wrap (docs/wrap.md) counts the power-ups used.
+    expect(boosted.ride.recap?.powerUps?.used).toBe(boosted.finished.powerUps!.used);
+    expect(plain.ride.recap?.powerUps).toBeUndefined();
+    const bare = (r: RecordedRide): RecordedRide => {
+      const copy = { ...r };
+      delete copy.recap;
+      return copy;
+    };
     expect(boosted.ride.samples).toEqual(plain.ride.samples);
-    expect(boosted.ride).toEqual(plain.ride);
-    expect(JSON.stringify(boosted.ride)).not.toMatch(/power-?up|race/i);
+    expect(bare(boosted.ride)).toEqual(bare(plain.ride));
+    expect(JSON.stringify(bare(boosted.ride))).not.toMatch(/power-?up|race/i);
     // So are the FIT file, the points and the best efforts.
     expect(encodeFit(boosted.ride)).toEqual(encodeFit(plain.ride));
     const facts = (r: RecordedRide) =>
