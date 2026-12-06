@@ -6,7 +6,7 @@
     <title>Freilauf — indoor cycling without the virtual world</title>
     <meta
       name="description"
-      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, and a phone companion for friends to watch, cheer and chalk messages on your road. No account, no telemetry."
+      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
@@ -69,6 +69,7 @@
             <li class="nav-wide"><a href="#features">Features</a></li>
             <li class="nav-wide"><a href="#friends">Friends</a></li>
             <li><a href="companion/">Companion</a></li>
+            <li class="nav-wide"><a href="#wrap">Wrap</a></li>
             <li class="nav-wide"><a href="#status">Status</a></li>
             <li><a href="#join">Join in</a></li>
             <li><a href="#docs">Docs</a></li>
@@ -339,6 +340,108 @@
             />
           </div>
 
+          <section id="wrap" class="spotlight" aria-labelledby="wrap-title">
+            <p class="eyebrow">New</p>
+            <h3 id="wrap-title" class="spotlight-title">Freilauf Wrap: your year on the bike</h3>
+            <p class="intro">
+              A year in review, made from your own rides: a short story of full-screen cards with
+              what you rode, how far and how high, your records, streaks and rhythm, your power, the
+              ghost races and Rumbles, the friends you rode with, and a rider type with the reason
+              it fits. The last card is a poster of the key numbers.
+            </p>
+            <p class="intro">
+              Everything is computed on your machine from the rides stored there. Nothing is
+              uploaded, nothing is fetched, and no account is involved. A card without data is
+              simply left out, so the story is always about what you actually did.
+            </p>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/wrap-cards-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/wrap-cards-light.webp"
+                  width="1280"
+                  height="746"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Three cards of Freilauf Wrap from a demo history: ‘In the saddle · Hours of riding 165.8 h’ with 5,081 km ridden, 54,431 m climbed and 100,198 kJ of work; ‘All your climbing, stacked up · 6.2 × Mount Everest’ with six orange mountain peaks; and ‘Your rider type · Explorer’, ‘7 different routes, ridden again and again’, with a large compass."
+                />
+              </picture>
+              <figcaption>
+                Three of up to sixteen cards, from the demo history of simulation mode.
+              </figcaption>
+            </figure>
+
+            <div class="feature-text">
+              <h3>Ready in the season, there all year</h3>
+              <p>
+                From 1 December to 31 January a card on the start screen says your Wrap is ready;
+                “Not now” hides it until the next season. At any time, Activity → Freilauf Wrap
+                opens it for the year so far, an earlier year or any month with rides.
+              </p>
+              <p>
+                Rides recorded before this version lack the new recap counters. They count fully for
+                distance, time, climbing, power and routes, but some cards — the ghost races, Rumble
+                and the people you rode with — only fill from rides recorded from now on.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/wrap-season-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/wrap-season-light.webp"
+                  width="1280"
+                  height="195"
+                  loading="lazy"
+                  decoding="async"
+                  alt="The season card at the top of the start screen: ‘Freilauf Wrap · Demo’, ‘Your 2026 Wrap is ready’, ‘Your year on the bike, as a story — made right here from your rides.’, with the buttons Open my Wrap and Not now."
+                />
+              </picture>
+              <figcaption>
+                The season card on the start screen, here with the demo history.
+              </figcaption>
+            </figure>
+
+            <div class="feature">
+              <div class="feature-text">
+                <h3>Save it, share it — if you like</h3>
+                <p>
+                  Save any card as an image, 1080 × 1920 for a phone story or 1080 × 1080 square, or
+                  copy the poster's numbers as text. The image is drawn locally and holds only what
+                  is on the card; your name appears only if you switch on “Show my name”.
+                </p>
+              </div>
+              <img
+                class="shot shot-phone"
+                src="assets/site/wrap-poster.webp"
+                width="540"
+                height="960"
+                loading="lazy"
+                decoding="async"
+                alt="The Wrap poster saved as a portrait image: ‘Freilauf Wrap · 2026 so far’ with 152 rides, 5,081 km, 166 h, 54,431 m climbed, 99,804 kcal, a 6-day streak, favourite route Lakeside Loop, a 20-minute best of 251 W, and the rider type Explorer, marked Demo."
+              />
+            </div>
+            <p class="links">
+              <a href="https://github.com/graemer-org/freilauf/blob/main/docs/wrap.md"
+                >How Freilauf Wrap works</a
+              >
+              <span class="small"
+                >·
+                <a
+                  href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0017-ride-recap-block.md"
+                  >the ride recap block (ADR 0017)</a
+                ></span
+              >
+            </p>
+          </section>
+
           <ul class="grid" role="list">
             <li>
               <h3>Your devices, reconnected</h3>
@@ -561,7 +664,6 @@
           </div>
 
           <section class="spotlight" aria-labelledby="chalk-title">
-            <p class="eyebrow">New</p>
             <h3 id="chalk-title" class="spotlight-title">Chalk on the road</h3>
             <p class="intro">
               Like fans chalking names on the tarmac of a mountain pass, friends in your circle
@@ -823,6 +925,10 @@
               relays, a fake push service and phones emulated in Chromium.
             </li>
             <li class="open">
+              Freilauf Wrap: verified with the generated demo history of simulation mode only, not
+              yet with a real ride history.
+            </li>
+            <li class="open">
               The weather of that day: tested with made-up answers in the archive's documented
               format, a fake local server and intercepted requests; loading from the real public
               weather archive has not been tried yet.
@@ -969,6 +1075,13 @@
                   — race an earlier ride or a friend's ride file
                 </li>
                 <li>
+                  <a href="https://github.com/graemer-org/freilauf/blob/main/docs/wrap.md"
+                    >Freilauf Wrap</a
+                  >
+                  — your year or month as a story of cards, the season card, saving images, what
+                  older rides can show
+                </li>
+                <li>
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/group-rides.md"
                     >Ride with friends</a
                   >
@@ -1092,6 +1205,12 @@
                   <a
                     href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0016-public-riding-now-board.md"
                     >The public “Riding now” board (ADR 0016)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0017-ride-recap-block.md"
+                    >The ride recap block for Freilauf Wrap (ADR 0017)</a
                   >
                 </li>
                 <li>

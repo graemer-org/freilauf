@@ -346,6 +346,10 @@ figcaption {
   font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.2rem);
 }
 
+.spotlight > .feature-text {
+  margin-top: 3.5rem;
+}
+
 .grid + .links {
   margin-top: 1.5rem;
 }
