@@ -23,6 +23,8 @@ import { MAX_NAME_LENGTH } from './SettingsTab';
 import type { RideKind } from './startView';
 import { activeKinds, COMBINED_NOTE, routeLine, trainerNotice, workoutLine } from './startView';
 import { WatchRelayBadge } from './WatchRelay';
+import type { WrapRequest } from './wrap/WrapEntry';
+import { WrapSeasonCard } from './wrap/WrapEntry';
 
 export interface StartScreenProps {
   onStart: () => void;
@@ -33,6 +35,8 @@ export interface StartScreenProps {
   onOpenDevices: () => void;
   onOpenActivity: () => void;
   onOpenSettings: () => void;
+  /** Opens Freilauf Wrap (the season card, 1 Dec – 31 Jan); absent: no card. */
+  onOpenWrap?: (req: WrapRequest) => void;
   withGroup: boolean;
   onWithGroup: (group: boolean) => void;
   /** Shell extras (the web build's pop-out button). */
@@ -657,6 +661,7 @@ export function StartScreen(props: StartScreenProps) {
         {firstRun && !riding && (
           <FirstRun onDone={() => setFirstRun(false)} onFtpUnknown={() => setFtpHint(true)} />
         )}
+        {!firstRun && !riding && props.onOpenWrap && <WrapSeasonCard onOpen={props.onOpenWrap} />}
         <WhatSection
           locked={riding}
           ftpHint={ftpHint}

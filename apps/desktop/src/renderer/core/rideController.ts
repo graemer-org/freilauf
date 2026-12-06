@@ -31,7 +31,7 @@ import {
 } from '@freilauf/p2p';
 import type { RoutePosition, RouteTrack, SceneryModel, WindProfile } from '@freilauf/routes';
 import { normalizeRouteStart, pointAt, positionAt, riderWind, routeBaseId } from '@freilauf/routes';
-import type { EnergyTotals, RecordedRide, RideSnapshot } from '@freilauf/session';
+import type { EnergyTotals, RecordedRide, RideRecap, RideSnapshot } from '@freilauf/session';
 import { RideSession } from '@freilauf/session';
 import type { BikeParams, Shifter } from '@freilauf/sim';
 import { DEFAULT_BIKE, SoftwareShifter } from '@freilauf/sim';
@@ -95,6 +95,7 @@ import { PowerUpEngine, powerUpConfig, powerUpSeed } from './powerUps';
 import type { GhostResult } from './ghost';
 import { GhostRace } from './ghost';
 import type { GhostTrace } from '@freilauf/session';
+import { RecapTally, buildRecap } from './wrap/recap';
 
 /** A ghost to race on the selected route (docs/ghost.md). */
 export interface GhostSpec {
@@ -170,6 +171,20 @@ export interface RideControllerOptions {
   log?: ScopedLog;
   /** Called right before a new ride starts (not on resume), whichever way it was started. */
   onRideStart?: () => void;
+  /**
+   * What the app knows about the ride at its finish for the recap block (docs/wrap.md): cheers,
+   * chalk messages passed, company. Called once, just before the finished ride is saved.
+   */
+  rideRecap?: () => Pick<RecapExtras, 'cheers' | 'chalkPassed' | 'company'> | null;
+  /** The computer's UTC offset (minutes east) at a time; default: the system time zone. */
+  utcOffsetMin?: (ms: number) => number;
+}
+
+/** What the app adds to the recap block of a finished ride. */
+export interface RecapExtras {
+  cheers: { named: number; anonymous: number; names: readonly string[] } | null;
+  chalkPassed: number;
+  company: { riders: number; names: readonly string[] } | null;
 }
 
 /** What `requestStart` did. */
@@ -364,6 +379,8 @@ export class RideController {
   #windUsed = false;
   /** Felt wind last given to the shifter (m/s, after difficulty), and when. */
   #windSent: { mps: number; at: number } | null = null;
+  /** Counters of the current ride for its recap block (docs/wrap.md). */
+  #tally = new RecapTally();
 
   constructor(options: RideControllerOptions) {
     this.#options = options;
@@ -863,6 +880,7 @@ export class RideController {
     const engine = this.#powerUps;
     const kind = engine?.hand[0];
     const used = engine?.activate() ?? false;
+    if (used && kind) this.#tally.used(kind);
     this.#log.info(used ? `power-up used: ${kind} (${source})` : `power-up not used (${source})`, {
       source,
       ...(used ? { kind } : { held: kind ?? null, blocked: this.#powerUpBlock() }),
@@ -891,6 +909,7 @@ export class RideController {
     if (kind === 'rough') return this.#dropRough(slot, side, source);
     if (!isAttackKind(kind)) {
       const used = engine.activate(slot);
+      if (used) this.#tally.used(kind);
       this.#log.info(used ? `item used: ${kind} (${side}, ${source})` : `item not used: ${kind}`, {
         source,
         ...(used ? {} : { note: engine.playNote(slot) }),
@@ -920,6 +939,7 @@ export class RideController {
       return false;
     }
     this.#attacks.set(id, { kind, target: target.name, targetId: target.peerId });
+    this.#tally.used(kind);
     engine.noteOutgoing(kind, target.name, 'sent', target.peerId);
     this.#log.info(`item used: ${kind} at ${target.name} (${side}, ${source})`, {
       source,
@@ -946,6 +966,7 @@ export class RideController {
       return false;
     }
     engine.noteOutgoing(kind, '', 'sent');
+    this.#tally.used(kind);
     this.#log.info(`item used: ${kind} dropped (${side}, ${source})`, {
       source,
       ...(this.#race.route ? { routeM: round(this.#race.route.m, 0) } : {}),
@@ -968,6 +989,7 @@ export class RideController {
       return false;
     }
     engine.noteOutgoing('rough', ROUGH_LABEL[variant], 'sent');
+    this.#tally.used('rough');
     this.#log.info(`item used: rough section laid (${side}, ${source})`, { source, variant });
     return true;
   }
@@ -1154,6 +1176,7 @@ export class RideController {
         controller: this.#devices.controller?.state ?? 'none',
       });
       this.#lastSegment = '';
+      this.#tally = new RecapTally();
       this.#session = this.#newSession(this.#plan?.workout.name ?? this.#route?.track.name);
       this.#distanceM = 0;
       const route = this.#route;
@@ -1219,6 +1242,7 @@ export class RideController {
     const powerUps = this.#powerUps?.toLive() ?? null;
     this.#powerUps = null;
     const ghost = this.#ghost?.race.result() ?? null;
+    const routeName = this.#route?.track.name ?? null;
     if (this.#ghost && this.#route) {
       this.#ghost.race = this.#newGhostRace(this.#ghost.spec, this.#route.track);
     }
@@ -1261,6 +1285,7 @@ export class RideController {
       });
     }
     if (ride.samples.length < MIN_RIDE_SAMPLES) return null;
+    ride.recap = this.#recapOf(ride, { plan, powerUps, ghost, routeName });
     await this.#options.saveRide(ride, true);
     return {
       ride,
@@ -1281,6 +1306,47 @@ export class RideController {
           }
         : null,
     };
+  }
+
+  /** The recap block of the ride just finished (docs/wrap.md); never throws. */
+  #recapOf(
+    ride: RecordedRide,
+    at: {
+      plan: Plan | null;
+      powerUps: PowerUpLive | null;
+      ghost: GhostResult | null;
+      routeName: string | null;
+    },
+  ): RideRecap {
+    let extras: ReturnType<NonNullable<RideControllerOptions['rideRecap']>> = null;
+    try {
+      extras = this.#options.rideRecap?.() ?? null;
+    } catch (err) {
+      this.#log.warn('recap extras failed', { error: String(err) });
+    }
+    const minutes = Math.round((ride.samples.at(-1)?.elapsedS ?? 0) / 60);
+    const plan = at.plan;
+    const offset =
+      this.#options.utcOffsetMin ?? ((ms: number) => -new Date(ms).getTimezoneOffset());
+    return buildRecap({
+      utcOffsetMin: offset(ride.startedAt),
+      routeName: at.routeName,
+      workout: plan
+        ? { kind: plan.ftpTest ? 'ftpTest' : plan.episode ? 'episode' : 'workout', minutes }
+        : null,
+      ghost: at.ghost ? { gapS: at.ghost.gapS, complete: at.ghost.complete } : null,
+      powerUps: at.powerUps
+        ? {
+            picked: at.powerUps.picked,
+            used: at.powerUps.used,
+            rumble: at.powerUps.rumble !== undefined,
+          }
+        : null,
+      tally: this.#tally,
+      cheers: extras?.cheers ?? null,
+      chalkPassed: extras?.chalkPassed ?? 0,
+      company: extras?.company ?? null,
+    });
   }
 
   /** Advances the ride and publishes the live state. */
@@ -1516,6 +1582,7 @@ export class RideController {
       return 'refused';
     }
     const result = engine.receiveHit(attack.kind as PowerUpKind, attack.fromName);
+    if (result === 'hit') this.#tally.took();
     this.#log.info(`rumble attack ${result}: ${attack.kind}`, {
       raceOffsetM: round(engine.raceOffsetM, 1),
     });
@@ -1529,7 +1596,11 @@ export class RideController {
     this.#attacks.delete(o.id);
     const engine = this.#powerUps;
     if (!engine) return;
-    if (o.result !== 'hit' && o.result !== 'blocked') engine.returnItem(sent.kind);
+    if (o.result !== 'hit' && o.result !== 'blocked') {
+      engine.returnItem(sent.kind);
+      this.#tally.returned(sent.kind);
+    }
+    if (o.result === 'hit') this.#tally.gave();
     engine.noteOutgoing(sent.kind, sent.target, o.result, sent.targetId);
     this.#log.info(`item ${sent.kind} at ${sent.target}: ${o.result}`);
   }
@@ -1552,7 +1623,10 @@ export class RideController {
     const route = this.#race.route;
     const shape = route && claim.routeId === route.id ? route : null;
     const d = ledger.decide(claim, this.#now(), shape);
-    if (d.first) this.#powerUps?.noteOutgoing(kind, claim.fromName, 'hit', claim.from);
+    if (d.first) {
+      this.#powerUps?.noteOutgoing(kind, claim.fromName, 'hit', claim.from);
+      this.#tally.gave();
+    }
     this.#log.info(`${kind} claim: ${d.result}`, { first: d.first });
     return d.result;
   }
@@ -1568,6 +1642,7 @@ export class RideController {
       return;
     }
     const result = engine.receiveHit(sent.kind, sent.dropperName);
+    if (result === 'hit') this.#tally.took();
     this.#log.info(`${sent.kind} hit: ${result}`, { raceOffsetM: round(engine.raceOffsetM, 1) });
   }
 

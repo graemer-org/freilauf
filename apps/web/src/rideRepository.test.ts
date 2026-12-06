@@ -81,6 +81,24 @@ describe('RideRepository', () => {
     expect(await repo.load('nope')).toBeNull();
   });
 
+  it('keeps the optional recap block (docs/wrap.md) and exports the same FIT with or without it', async () => {
+    const { repo, downloads } = setup();
+    const plain = ride('a', 1_000_000, 20);
+    const withRecap: RecordedRide = {
+      ...ride('b', 1_000_000, 20),
+      recap: { v: 1, chalk: { passed: 1 } },
+    };
+    await repo.save(plain, true);
+    await repo.save(withRecap, true);
+    expect(await repo.load('a')).toEqual(plain);
+    expect(await repo.load('b')).toEqual(withRecap);
+    // The same ride, saved without and then with the block: the identical FIT file.
+    await repo.exportFit('a');
+    await repo.save({ ...plain, recap: withRecap.recap! }, true);
+    await repo.exportFit('a');
+    expect(downloads[1]!.bytes).toEqual(downloads[0]!.bytes);
+  });
+
   it('fails export for unknown rides', async () => {
     const { repo } = setup();
     await expect(repo.exportFit('nope')).rejects.toThrow(/not found/);

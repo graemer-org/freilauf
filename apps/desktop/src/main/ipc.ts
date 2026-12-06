@@ -43,6 +43,8 @@ export interface IpcDeps {
   weather?: WeatherClient;
   /** Web Push to friends' phones (ADR 0015). */
   push?: PushSender;
+  /** Freilauf Wrap's "Save as image": checks, asks where and writes the PNG. */
+  savePng?(fileName: unknown, bytes: unknown): Promise<string | null>;
   /** Share with my watch: the current status. */
   watchRelayStatus?(): WatchRelayStatus;
   /** Every accepted LiveState from the main window (feeds the watch relay). */
@@ -269,6 +271,13 @@ export function registerIpc(deps: IpcDeps): { lastLive(): LiveState | null } {
     if (typeof request !== 'object' || request === null || Array.isArray(request))
       bad(IPC.pushSend);
     return deps.push.send(request);
+  });
+
+  // Freilauf Wrap images (docs/wrap.md); the payload is checked in savePng
+  handle(IPC.imagesSavePng, mainOnly, (_who, fileName, bytes) => {
+    if (!deps.savePng) throw new Error('saving images is not available');
+    if (typeof fileName !== 'string' || !(bytes instanceof Uint8Array)) bad(IPC.imagesSavePng);
+    return deps.savePng(fileName, bytes);
   });
 
   // share with my watch (settings go through settings:update)

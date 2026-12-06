@@ -296,6 +296,10 @@ const api: FreilaufApi = {
     cancelArchive: (requestId) => ipcRenderer.send(IPC.weatherCancel, requestId),
   },
 
+  images: {
+    savePng: (fileName, bytes) =>
+      ipcRenderer.invoke(IPC.imagesSavePng, fileName, bytes) as Promise<string | null>,
+  },
   push: {
     send: (request) => ipcRenderer.invoke(IPC.pushSend, request) as Promise<PushSendResult[]>,
   },

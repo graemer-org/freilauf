@@ -253,7 +253,16 @@ describe('RideController: ghost rider', () => {
     const withGhost = await ride(true);
     expect(withGhost.ghost).not.toBeNull();
     expect(without.ghost).toBeNull();
-    expect(withGhost.recorded).toEqual(without.recorded);
+    // Only the recap block (docs/wrap.md) knows about the ghost race.
+    expect(withGhost.recorded.recap?.ghost?.complete).toBe(withGhost.ghost!.complete);
+    expect(withGhost.recorded.recap?.ghost?.gapS).toBeCloseTo(withGhost.ghost!.gapS!, 1);
+    expect(without.recorded.recap?.ghost).toBeUndefined();
+    const bare = (r: RecordedRide): RecordedRide => {
+      const copy = { ...r };
+      delete copy.recap;
+      return copy;
+    };
+    expect(bare(withGhost.recorded)).toEqual(bare(without.recorded));
     expect(withGhost.fit).toEqual(without.fit);
     expect(withGhost.facts).not.toBeNull();
     expect(withGhost.facts).toEqual(without.facts);

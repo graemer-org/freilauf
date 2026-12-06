@@ -27,6 +27,8 @@
 - [rumble.md](rumble.md) — Freilauf Rumble, the battle mode for group rides: feed bags, two item
   slots, water bottle, mud puddle, hornets, rain cape, energy bar, tacks and the flat tyre, mini
   tool, dropped chain, team car, rough sections, protection, compatibility
+- [wrap.md](wrap.md) — Freilauf Wrap: your year (or month) on the bike as a story of cards,
+  the rider types, saving a card as an image, where the numbers come from, older rides, privacy
 - [energy.md](energy.md) — calories, fat and carbohydrate: what is shown where, how it is
   computed, how accurate it is
 - [watch-relay.md](watch-relay.md) — share with my watch: the app as a Bluetooth power meter,
@@ -59,6 +61,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0014](adr/0014-chalk-messages.md)               | Chalk messages on the road: circle-addressed records, reconciliation, display only     |
 | [0015](adr/0015-web-push-without-backend.md)     | Notifications via Web Push with the rider's app as server; circle VAPID key; allowlist |
 | [0016](adr/0016-public-riding-now-board.md)      | "Riding now": anonymous public board as signed Nostr events on public relays           |
+| [0017](adr/0017-ride-recap-block.md)             | The ride recap block for Freilauf Wrap: optional versioned counters, names, FIT        |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

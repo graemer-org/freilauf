@@ -797,6 +797,15 @@ export interface FreilaufApi {
     send(request: PushSendRequest): Promise<PushSendResult[]>;
   };
 
+  /**
+   * Freilauf Wrap's "Save as image" (docs/wrap.md): writes a PNG made in the window. On the
+   * desktop a "Save as…" dialog asks where; in the browser it is a download. Returns where it
+   * went (the file name in the browser), or null when cancelled. Absent where not possible.
+   */
+  images?: {
+    savePng(fileName: string, bytes: Uint8Array): Promise<string | null>;
+  };
+
   /** Share with my watch (desktop on Windows; the browser build reports it as unavailable). */
   watchRelay: {
     getStatus(): Promise<WatchRelayStatus>;

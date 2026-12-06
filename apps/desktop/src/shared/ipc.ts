@@ -56,6 +56,8 @@ export const IPC = {
 
   pushSend: 'push:send',
 
+  imagesSavePng: 'images:save-png',
+
   watchRelayStatus: 'watch-relay:status',
   /** main → main window */
   watchRelayStatusChanged: 'watch-relay:status-changed',

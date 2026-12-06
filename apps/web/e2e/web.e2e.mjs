@@ -245,6 +245,50 @@ async function rideAndExport(browser, base) {
     (await page.getByTestId('history-row').count()) === 1,
   );
 
+  // Freilauf Wrap (docs/wrap.md) from the one real ride: the short story, and its poster as a
+  // PNG download of the exact size.
+  await page.getByTestId('wrap-open').click();
+  await page.getByTestId('wrap-card').waitFor({ timeout: 20_000 });
+  await page.getByTestId('wrap-pause').click();
+  const wrapCount = await page.getByTestId('wrap-segment').count();
+  const wrapSeen = [];
+  for (let i = 0; i < wrapCount; i++) {
+    wrapSeen.push(await page.getByTestId('wrap-card').getAttribute('data-card'));
+    if (i < wrapCount - 1) await page.keyboard.press('ArrowRight');
+  }
+  check(
+    'Wrap: the short story of one ride, intro to poster',
+    wrapSeen.join(',') === 'intro,totals,poster',
+    wrapSeen.join(','),
+  );
+  check(
+    'Wrap: real rides are not marked as demo',
+    (await page.getByTestId('wrap-demo-badge').count()) === 0,
+  );
+  for (const [format, w, h] of [
+    ['portrait', 1080, 1920],
+    ['square', 1080, 1080],
+  ]) {
+    await page.getByTestId('wrap-format').selectOption(format);
+    const [img] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10_000 }),
+      page.getByTestId('wrap-save-image').click(),
+    ]);
+    const png = readFileSync(await img.path());
+    const ok =
+      png.subarray(1, 4).toString('ascii') === 'PNG' &&
+      png.readUInt32BE(16) === w &&
+      png.readUInt32BE(20) === h;
+    check(
+      `Wrap: "Save as image" downloads a ${w}×${h} PNG`,
+      ok &&
+        new RegExp(`^freilauf-wrap-\\d{4}-poster-${format}\\.png$`).test(img.suggestedFilename()),
+      `${img.suggestedFilename()} ${png.readUInt32BE(16)}×${png.readUInt32BE(20)}`,
+    );
+  }
+  await page.keyboard.press('Escape');
+  check('Wrap: Escape closes the story', (await page.getByTestId('wrap-story').count()) === 0);
+
   check(
     'no console errors / CSP violations (ride page)',
     problems.length === 0,

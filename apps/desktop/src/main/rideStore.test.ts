@@ -151,6 +151,32 @@ describe('RideStore', () => {
     expect(await store.loadRide('../escape')).toBeNull();
   });
 
+  it('keeps the optional recap block (docs/wrap.md); older rides without it load unchanged; FIT is the same', async () => {
+    const plain = ride('plain', Date.UTC(2026, 0, 1), 20);
+    const withRecap: RecordedRide = {
+      ...ride('recap', Date.UTC(2026, 0, 1), 20),
+      recap: { v: 1, utcOffsetMin: 60, chalk: { passed: 2 }, cheers: { named: 1, anonymous: 0 } },
+    };
+    await store.save(plain, true);
+    await store.save(withRecap, true);
+    expect(await store.loadRide('plain')).toEqual(plain);
+    expect(await store.loadRide('recap')).toEqual(withRecap);
+    // A file written by an older version (no recap key) and one from a newer version.
+    const old = JSON.parse(fs.readFileSync(path.join(store.dir, 'plain.json'), 'utf8')) as {
+      ride: RecordedRide;
+    };
+    expect('recap' in old.ride).toBe(false);
+    const newer = { ...old, ride: { ...old.ride, id: 'newer', recap: { v: 9, unknown: [1] } } };
+    fs.writeFileSync(path.join(store.dir, 'newer.json'), JSON.stringify(newer));
+    expect((await store.list()).map((r) => r.id).sort()).toEqual(['newer', 'plain', 'recap']);
+    // The same ride, saved without and then with the block: the identical FIT file.
+    await store.exportFit('plain', async () => null);
+    const a = fs.readFileSync(path.join(store.dir, 'plain.fit'));
+    await store.save({ ...plain, recap: withRecap.recap! }, true);
+    await store.exportFit('plain', async () => null);
+    expect(fs.readFileSync(path.join(store.dir, 'plain.fit')).equals(a)).toBe(true);
+  });
+
   it('rejects invalid rides', async () => {
     await expect(store.save({ id: 'x' } as unknown as RecordedRide, true)).rejects.toThrow();
   });
