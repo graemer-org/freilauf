@@ -248,7 +248,7 @@
                 height="1080"
                 loading="lazy"
                 decoding="async"
-                alt="Riding the built-in Punchy circuit: the road seen from behind the rider, running gently downhill, with elevation profiles of the whole loop and of the next few hundred metres, a mini map, the distance to go, the climbing left and the lap."
+                alt="Riding the built-in Punchy circuit: the road seen from behind the rider, running gently downhill past green trees, with elevation profiles of the whole loop and of the next few hundred metres, a mini map, the distance to go, the climbing left and the lap."
               />
             </picture>
           </div>
@@ -258,25 +258,32 @@
               <h3>The real surroundings, if you want them</h3>
               <p>
                 On request, Freilauf loads what lies beside an imported route from OpenStreetMap —
-                houses, woods, fields, rivers, bridges and the <a href="#landmarks">landmarks</a> of
-                the road — and keeps it next to the route; every ride after that stays offline. It
-                is off by default: tick the option when importing, or load it later from the route's
-                details. A map server only learns roughly where the route runs.
+                houses, woods, fields, rivers, bridges, the <a href="#landmarks">landmarks</a> of
+                the road and <a href="#roadside">what stands beside it</a> — and keeps it next to
+                the route; every ride after that stays offline. It is off by default: tick the
+                option when importing, or load it later from the route's details. A map server only
+                learns roughly where the route runs.
               </p>
               <p class="small">
                 Map data © OpenStreetMap contributors, under the ODbL; the scene shows this whenever
                 it draws them.
               </p>
             </div>
-            <img
-              class="shot"
-              src="assets/site/surroundings.webp"
-              width="1280"
-              height="720"
-              loading="lazy"
-              decoding="async"
-              alt="Riding an imported route through a village: simple shaded houses with pitched roofs line both sides of the road ahead, a strip of river at the right edge, and the label ‘© OpenStreetMap contributors’ at the bottom of the scene."
-            />
+            <picture>
+              <source
+                media="(prefers-color-scheme: dark)"
+                srcset="assets/site/surroundings-dark.webp"
+              />
+              <img
+                class="shot"
+                src="assets/site/surroundings-light.webp"
+                width="1280"
+                height="720"
+                loading="lazy"
+                decoding="async"
+                alt="Riding an imported route through a village: a church with a pointed spire on the left, simple shaded houses with pitched roofs on the right, a zebra crossing and an oncoming red car ahead, and the label ‘© OpenStreetMap contributors’ at the bottom of the scene."
+              />
+            </picture>
           </div>
 
           <div class="feature">
@@ -355,7 +362,7 @@
               height="720"
               loading="lazy"
               decoding="async"
-              alt="Racing a ghost on the built-in Punchy circuit: a translucent rider labelled ‘Ghost · 3 m’ just ahead on the road, and a chip in the corner of the scene reading ‘−3 m · −0.6 s’ in red."
+              alt="Racing a ghost on the built-in Punchy circuit: a translucent rider labelled ‘Ghost · 5 m’ just ahead on the road, and a chip in the corner of the scene reading ‘−5 m · −1.0 s’ in red."
             />
           </div>
 
@@ -405,16 +412,15 @@
           </div>
 
           <section id="landmarks" class="spotlight" aria-labelledby="landmarks-title">
-            <p class="eyebrow">New</p>
             <h3 id="landmarks-title" class="spotlight-title">
               Landmarks on the road, and a green wave
             </h3>
             <p class="intro">
               On a real road you orient yourself by junctions, lights and signs. Routes with
-              imported surroundings now show them: side roads with their name plates, traffic
-              lights, zebra crossings, level crossings, roundabout signs, and town signs where you
-              enter a place and leave it again. What stands behind a house stays hidden until the
-              road opens, and name plates and labels keep out of each other's way.
+              imported surroundings show them: side roads with their name plates, traffic lights,
+              zebra crossings, level crossings, roundabout signs, and town signs where you enter a
+              place and leave it again. What stands behind a house stays hidden until the road
+              opens, and name plates and labels keep out of each other's way.
             </p>
             <figure class="hero-shot">
               <picture>
@@ -520,7 +526,7 @@
                   height="512"
                   loading="lazy"
                   decoding="async"
-                  alt="Two views of the road: a yellow town sign ‘Kleinmoos’ ahead, with houses behind it, and later a white sign with the name Kleinmoos struck through in red."
+                  alt="Two views of the road: a yellow town sign ‘Oberlinden’ ahead, with houses behind it, and later a white sign with the name Oberlinden struck through in red."
                 />
               </picture>
             </div>
@@ -540,6 +546,118 @@
                 <a
                   href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0019-robust-surroundings-import.md"
                   >how the import and the green wave work (ADR 0019)</a
+                ></span
+              >
+            </p>
+          </section>
+
+          <section id="roadside" class="spotlight" aria-labelledby="roadside-title">
+            <p class="eyebrow">New</p>
+            <h3 id="roadside-title" class="spotlight-title">
+              Trees, churches and a car now and then
+            </h3>
+            <p class="intro">
+              The road between the houses is no longer empty. Routes with imported surroundings show
+              what the map knows about the roadside — single trees and avenues, hedges, vineyards
+              and fields, benches, wayside crosses, bus stops, fountains, guard rails, and street
+              lamps that glow in dark mode.
+            </p>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/roadside-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/roadside-light.webp"
+                  width="1280"
+                  height="671"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Riding a country road on an imported route: a hedge and green trees on the left with a windmill behind them, a green car coming the other way in its own lane, and sheep in a meadow on the right."
+                />
+              </picture>
+              <figcaption>
+                A hedge, a windmill and an oncoming car. The landscape is made up, for testing.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Sights with their names</h3>
+              <p>
+                Churches, chapels, castles, ruins, towers, viewpoints, windmills, watermills, summit
+                crosses, stations and lakes near the road appear with a small brown name plate.
+                Rivers and streams pass under the road, with a railing on the bridge.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/sights-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/sights-light.webp"
+                  width="1280"
+                  height="371"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views: a village street with a church and its pointed spire on the left, street lamps, a zebra crossing and a bench; and the side view of the rider passing a windmill with the brown plate ‘Lime Hill Windmill’."
+                />
+              </picture>
+              <figcaption>
+                A village church in the road view, a windmill with its name in the side view.
+              </figcaption>
+            </figure>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/avenue-river-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/avenue-river-light.webp"
+                  width="1280"
+                  height="371"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views of the road: an avenue of large green trees with a ploughed field beside it; and a bridge with railings over a river, with the brown plate ‘Weir’."
+                />
+              </picture>
+              <figcaption>Down an avenue, and over the river Weir.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>A little life, made up</h3>
+              <p>
+                Now and then a car comes the other way or stands at the kerb; cyclists and walkers
+                use the cycle paths; cows, sheep and horses graze, and birds pass over. None of it
+                is real: there is no traffic data behind it, it is scenery drawn by the app. Cars
+                stay in the other lane, never appear on tracks, paths or cycleways, and slow nobody
+                down.
+              </p>
+              <p>
+                Settings → Routes has five switches — trees and landscape, sights, street furniture,
+                traffic, animals — and “Amount of detail”. The data arrives as three more small
+                layers of the background import. Routes imported earlier get an “Add details”
+                button; nothing is fetched unasked.
+              </p>
+            </div>
+            <p class="note">
+              <strong>Status:</strong> tried only with made-up map data and a fake server, not on a
+              real map server yet. How dense real map data looks along the road is not known.
+            </p>
+            <p class="links">
+              <a
+                href="https://github.com/graemer-org/freilauf/blob/main/docs/routes.md#details-along-the-road"
+                >Details along the road</a
+              >
+              <span class="small"
+                >·
+                <a
+                  href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0020-details-along-the-road.md"
+                  >what is mapped and what is made up (ADR 0020)</a
                 ></span
               >
             </p>
@@ -1126,6 +1244,10 @@
               The background import, junctions and the turns at them, traffic lights and town signs:
               tested with a made-up map and fake servers only. The two fallback map servers are
               unverified, and the rules behind the landmarks have never seen real map data.
+            </li>
+            <li class="open">
+              Details along the road — trees, sights, street furniture, and the made-up traffic and
+              animals: tried with made-up map data and a fake server only, not on a real map server.
             </li>
             <li class="open">
               Sound cues: checked by measurement only — nobody has listened to them yet. Spoken
