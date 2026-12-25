@@ -6,7 +6,7 @@
     <title>Freilauf — indoor cycling without the virtual world</title>
     <meta
       name="description"
-      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
+      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, sound cues, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
@@ -69,6 +69,7 @@
             <li class="nav-wide"><a href="#features">Features</a></li>
             <li class="nav-wide"><a href="#friends">Friends</a></li>
             <li><a href="companion/">Companion</a></li>
+            <li class="nav-wide"><a href="#landmarks">Landmarks</a></li>
             <li class="nav-wide"><a href="#wrap">Wrap</a></li>
             <li class="nav-wide"><a href="#status">Status</a></li>
             <li><a href="#join">Join in</a></li>
@@ -192,6 +193,40 @@
 
           <div class="feature">
             <div class="feature-text">
+              <h3>Sounds, so you can watch the film</h3>
+              <p>
+                44 short sounds in five groups tell you what happens without a look at the screen:
+                three ticks and a tone when the workout step changes — rising for harder, falling
+                for easier — a power-up collected or used, your ghost passing, a cheer, a lost
+                sensor. Set the volume, switch groups on or off, and play each sound in Settings to
+                learn it; M mutes during a ride. If you like, a voice announces workout changes;
+                that is off by default.
+              </p>
+              <p class="small">
+                The signals are synthesised live; six short CC0 samples add applause, a bell and the
+                like, and are generated too, not field recordings. Freilauf does not turn down the
+                sound of other apps.
+                <a href="https://github.com/graemer-org/freilauf/blob/main/docs/sound.md"
+                  >All sounds and what they mean</a
+                >
+              </p>
+            </div>
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="assets/site/sound-dark.webp" />
+              <img
+                class="shot"
+                src="assets/site/sound-light.webp"
+                width="794"
+                height="563"
+                loading="lazy"
+                decoding="async"
+                alt="Settings, Sound: a switch for sound cues with the hint that M mutes them during a ride, the volume at 60 %, and switches for Ride and workout, Power-ups and Rumble, Ghost rider, Friends and Device warnings, most with ‘Learn these sounds’ below."
+              />
+            </picture>
+          </div>
+
+          <div class="feature">
+            <div class="feature-text">
               <h3>Real routes from GPX</h3>
               <p>
                 Import a GPX file — from a ride you recorded or a route planner — or pick a built-in
@@ -223,10 +258,10 @@
               <h3>The real surroundings, if you want them</h3>
               <p>
                 On request, Freilauf loads what lies beside an imported route from OpenStreetMap —
-                houses, woods, fields, rivers, town signs and bridges — once, and keeps it next to
-                the route; every ride after that stays offline. It is off by default: tick the
-                option when importing, or load it later from the route's details. The map server
-                only learns roughly where the route runs.
+                houses, woods, fields, rivers, bridges and the <a href="#landmarks">landmarks</a> of
+                the road — and keeps it next to the route; every ride after that stays offline. It
+                is off by default: tick the option when importing, or load it later from the route's
+                details. A map server only learns roughly where the route runs.
               </p>
               <p class="small">
                 Map data © OpenStreetMap contributors, under the ODbL; the scene shows this whenever
@@ -242,6 +277,35 @@
               decoding="async"
               alt="Riding an imported route through a village: simple shaded houses with pitched roofs line both sides of the road ahead, a strip of river at the right edge, and the label ‘© OpenStreetMap contributors’ at the bottom of the scene."
             />
+          </div>
+
+          <div class="feature">
+            <div class="feature-text">
+              <h3>Loaded in the background</h3>
+              <p>
+                The surroundings arrive one section at a time while you use the app. Pause, resume
+                or cancel the import, ride with the sections that are already there, and load the
+                rest later. Each section is stored as it arrives, so a restart loses nothing, and
+                imports rest while you ride.
+              </p>
+              <p>
+                A busy map server is no failure: the app waits for as long as it takes, and
+                meanwhile may ask fallback servers. Settings names them and can switch them off; a
+                server of your own is always the only one asked.
+              </p>
+            </div>
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="assets/site/import-dark.webp" />
+              <img
+                class="shot"
+                src="assets/site/import-light.webp"
+                width="1280"
+                height="552"
+                loading="lazy"
+                decoding="async"
+                alt="Two cards from the route library: an imported 20 km route with ‘Surroundings: 3 of 9 sections · waiting for the map server’, a progress bar, Pause and Cancel; and a partial result, ‘146 buildings · 8 junctions · 3 traffic lights’, ‘There for 8.0 km of 20.0 km; elsewhere the road has its usual trees’, with the buttons Load the rest and Remove surroundings."
+              />
+            </picture>
           </div>
 
           <div class="feature">
@@ -340,8 +404,117 @@
             />
           </div>
 
-          <section id="wrap" class="spotlight" aria-labelledby="wrap-title">
+          <section id="landmarks" class="spotlight" aria-labelledby="landmarks-title">
             <p class="eyebrow">New</p>
+            <h3 id="landmarks-title" class="spotlight-title">
+              Landmarks on the road, and a green wave
+            </h3>
+            <p class="intro">
+              On a real road you orient yourself by junctions, lights and signs. Routes with
+              imported surroundings now show them: side roads with their name plates, traffic
+              lights, zebra crossings, level crossings, roundabout signs, and town signs where you
+              enter a place and leave it again.
+            </p>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/landmarks-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/landmarks-light.webp"
+                  width="1280"
+                  height="638"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Riding through a village on an imported route: a green traffic light with a stop line just ahead, a side road leaving to the right with a small name plate ‘Mühlweg’, and simple shaded houses on both sides."
+                />
+              </picture>
+              <figcaption>
+                A junction with a traffic light and a side road. The village is made up, for
+                testing.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Always green, sometimes only just</h3>
+              <p>
+                The lights change as you approach, and every one is green when you pass — some long
+                before you arrive, some at the last moment. After three in a row the scene notes
+                your green wave. It is purely visual: a light never stops you or slows you down, and
+                the trainer and the recording know nothing about it. Switch the wave off, and the
+                lights simply stay green.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/green-wave-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/green-wave-light.webp"
+                  width="1280"
+                  height="423"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Three moments at one traffic light: it is red while the rider approaches round a bend, green just before the rider reaches the stop line, and at the junction with the plate ‘Am Anger’ the scene says ‘Green wave ×3’."
+                />
+              </picture>
+              <figcaption>Red on the approach, green just in time, three in a row.</figcaption>
+            </figure>
+            <div class="feature">
+              <div class="feature-text">
+                <h3>Where a town begins and ends</h3>
+                <p>
+                  A yellow sign with the name greets you where the road enters a place; the same
+                  name, struck through, sees you out. Junctions and traffic lights, and town signs,
+                  are two options of the surroundings import, both on.
+                </p>
+                <p>
+                  Only routes with imported surroundings have landmarks. If you imported them with
+                  an earlier version, choose “Load again” in the route's details.
+                </p>
+              </div>
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/town-signs-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/town-signs-light.webp"
+                  width="1280"
+                  height="512"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views of the road: a yellow town sign ‘Kleinmoos’ ahead, with houses and a traffic light behind it, and later a white sign with the name Kleinmoos struck through in red."
+                />
+              </picture>
+            </div>
+
+            <p class="note">
+              <strong>Status:</strong> tested only with a made-up map and fake servers. Which
+              junctions are drawn and where a town sign stands has not been tried with real map data
+              yet.
+            </p>
+            <p class="links">
+              <a
+                href="https://github.com/graemer-org/freilauf/blob/main/docs/routes.md#junctions-traffic-lights-and-town-signs"
+                >Junctions, traffic lights and town signs</a
+              >
+              <span class="small"
+                >·
+                <a
+                  href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0019-robust-surroundings-import.md"
+                  >how the import and the green wave work (ADR 0019)</a
+                ></span
+              >
+            </p>
+          </section>
+
+          <section id="wrap" class="spotlight" aria-labelledby="wrap-title">
             <h3 id="wrap-title" class="spotlight-title">Freilauf Wrap: your year on the bike</h3>
             <p class="intro">
               A year in review, made from your own rides: a short story of full-screen cards with
@@ -918,6 +1091,15 @@
               Surroundings from OpenStreetMap: tested with recorded and made-up map data and a fake
               local server; loading from the real public map server has not been tried yet.
             </li>
+            <li class="open">
+              The background import, junctions, traffic lights and town signs: tested with a made-up
+              map and fake servers only. The two fallback map servers are unverified, and the rules
+              behind the landmarks have never seen real map data.
+            </li>
+            <li class="open">
+              Sound cues: checked by measurement only — nobody has listened to them yet. Spoken
+              workout changes are tested with fake voices only.
+            </li>
             <li class="open">Workouts fitted to an episode, including “hard now”.</li>
             <li class="open">
               Circles, the companion page, watching and cheers, chalk messages, notifications and
@@ -1059,7 +1241,7 @@
                     >Riding real routes</a
                   >
                   — GPX files, the road view, jumping, climb difficulty, surroundings from
-                  OpenStreetMap, the weather of that day
+                  OpenStreetMap, junctions, traffic lights and town signs, the weather of that day
                 </li>
                 <li>
                   <a
@@ -1073,6 +1255,12 @@
                     >The ghost rider</a
                   >
                   — race an earlier ride or a friend's ride file
+                </li>
+                <li>
+                  <a href="https://github.com/graemer-org/freilauf/blob/main/docs/sound.md"
+                    >Sound cues</a
+                  >
+                  — what each one means, volume, mute, spoken workout changes, limits
                 </li>
                 <li>
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/wrap.md"
@@ -1211,6 +1399,18 @@
                   <a
                     href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0017-ride-recap-block.md"
                     >The ride recap block for Freilauf Wrap (ADR 0017)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0018-sound-cues.md"
+                    >Sound cues: synthesis and samples (ADR 0018)</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0019-robust-surroundings-import.md"
+                    >Background import, junctions and the green wave (ADR 0019)</a
                   >
                 </li>
                 <li>
