@@ -6,6 +6,7 @@ import type { DeviceKind } from '@freilauf/devices';
 import type { LiveState, WorkoutLive } from '../../../shared/contract';
 import type { PowerUpKind } from '../../../shared/powerUps';
 import type { CueName } from './cues';
+import { DRAFT_SHOWN } from '../../../shared/drafting';
 import type { EventReaction } from '../../../shared/rideEvents';
 import type { StepAnnouncement } from './speech';
 
@@ -47,6 +48,9 @@ const RECOVERY_FTP = 0.65;
 const GHOST_CLEAR_M = 3;
 /** A rider who drops out of the group for less than this did not leave. */
 export const LEAVE_GRACE_MS = 6_000;
+
+/** At most one sound about the draft in this time. */
+export const DRAFT_CUE_GAP_MS = 8_000;
 
 /** Items to use against others; the rest helps the rider. */
 const MISCHIEF: ReadonlySet<PowerUpKind> = new Set<PowerUpKind>([
@@ -112,6 +116,9 @@ export class CueDetector {
   /** Start of the step that follows the last spoken announcement. */
   #announced: number | null = null;
   #ghostSide: 'ahead' | 'behind' | null = null;
+  /** In the draft as far as the sounds know, and when one last said so. */
+  #drafted = false;
+  #draftCueAt = -Infinity;
   #lost = new Set<DeviceKind>();
   #batteryTold = new Set<DeviceKind>();
   #peers: Set<string> | null = null;
@@ -136,6 +143,7 @@ export class CueDetector {
       this.#workout(prev, next, nowMs, out);
       this.#powerUps(prev, next, out);
       this.#events(prev, next, out);
+      this.#drafting(prev, next, nowMs, out);
       this.#ghost(prev, next, out);
     } else if (is === 'riding') this.#speakFirst(next, out);
     this.#social(prev, next, out);
@@ -148,6 +156,8 @@ export class CueDetector {
     this.#ghostSide = null;
     this.#batteryTold.clear();
     this.#chalk.clear();
+    this.#drafted = false;
+    this.#draftCueAt = -Infinity;
   }
 
   // ───────────── ride and countdown ─────────────
@@ -365,6 +375,31 @@ export class CueDetector {
     if (phase === null && e.phase === 'announce') out.push({ type: 'play', cue: cues.announce });
     else if (phase !== e.phase && (e.phase === 'made' || e.phase === 'missed'))
       out.push({ type: 'play', cue: cues[e.phase] });
+  }
+
+  // ───────────── drafting and simulated groups ─────────────
+
+  #drafting(prev: CueInput, next: CueInput, nowMs: number, out: SoundAction[]): void {
+    const g = next.live.passing?.active;
+    const before = prev.live.passing?.active;
+    const same = before?.seq === g?.seq ? before : null;
+    if (g && g.phase !== 'leaving') {
+      if (!same && g.phase === 'coming') out.push({ type: 'play', cue: 'group-coming' });
+      const turn = g.turn?.phase;
+      if (turn !== same?.turn?.phase) {
+        if (turn === 'asked') out.push({ type: 'play', cue: 'group-turn' });
+        else if (turn === 'back') out.push({ type: 'play', cue: 'group-turn-done' });
+      }
+    }
+    // In and out of the draft: clear of the edge, and not over and over beside a wheel.
+    const saving = next.live.draft?.saving ?? 0;
+    const inIt = this.#drafted ? saving >= DRAFT_SHOWN / 2 : saving >= DRAFT_SHOWN;
+    if (inIt === this.#drafted) return;
+    if (nowMs - this.#draftCueAt < DRAFT_CUE_GAP_MS) return;
+    this.#drafted = inIt;
+    this.#draftCueAt = nowMs;
+    // At the front of a group, and when one is switched off, the card says it.
+    if (inIt || !g?.turn) out.push({ type: 'play', cue: inIt ? 'draft-on' : 'draft-off' });
   }
 
   // ───────────── ghost ─────────────

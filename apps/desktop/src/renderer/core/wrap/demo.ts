@@ -125,6 +125,17 @@ export function demoHistory(fromYear: number, nowMs: number, utcOffsetMin = 60):
         kinds,
       };
     }
+    if (!recap.workout && seen % 4 === 1) {
+      const groups = 1 + (seen % 2);
+      const timeS = groups * (240 + (seen % 7) * 60);
+      recap.drafting = {
+        timeS,
+        distanceM: timeS * 9,
+        groups,
+        ...(seen % 3 !== 0 ? { pulls: 1 } : {}),
+        longestS: Math.round(timeS / groups) + 20,
+      };
+    }
     const hasHr = rand() < 0.8;
     const zonesS = [0.12, 0.38, 0.22, 0.14, 0.08, 0.04, 0.02].map((f) =>
       Math.round(f * movingS * (0.8 + rand() * 0.4)),

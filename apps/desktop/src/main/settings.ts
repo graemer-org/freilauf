@@ -29,6 +29,8 @@ import type {
   WatchRelaySettings,
   WeatherSettings,
 } from '../shared/contract';
+import type { DraftingSettings } from '../shared/drafting';
+import { DEFAULT_DRAFTING } from '../shared/drafting';
 import type { EventFrequency, EventSettings } from '../shared/rideEvents';
 import { DEFAULT_EVENTS, EVENT_FREQUENCIES, MAX_EVENT_WORKOUTS } from '../shared/rideEvents';
 import { normalizeEpisodeOptions } from '@freilauf/workouts';
@@ -80,6 +82,7 @@ const SHIFT_ACTIONS: Record<ShiftAction, true> = {
   steerRight: true,
   usePowerUp: true,
   hardNow: true,
+  groupTurn: true,
 };
 const LEVER_FUNCTIONS: Record<LeverFunction, true> = {
   none: true,
@@ -676,6 +679,7 @@ export function sanitizeSettings(
     weather: sanitizeWeather(root.weather, fallback.weather ?? DEFAULT_SETTINGS.weather, problems),
     episode: sanitizeEpisode(root.episode, fallback.episode ?? DEFAULT_EPISODE, problems),
     events: sanitizeEvents(root.events, fallback.events ?? DEFAULT_EVENTS, problems),
+    drafting: sanitizeDrafting(root.drafting, fallback.drafting ?? DEFAULT_DRAFTING, problems),
     sound: sanitizeSound(root.sound, fallback.sound ?? DEFAULT_SOUND, problems),
   };
 }
@@ -702,6 +706,28 @@ function sanitizeEpisode(
     problems.push('episode.pattern: expected "early", "spread", "finale" or "steady"');
   }
   return out;
+}
+
+/** Drafting: settings from before it get the default (on, not behind the ghost). */
+function sanitizeDrafting(
+  raw: unknown,
+  fallback: DraftingSettings,
+  problems: Problems,
+): DraftingSettings {
+  if (raw === undefined) return { ...fallback };
+  const root = obj(raw, 'drafting', problems);
+  let { groups } = fallback;
+  if (root.groups !== undefined) {
+    if (EVENT_FREQUENCIES.includes(root.groups as EventFrequency))
+      groups = root.groups as EventFrequency;
+    else problems.push('drafting.groups: expected off, rare, normal or often');
+  }
+  return {
+    enabled: bool(root.enabled, fallback.enabled, 'drafting.enabled', problems),
+    ghost: bool(root.ghost, fallback.ghost, 'drafting.ghost', problems),
+    groups,
+    turns: bool(root.turns, fallback.turns, 'drafting.turns', problems),
+  };
 }
 
 /** Sound cues: settings from before them get the default (on). */

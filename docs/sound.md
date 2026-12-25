@@ -12,7 +12,7 @@ click a single sound. The name of the one you hear is highlighted.
 - **Sound cues** switches everything on or off.
 - **Volume** is Freilauf's own volume, on top of the system's.
 - Six switches choose what you hear: **Ride and workout**, **Power-ups and Rumble**, **Quick
-  events**, **Ghost rider**, **Friends**, **Device warnings**.
+  events and groups**, **Ghost rider**, **Friends**, **Device warnings**.
 - **Say workout changes aloud** is off by default; see [Spoken announcements](#spoken-announcements).
 
 During a ride, <kbd>M</kbd> mutes and unmutes. While muted, a small **Muted** button is in the ride
@@ -85,6 +85,19 @@ wheel turning ever faster means spin, a slow fall means ease off, sharp blips me
 | Watch out!           | A pothole or a branch: press any button of the controller, or X.           |
 | Dodged               | You swung round it.                                                        |
 | Clonk                | Right through the middle. Nothing is broken.                               |
+
+### Drafting and simulated groups
+
+They share the switch of the quick events. See [drafting.md](drafting.md). In and out of the draft sound
+at most once in 8 seconds.
+
+| Cue              | Means                                                          |
+| ---------------- | -------------------------------------------------------------- |
+| Group coming     | A simulated group comes from behind, or you catch up with one. |
+| In the draft     | You sit on a wheel, out of the wind.                           |
+| Out of the draft | The wheel ahead is too far away: back in the wind.             |
+| Your turn?       | The group asks whether you ride at the front for a while.      |
+| Turn done        | Enough at the front: ease off and drop back in line.           |
 
 ### Ghost rider
 

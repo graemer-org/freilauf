@@ -355,6 +355,38 @@ describe('computeWrap: recap counters', () => {
   });
 });
 
+describe('computeWrap: drafting', () => {
+  const rides = [
+    d('2026-01-01', { route: route('a', { fullTimeS: 2000 }) }),
+    d('2026-01-02', {
+      route: route('a', { fullTimeS: 1700, drafted: true }),
+      recap: recap({
+        ghost: { won: true, gapS: 60, complete: true },
+        drafting: { timeS: 600, distanceM: 5000, groups: 2, pulls: 1, longestS: 400 },
+      }),
+    }),
+    d('2026-01-03', {
+      route: route('a', { fullTimeS: 1900 }),
+      recap: recap({ drafting: { timeS: 120, distanceM: 900 } }),
+    }),
+  ];
+  it('adds up, and never mixes drafted times or duels with the others', () => {
+    const s = computeWrap(rides, Y2026, TODAY);
+    expect(s.drafting).toEqual({
+      rides: 2,
+      timeS: 720,
+      distanceM: 5900,
+      groups: 2,
+      pulls: 1,
+      longestS: 400,
+    });
+    // The best of the rides alone went from 2000 to 1900 s; the drafted one stands for itself.
+    expect(s.routeBests).toBe(1);
+    expect(s.ghost).toBeNull();
+    expect(computeWrap(rides.slice(0, 1), Y2026, TODAY).drafting).toBeNull();
+  });
+});
+
 describe('computeWrap: few and no rides', () => {
   it('1–3 rides are the short version without a rider type', () => {
     const s = computeWrap([d('2026-01-01'), d('2026-01-03')], Y2026, TODAY);

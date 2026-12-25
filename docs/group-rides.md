@@ -68,6 +68,12 @@ the trainer's resistance never change. Everyone in the room sees the mode; the h
 it at any time. A rider whose app has no Freilauf Rumble is named in the room and rides along
 with normal power-ups. All about it: [rumble.md](rumble.md).
 
+## Drafting
+
+Close behind a friend you save air drag, and your trainer gets lighter: see [drafting.md](drafting.md).
+Every app works this out for its own rider; nothing extra is sent. Such a ride is marked "with
+drafting".
+
 ## Friends who watch, and cheers
 
 Not everyone has to ride. Friends can **watch** a ride — on a phone with the

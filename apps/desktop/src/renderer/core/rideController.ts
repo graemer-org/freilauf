@@ -34,7 +34,14 @@ import { normalizeRouteStart, pointAt, positionAt, riderWind, routeBaseId } from
 import type { EnergyTotals, RecordedRide, RideRecap, RideSnapshot } from '@freilauf/session';
 import { RideSession } from '@freilauf/session';
 import type { BikeParams, Shifter } from '@freilauf/sim';
-import { DEFAULT_BIKE, SoftwareShifter } from '@freilauf/sim';
+import {
+  DEFAULT_BIKE,
+  SoftwareShifter,
+  draftSaving,
+  draftedBike,
+  windResistanceKgM,
+} from '@freilauf/sim';
+import type { Shelter } from '@freilauf/sim';
 import type { EpisodePlan, FtpTestProtocol, Timeline, Workout } from '@freilauf/workouts';
 import {
   EPISODE_PROFILES,
@@ -96,9 +103,12 @@ import type { GhostResult } from './ghost';
 import { GhostRace } from './ghost';
 import type { GhostTrace } from '@freilauf/session';
 import { RecapTally, buildRecap } from './wrap/recap';
+import type { DraftLive, DraftingSettings, GroupsOff, PassingLive } from '../../shared/drafting';
+import { DRAFT_SHOWN } from '../../shared/drafting';
+import { PassingGroups, groupsConfig } from './passingGroups';
 import type { EventsOff, RideEventsLive } from '../../shared/rideEvents';
 import { eventsOnByDefault } from '../../shared/rideEvents';
-import type { BestTimes, EventPlace } from './rideEvents';
+import type { BestTimes, EventPlace, RoadMoment } from './rideEvents';
 import { RideEvents, eventConfig, eventPlaces, eventSeed } from './rideEvents';
 
 /** A ghost to race on the selected route (docs/ghost.md). */
@@ -121,6 +131,13 @@ export interface WindSpec {
 export const WIND_SMOOTHING_S = 4;
 /** Felt wind (after difficulty) is re-sent when it changed by this much (m/s) … */
 export const WIND_SEND_STEP_MPS = 0.5;
+
+/** Time constant of the draft's smoothing (s): resistance eases in and out, it never jumps. */
+export const DRAFT_SMOOTHING_S = 2.5;
+/** The saving is sent to the trainer when it changed by this much (at most once a second) … */
+export const DRAFT_SEND_STEP = 0.05;
+/** Between a quick event and a simulated group there is at least this much quiet (s). */
+export const ROAD_QUIET_S = 20;
 
 /** The part of a group ride the controller needs; implemented by @freilauf/p2p's GroupRide. */
 export interface GroupLink {
@@ -301,6 +318,8 @@ export interface FinishedRide {
   ghost?: GhostResult | null;
   /** Quick events of the ride (docs/events.md); null when none came. */
   events?: { seen: number; made: number; bestStreak: number; points: number } | null;
+  /** Simulated groups the rider hung on to (docs/drafting.md); null when none. */
+  groups?: { joined: number; pulls: number; longestS: number } | null;
 }
 
 const INVALID_REASONS: Record<string, string> = {
@@ -399,6 +418,23 @@ export class RideController {
   #eventCostM = 0;
   /** The places on the route events can belong to, worked out once per surroundings. */
   #eventPlaces: { of: SceneryModel | null; places: EventPlace[] } = { of: null, places: [] };
+  /** Simulated groups of the current ride (docs/drafting.md); null outside a ride. */
+  #groups: PassingGroups | null = null;
+  /** The rider's word for this ride; null: groups come in rides without a workout. */
+  #groupsRide: boolean | null = null;
+  #groupsTuning: unknown = null;
+  /** Until when (s of moving time) a group, or an event, keeps the other one away. */
+  #quietAfter = { event: 0, group: 0 };
+  /** The smoothed share of drag saved, when it was last advanced and who gives it. */
+  #draft = 0;
+  #draftAt = 0;
+  #draftBehind: DraftLive['behind'] = null;
+  /** Someone is right ahead, but the rider steers beside their line. */
+  #outOfLine = false;
+  /** The saving last given to the shifter, and when. */
+  #draftSent = { saving: 0, at: 0 };
+  /** Where the rider steers, metres right of the usual line (the scene knows). */
+  #sideM = 0;
   /** Counters of the current ride for its recap block (docs/wrap.md). */
   #tally = new RecapTally();
 
@@ -505,6 +541,7 @@ export class RideController {
     if (changed) {
       this.#shifter = this.#newShifter(this.#shifter.gear);
       this.#windSent = null; // the new shifter starts without wind
+      this.#draftSent = { saving: 0, at: 0 }; // … and without a draft
       this.#shifter.resync();
       // Mass changes apply to the next ride; a running session keeps its physics.
       if (this.#session.state === 'idle') this.#session = this.#newSession();
@@ -871,6 +908,7 @@ export class RideController {
     route.finishedLogged = false;
     // An event belongs to the road it came up on.
     this.#events?.withdraw();
+    this.#groups?.withdraw();
     this.#log.info(`route jump to km ${round(to / 1000, 2)}`, {
       fromKm: round(from.distanceM / 1000, 2),
       toKm: round(to / 1000, 2),
@@ -1113,36 +1151,19 @@ export class RideController {
   ): RideEventsLive | null {
     const events = this.#events;
     if (!events || ride.state === 'idle') return null;
-    const track = this.#route?.track;
     const model = this.#windShelter;
     if (this.#eventPlaces.of !== model)
       this.#eventPlaces = { of: model, places: eventPlaces(model) };
     events.setConfig(this.#eventConfig());
     if (Math.abs(steering) > 0.5) this.dodgeEvent('steering');
-    const free = workout?.started && !workout.finished && workout.mode === 'free';
     const news = events.update({
-      riding: ride.state === 'riding',
-      elapsedS: ride.elapsedS,
-      distanceM: ride.distanceM,
-      speedMps: ride.speedMps,
-      powerW: ride.powerW,
+      ...this.#roadMoment(ride, workout, route, powerUps),
+      // Not while a simulated group is around, nor right after it.
+      ...(ride.elapsedS < this.#quietAfter.group ? { busy: true } : {}),
       cadenceRpm: ride.cadenceRpm,
-      gradePercent: ride.gradePercent,
       ftpW: this.#settings.rider.ftpW,
-      route:
-        track && route
-          ? { distanceM: route.distanceM, lengthM: track.totalDistanceM, loop: track.loop }
-          : null,
       places: model ? this.#eventPlaces.places : null,
       off: this.#eventsOff(workout),
-      section: free
-        ? { elapsedS: workout.segmentElapsedS, remainingS: workout.segmentRemainingS }
-        : null,
-      busy:
-        this.#countdown !== null ||
-        !!powerUps?.challenge ||
-        !!powerUps?.rumble?.hit ||
-        !!powerUps?.rumble?.terrain,
     });
     for (const n of news) {
       this.#log.info(`quick event ${n.type}: ${n.kind}`, {
@@ -1156,6 +1177,206 @@ export class RideController {
     return {
       ...events.toLive(this.eventsOn),
       ...(this.#eventCostM > 0 ? { missCostM: this.#eventCostM } : {}),
+    };
+  }
+
+  // ───────────── drafting and simulated groups (docs/drafting.md) ─────────────
+
+  /**
+   * Simulated groups for this ride (before it, or during it with G): on, off, or null for the
+   * default. Over with the ride. Never on while they are off in Settings.
+   */
+  setGroupsForRide(on: boolean | null): void {
+    if (on === this.#groupsRide) return;
+    this.#groupsRide = on;
+    this.#log.info(
+      `simulated groups for this ride: ${on === null ? 'default' : on ? 'on' : 'off'}`,
+    );
+  }
+
+  /** Whether simulated groups are switched on for this (or the next) ride. */
+  get groupsOn(): boolean {
+    return groupsOnFor(this.#settings.drafting, this.#groupsRide, this.#plan !== null);
+  }
+
+  /** Timing and kinds of the simulated groups (tests, simulation mode); null for the defaults. */
+  setGroupsTuning(tuning: unknown): void {
+    this.#groupsTuning = tuning ?? null;
+  }
+
+  /** Takes the turn at the front a group offers, or declines it; false when none is offered. */
+  answerTurn(yes: boolean, source: ShiftSource = 'ui'): boolean {
+    const answered = this.#groups?.answerTurn(yes) ?? false;
+    if (answered) this.#log.info(`turn at the front ${yes ? 'taken' : 'declined'} (${source})`);
+    return answered;
+  }
+
+  /** Where the rider steers (metres right of the usual line), as the ride scene has it. */
+  setSide(sideM: number): void {
+    this.#sideM = Number.isFinite(sideM) ? Math.max(-2, Math.min(2, sideM)) : 0;
+  }
+
+  #groupsConfig() {
+    const frequency = this.#settings.drafting?.groups ?? 'off';
+    return groupsConfig(frequency === 'off' ? 'normal' : frequency, this.#groupsTuning);
+  }
+
+  #groupsOff(workout: WorkoutLive | null): GroupsOff | null {
+    const d = this.#settings.drafting;
+    if (!d?.enabled || d.groups === 'off') return 'settings';
+    // Among real riders nobody rides along who only exists here.
+    if (this.#group) return 'groupRide';
+    if (this.#plan?.ftpTest) return 'test';
+    const structured = workout !== null && !workout.finished;
+    if (!this.groupsOn) return structured ? 'workout' : 'ride';
+    if (this.#ergActive || (structured && workout.mode === 'erg')) return 'interval';
+    return null;
+  }
+
+  /**
+   * The draft for this tick, from where the others were at the last one: real riders of the group
+   * ride as they are shown (extrapolated and smoothed, so a late packet does not jerk it), the
+   * simulated group, and the ghost if the rider wants that. Smoothed into the physics and,
+   * rate-limited, to the trainer. Without anyone ahead it is exactly 0 and nothing changes.
+   */
+  #driveDraft(): void {
+    const now = this.#now();
+    const dt = Math.max(0, Math.min(1, (now - this.#draftAt) / 1000));
+    this.#draftAt = now;
+    const state = this.#session.state;
+    const s = this.#settings.drafting;
+    if (state === 'idle') this.#draft = 0;
+    else if (state === 'riding') {
+      const givers: { of: NonNullable<DraftLive['behind']>; riders: Shelter[] }[] = [];
+      const last = this.#lastLive;
+      if (s?.enabled && last) {
+        const side = this.#sideM;
+        if (this.#group)
+          givers.push({
+            of: 'rider',
+            riders: (last.group?.riders ?? [])
+              .filter((r) => !r.stale && r.speedMps > 1)
+              .map((r) => ({ gapM: r.gapM, asideM: -side })),
+          });
+        givers.push({ of: 'group', riders: this.#groups?.shelters(side) ?? [] });
+        const g = last.ghost;
+        if (s.ghost && g && g.status === 'racing' && g.aheadM !== null && g.speedMps > 1)
+          givers.push({ of: 'ghost', riders: [{ gapM: g.aheadM, asideM: -side }] });
+      }
+      const speed = last?.ride.speedMps ?? 0;
+      const all = givers.flatMap((g) => g.riders);
+      const target = draftSaving(all, speed);
+      let most = 0;
+      for (const g of givers) {
+        const v = draftSaving(g.riders, speed);
+        if (v > most) {
+          most = v;
+          this.#draftBehind = g.of;
+        }
+      }
+      // What it would be in line; of a group that is only passing, nobody expects a draft.
+      const could = all.filter((r) => Math.abs((r.asideM ?? 0) + this.#sideM) < 0.6);
+      this.#outOfLine =
+        target < DRAFT_SHOWN &&
+        draftSaving(
+          could.map((r) => ({ gapM: r.gapM })),
+          speed,
+        ) >
+          2 * DRAFT_SHOWN;
+      this.#draft += (target - this.#draft) * (1 - Math.exp(-dt / DRAFT_SMOOTHING_S));
+      if (target === 0 && this.#draft < 0.01) this.#draft = 0;
+    }
+    if (this.#draft === 0) this.#draftBehind = null;
+    this.#session.setDraft(this.#draft);
+    const felt = Math.round(this.#draft * 100) / 100;
+    const diff = Math.abs(felt - this.#draftSent.saving);
+    const since = now - this.#draftSent.at;
+    if (
+      (diff >= DRAFT_SEND_STEP - 1e-9 && since >= ROUTE_GRADE_MIN_INTERVAL_MS) ||
+      (diff >= 0.01 - 1e-9 && since >= ROUTE_GRADE_SETTLE_MS)
+    ) {
+      this.#draftSent = { saving: felt, at: now };
+      // In ERG the shifter's sink drops the write, like the gradient's.
+      this.#shifter.setDraft(felt);
+    }
+  }
+
+  #draftLive(ride: RideSnapshot): DraftLive | null {
+    const saving = this.#session.draft;
+    if (ride.state === 'idle' || (saving === 0 && !this.#outOfLine)) return null;
+    const air = ride.speedMps + this.#session.headwindMps;
+    const { timeS, distanceM } = this.#session.drafted;
+    return {
+      saving: round(saving, 3),
+      savedW: Math.max(
+        0,
+        Math.round(windResistanceKgM(this.#bike()) * saving * air * Math.abs(air) * ride.speedMps),
+      ),
+      behind: this.#draftBehind,
+      timeS: Math.round(timeS),
+      distanceM: Math.round(distanceM),
+      ...(this.#outOfLine ? { outOfLine: true } : {}),
+    };
+  }
+
+  /** The simulated groups: they only read the ride; their riders shelter it (#driveDraft). */
+  #driveGroups(
+    ride: RideSnapshot,
+    workout: WorkoutLive | null,
+    route: RoutePosition | null,
+    powerUps: PowerUpLive | null,
+  ): PassingLive | null {
+    const groups = this.#groups;
+    if (!groups || ride.state === 'idle') return null;
+    groups.setConfig(this.#groupsConfig());
+    if (this.#events?.present) this.#quietAfter.event = ride.elapsedS + ROAD_QUIET_S;
+    const news = groups.update({
+      ...this.#roadMoment(ride, workout, route, powerUps),
+      ...(ride.elapsedS < this.#quietAfter.event ? { busy: true } : {}),
+      headwindMps: this.#session.headwindMps,
+      ftpW: this.#settings.rider.ftpW,
+      bike: this.#bike(),
+      sideM: this.#sideM,
+      off: this.#groupsOff(workout),
+      turns: this.#settings.drafting?.turns !== false,
+    });
+    if (groups.present) this.#quietAfter.group = ride.elapsedS + ROAD_QUIET_S;
+    for (const n of news)
+      this.#log.info(`simulated group: ${n.type}`, {
+        ...(n.type === 'coming' ? { kind: n.kind, size: n.size, from: n.from } : {}),
+        atS: Math.round(ride.elapsedS),
+      });
+    return groups.toLive(this.groupsOn);
+  }
+
+  /** What the road looks like for events and groups alike. */
+  #roadMoment(
+    ride: RideSnapshot,
+    workout: WorkoutLive | null,
+    route: RoutePosition | null,
+    powerUps: PowerUpLive | null,
+  ): RoadMoment {
+    const track = this.#route?.track;
+    return {
+      riding: ride.state === 'riding',
+      elapsedS: ride.elapsedS,
+      distanceM: ride.distanceM,
+      speedMps: ride.speedMps,
+      powerW: ride.powerW,
+      gradePercent: ride.gradePercent,
+      route:
+        track && route
+          ? { distanceM: route.distanceM, lengthM: track.totalDistanceM, loop: track.loop }
+          : null,
+      section:
+        workout?.started && !workout.finished && workout.mode === 'free'
+          ? { elapsedS: workout.segmentElapsedS, remainingS: workout.segmentRemainingS }
+          : null,
+      busy:
+        this.#countdown !== null ||
+        !!powerUps?.challenge ||
+        !!powerUps?.rumble?.hit ||
+        !!powerUps?.rumble?.terrain,
     };
   }
 
@@ -1341,6 +1562,11 @@ export class RideController {
         bests: this.#options.eventBests ?? null,
         routeId: route ? routeBaseId(route.track.id) : null,
       });
+      this.#groups = new PassingGroups({
+        seed: eventSeed(this.#session.id, 'groups'),
+        config: this.#groupsConfig(),
+      });
+      this.#quietAfter = { event: 0, group: 0 };
       this.#lastAutosaveAt = this.#now();
       if (this.#plan) {
         this.#plan.runner = new WorkoutRunner(this.#plan.workout, {
@@ -1375,6 +1601,10 @@ export class RideController {
     this.#events = null;
     this.#eventCostM = 0;
     this.#eventsRide = null;
+    const groups = this.#groups;
+    this.#groups = null;
+    this.#groupsRide = null;
+    this.#outOfLine = false;
     const ghost = this.#ghost?.race.result() ?? null;
     const routeName = this.#route?.track.name ?? null;
     if (this.#ghost && this.#route) {
@@ -1419,7 +1649,14 @@ export class RideController {
       });
     }
     if (ride.samples.length < MIN_RIDE_SAMPLES) return null;
-    ride.recap = this.#recapOf(ride, { plan, powerUps, ghost, routeName, events });
+    ride.recap = this.#recapOf(ride, {
+      plan,
+      powerUps,
+      ghost,
+      routeName,
+      events,
+      groups,
+    });
     await this.#options.saveRide(ride, true);
     return {
       ride,
@@ -1431,6 +1668,14 @@ export class RideController {
               made: events.made,
               bestStreak: events.bestStreak,
               points: events.points,
+            }
+          : null,
+      groups:
+        groups && groups.joined > 0
+          ? {
+              joined: groups.joined,
+              pulls: groups.pulls,
+              longestS: Math.round(groups.longestS),
             }
           : null,
       ftpTest: plan?.ftpTest ? this.#evaluateFtpTest(plan.ftpTest, ride) : null,
@@ -1460,6 +1705,7 @@ export class RideController {
       ghost: GhostResult | null;
       routeName: string | null;
       events: RideEvents | null;
+      groups: PassingGroups | null;
     },
   ): RideRecap {
     let extras: ReturnType<NonNullable<RideControllerOptions['rideRecap']>> = null;
@@ -1494,6 +1740,14 @@ export class RideController {
             kinds: Object.fromEntries([...at.events.kinds].map(([k, n]) => [k, n.made])),
           }
         : null,
+      drafting: ride.drafting
+        ? {
+            ...ride.drafting,
+            groups: at.groups?.joined ?? 0,
+            pulls: at.groups?.pulls ?? 0,
+            longestS: Math.round(at.groups?.longestS ?? 0),
+          }
+        : null,
       tally: this.#tally,
       cheers: extras?.cheers ?? null,
       chalkPassed: extras?.chalkPassed ?? 0,
@@ -1510,6 +1764,7 @@ export class RideController {
     const routePosition = this.#driveRoute();
     const wind = this.#driveWind(routePosition);
     this.#session.setGradient(this.#gradePercent);
+    this.#driveDraft();
     const levers = leverOutput(this.#paddles, this.#settings.shifting.levers);
     const steering = combineSteering(levers, this.#buttonSteering());
     const braking = Math.max(levers.braking, this.#manualBrake);
@@ -1558,6 +1813,8 @@ export class RideController {
     this.#drivePuddles();
     const powerUps = this.#withTargets(driven);
     const events = this.#driveEvents(ride, workout, routePosition, steering, powerUps);
+    const passing = this.#driveGroups(ride, workout, routePosition, powerUps);
+    const draft = this.#draftLive(ride);
     this.#group?.setLocalState({
       name: this.#settings.rider.name,
       distanceM: ride.distanceM,
@@ -1608,6 +1865,8 @@ export class RideController {
       ...(this.#route ? { route: routePosition, routeControl: this.#routeControl() } : {}),
       ...(powerUps ? { powerUps } : {}),
       ...(events ? { events } : {}),
+      ...(passing ? { passing } : {}),
+      ...(draft ? { draft } : {}),
       ...(ride.state !== 'idle' ? { energy: liveEnergy(this.#session.energy()) } : {}),
       ...(this.#ghost && this.#route ? { ghost: this.#driveGhost(ride) } : {}),
       ...(wind ? { wind } : {}),
@@ -1852,7 +2111,7 @@ export class RideController {
       gradePercent: ride.gradePercent,
       headwindMps: this.#session.headwindMps,
       brake: braking,
-      bike: this.#bike(),
+      bike: draftedBike(this.#bike(), this.#session.draft),
       ftpW: this.#settings.rider.ftpW,
       blocked,
       challenges: this.#settings.powerUps?.challenges !== false,
@@ -1906,6 +2165,9 @@ export class RideController {
       }
       case 'hardNow':
         this.hardNow(source);
+        return;
+      case 'groupTurn':
+        this.answerTurn(true, source);
         return;
       case 'usePowerUp':
         // Rumble: the right grip's side button uses the right item, any other the left.
@@ -2257,6 +2519,16 @@ export class RideController {
     });
     return shifter;
   }
+}
+
+/** Whether simulated groups are on for a ride: the rider's word, else in rides without workout. */
+export function groupsOnFor(
+  settings: DraftingSettings | undefined,
+  word: boolean | null,
+  workout: boolean,
+): boolean {
+  if (!settings?.enabled || settings.groups === 'off') return false;
+  return word ?? !workout;
 }
 
 function round(n: number, digits: number): number {

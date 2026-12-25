@@ -1,3 +1,5 @@
+import { cleanSaving } from './draft';
+
 /** Parameters of the virtual bike + rider. */
 export interface BikeParams {
   /** Rider + bike, kg. */
@@ -18,6 +20,15 @@ export const DEFAULT_BIKE: BikeParams = {
   cdaM2: 0.32,
   airDensity: 1.225,
 };
+
+/**
+ * The bike with the share `saving` (0 … 0.6) of its drag area taken away: riding in someone's
+ * slip (draft.ts). Without a saving it is the same object, so nothing at all changes.
+ */
+export function draftedBike(bike: BikeParams, saving: number): BikeParams {
+  const s = cleanSaving(saving);
+  return s > 0 ? { ...bike, cdaM2: bike.cdaM2 * (1 - s) } : bike;
+}
 
 /** 0.5·ρ·CdA, the "wind resistance coefficient" FTMS talks about, in kg/m. */
 export function windResistanceKgM(bike: BikeParams): number {
@@ -107,6 +118,16 @@ export function stepBike(
     remaining -= dt;
   }
   return { speedMps: v, distanceM: distance };
+}
+
+/** Power (W, never negative) that holds `speedMps` on the given gradient. */
+export function steadyPower(
+  speedMps: number,
+  gradePercent: number,
+  bike: BikeParams,
+  headwindMps = 0,
+): number {
+  return Math.max(0, resistingForce(speedMps, gradePercent, bike, headwindMps) * speedMps);
 }
 
 /** Speed (m/s) at which powerW exactly balances resistance. Bisection; 0 if the rider cannot move. */

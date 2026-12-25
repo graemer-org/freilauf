@@ -12,6 +12,15 @@ export interface RideBest {
   previousW: number;
 }
 
+/** Time and distance in a draft; the simulated groups hung on to and the turns at their front. */
+export interface RideDraftSummary {
+  timeS: number;
+  distanceM: number;
+  joined?: number;
+  pulls?: number;
+  longestS?: number;
+}
+
 /** What the ride just finished came to: the post-ride summary screen. */
 export interface RideSummary {
   /** The saved ride; null when it was too short to keep (or could not be saved). */
@@ -57,6 +66,11 @@ export interface RideSummary {
    * with rides of the same wind.
    */
   windLabel?: string | null;
+  /**
+   * Ridden with the help of drafting (docs/drafting.md); null/absent = alone in the wind. The
+   * route time above is then compared only with other rides with drafting.
+   */
+  drafting?: RideDraftSummary | null;
   /** Cheers friends sent during the ride (docs/companion.md); absent/null without any. */
   cheers?: { count: number; names: string[] } | null;
   /** Anonymous cheers from the public board (ADR 0016); absent without any. */
@@ -88,6 +102,8 @@ export interface SummarizeInput {
   routeTime?: { timeS: number; previousS: number | null } | null;
   /** See RideSummary.windLabel. */
   windLabel?: string | null;
+  /** See RideSummary.drafting. */
+  drafting?: RideDraftSummary | null;
   /** See RideSummary.cheers. */
   cheers?: { count: number; names: readonly string[] } | null;
   /** See RideSummary.publicCheers. */
@@ -166,6 +182,7 @@ export function summarizeRide(input: SummarizeInput): RideSummary {
     ...(ride && input.ghost ? { ghost: input.ghost } : {}),
     ...(ride && input.routeTime ? { routeTime: input.routeTime } : {}),
     ...(ride && input.windLabel ? { windLabel: input.windLabel } : {}),
+    ...(ride && input.drafting && input.drafting.timeS > 0 ? { drafting: input.drafting } : {}),
     ...(input.cheers && input.cheers.count > 0
       ? { cheers: { count: input.cheers.count, names: [...input.cheers.names] } }
       : {}),

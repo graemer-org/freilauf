@@ -9,6 +9,7 @@ import {
   formatRaceGain,
 } from '../../../shared/powerUps';
 import { formatDistance, formatDuration } from './format';
+import { SummaryDrafting } from './DraftingUi';
 import { SummaryEnergy } from './EnergyUi';
 import { FtpOutcomeCard } from './FtpOutcome';
 import { SummaryGhost } from './GhostUi';
@@ -166,6 +167,8 @@ export function SummaryScreen({ onDone, onAgain }: { onDone: () => void; onAgain
           distance, points and bests count your own riding only.
         </p>
       )}
+
+      {summary.drafting && <SummaryDrafting drafting={summary.drafting} />}
 
       {summary.events && (
         <p className="hint summary-events" data-testid="summary-events">

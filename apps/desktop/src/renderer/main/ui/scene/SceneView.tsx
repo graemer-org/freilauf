@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GhostHud } from '../GhostUi';
+import { DraftingHud } from '../DraftingUi';
 import { EventHud } from '../EventUi';
 import { PowerUpHud } from '../PowerUpHud';
 import { useRouteTrack } from '../routesApi';
@@ -44,6 +45,7 @@ export function RideScene() {
           <>
             <PowerUpHud />
             <EventHud />
+            <DraftingHud />
           </>
         }
       />
@@ -78,6 +80,7 @@ export function RideScene() {
       <PowerUpHud />
       <GhostHud />
       <EventHud />
+      <DraftingHud />
     </>
   );
   return mode === 'road' ? (

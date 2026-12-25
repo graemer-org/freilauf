@@ -61,8 +61,16 @@ export const TOWN_SPRINT_M = 50;
 /** An event at a place ends there; a rider who slows down does not wait for ever. */
 const MAX_PLACE_S = 20;
 
-const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
+/** A tuning value (sim mode, tests) if it is a number within reason, else the default. */
+export const numberIn = (v: unknown, lo: number, hi: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : fallback;
+
+/** The same for a range of seconds, [from, to]. */
+export function gapOf(v: unknown, fallback: readonly [number, number]): [number, number] {
+  const gap = Array.isArray(v) ? (v as unknown[]) : [];
+  const lo = numberIn(gap[0], 1, 7200, fallback[0]);
+  return [lo, Math.max(lo, numberIn(gap[1], 1, 7200, fallback[1]))];
+}
 
 /** The configuration for a frequency; `tuning` (sim mode, tests) may override its timing. */
 export function eventConfig(
@@ -72,22 +80,20 @@ export function eventConfig(
   const base: EventConfig = { ...EVENT_CONFIG, gapS: GAPS[frequency] };
   if (typeof tuning !== 'object' || tuning === null) return base;
   const t = tuning as Record<string, unknown>;
-  const gap = Array.isArray(t.gapS) ? t.gapS : [];
-  const lo = num(gap[0], 1, 7200, base.gapS[0]);
-  const windowS = num(t.windowS, 1, 60, 0);
+  const windowS = numberIn(t.windowS, 1, 60, 0);
   const kinds = Array.isArray(t.kinds)
     ? t.kinds.filter((k): k is RideEventKind => RIDE_EVENT_KINDS.includes(k as RideEventKind))
     : [];
   return {
     ...base,
-    notBeforeS: num(t.notBeforeS, 0, 7200, base.notBeforeS),
-    gapS: [lo, Math.max(lo, num(gap[1], 1, 7200, base.gapS[1]))],
-    announceS: num(t.announceS, 0.5, 30, base.announceS),
+    notBeforeS: numberIn(t.notBeforeS, 0, 7200, base.notBeforeS),
+    gapS: gapOf(t.gapS, base.gapS),
+    announceS: numberIn(t.announceS, 0.5, 30, base.announceS),
     windowS: windowS
       ? { sprint: windowS, cadence: windowS, ease: windowS, dodge: windowS }
       : base.windowS,
-    resultS: num(t.resultS, 0.5, 60, base.resultS),
-    waitForPlaceS: num(t.waitForPlaceS, 0, 600, base.waitForPlaceS),
+    resultS: numberIn(t.resultS, 0.5, 60, base.resultS),
+    waitForPlaceS: numberIn(t.waitForPlaceS, 0, 600, base.waitForPlaceS),
     kinds: kinds.length > 0 ? kinds : null,
   };
 }
@@ -114,26 +120,49 @@ export function eventPlaces(model: SceneryModel | null): EventPlace[] {
   return out.sort((a, b) => a.atM - b.atM);
 }
 
-export interface EventTick {
+/** What the ride looks like now, for whatever may come up on the road (events, groups). */
+export interface RoadMoment {
   riding: boolean;
   /** Moving time (s) and ridden distance (m) of the ride. */
   elapsedS: number;
   distanceM: number;
   speedMps: number;
   powerW: number;
-  cadenceRpm: number;
   gradePercent: number;
-  ftpW: number;
   /** Place on the route (m within the lap), its length, and whether it goes round; or null. */
   route: { distanceM: number; lengthM: number; loop: boolean } | null;
-  /** The route's surroundings are known: lights, crossings and signs only where they are. */
-  places: readonly EventPlace[] | null;
-  /** Why none may come now, whatever the schedule says. */
-  off: EventsOff | null;
   /** A free section of a workout: how long it has lasted and still lasts (s). */
   section: { elapsedS: number; remainingS: number } | null;
   /** Something else wants the rider's attention (an effort challenge, a hit, a countdown). */
   busy: boolean;
+}
+
+/**
+ * The rules events and groups share: when nothing may start, however long it is due — while
+ * something else is on, in the first minutes, at a standstill, near the finish of a route, at
+ * the edges of a workout's free section.
+ */
+export function roadIsFree(
+  t: RoadMoment,
+  notBeforeS: number,
+  sectionClearS = SECTION_CLEAR_S,
+  finishClearM = FINISH_CLEAR_M,
+): boolean {
+  if (t.busy || t.elapsedS < notBeforeS) return false;
+  if (t.speedMps < 3 || t.powerW <= 0) return false;
+  if (t.route && !t.route.loop && t.route.lengthM - t.route.distanceM < finishClearM) return false;
+  return (
+    !t.section || (t.section.elapsedS >= SECTION_SETTLE_S && t.section.remainingS >= sectionClearS)
+  );
+}
+
+export interface EventTick extends RoadMoment {
+  cadenceRpm: number;
+  ftpW: number;
+  /** The route's surroundings are known: lights, crossings and signs only where they are. */
+  places: readonly EventPlace[] | null;
+  /** Why none may come now, whatever the schedule says. */
+  off: EventsOff | null;
 }
 
 export interface BestTimes {
@@ -168,10 +197,10 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-/** The seed of a ride's events (FNV-1a over the ride's id). */
-export function eventSeed(sessionId: string): number {
+/** The seed of a ride's events, or of its groups (FNV-1a over the ride's id). */
+export function eventSeed(sessionId: string, what: 'events' | 'groups' = 'events'): number {
   let h = 0x811c9dc5;
-  for (const c of `events|${sessionId}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  for (const c of `${what}|${sessionId}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
   return h >>> 0;
 }
 
@@ -299,6 +328,11 @@ export class RideEvents {
     return c.gapS[0] + this.#random() * (c.gapS[1] - c.gapS[0]);
   }
 
+  /** An event is under way, its result included. */
+  get present(): boolean {
+    return this.#active !== null;
+  }
+
   /** Whether a press of a button counts now: something to dodge is coming. */
   get wantsButton(): boolean {
     const a = this.#active;
@@ -351,16 +385,7 @@ export class RideEvents {
 
   /** The rules (docs/events.md): when nothing may start, however long it is due. */
   #may(t: EventTick): boolean {
-    if (t.off !== null || t.busy || t.elapsedS < this.#config.notBeforeS) return false;
-    if (t.speedMps < 3 || t.powerW <= 0) return false;
-    if (t.route && !t.route.loop && t.route.lengthM - t.route.distanceM < FINISH_CLEAR_M)
-      return false;
-    if (
-      t.section &&
-      (t.section.elapsedS < SECTION_SETTLE_S || t.section.remainingS < SECTION_CLEAR_S)
-    )
-      return false;
-    return true;
+    return t.off === null && roadIsFree(t, this.#config.notBeforeS);
   }
 
   #average(): { powerW: number; cadenceRpm: number } {

@@ -8405,6 +8405,209 @@ div.server-note {
   margin: 0;
 }
 
+/* ───────── drafting and simulated groups (docs/drafting.md): the events' card, own tones ───────── */
+
+.grp-card {
+  --tone: var(--accent);
+}
+
+.grp-card.is-act {
+  --tone: var(--warn);
+}
+
+.grp-card.is-good {
+  --tone: var(--ok);
+}
+
+.grp-card.is-quiet {
+  --tone: var(--off);
+}
+
+.grp-card .grp-jersey {
+  fill: var(--tone);
+}
+
+.grp-answers {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
+.ev-dodge.grp-no {
+  background: var(--fill);
+  color: var(--text);
+}
+
+/* What the wheel ahead is worth: top centre, under the wind if there is any. */
+.draft-chip {
+  position: absolute;
+  top: var(--s-3);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.draft-chip svg {
+  color: var(--ok);
+}
+
+.draft-chip.is-beside {
+  color: var(--text-2);
+}
+
+.draft-watts {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.scene-view:has(.wind-chip) .draft-chip {
+  top: calc(var(--s-3) + 2.25rem);
+}
+
+/* The side view has the cards at the top right: the chip goes to the left. */
+.scene[data-view='side'] .draft-chip {
+  left: var(--s-3);
+  transform: none;
+}
+
+.scene[data-view='side']:has(.rb-layer) .draft-chip,
+.scene[data-view='side']:has(.scene-brake:not([hidden])) .draft-chip {
+  top: calc(var(--s-3) + 2.5rem);
+}
+
+.scene[data-view='side']:has(.rb-layer):has(.scene-brake:not([hidden])) .draft-chip {
+  top: calc(var(--s-3) + 4.75rem);
+}
+
+@container scene-view (max-width: 560px) {
+  .draft-watts {
+    display: none;
+  }
+}
+
+/*
+ * In the side view the riders ahead are at the right, too. So the card is one low row over their
+ * heads, beside the ghost's chip; where the road climbs up to it, it goes under the road instead,
+ * unless the power-ups are there.
+ */
+.scene[data-view='side'] .scene-view:has(.grp-card) .grp-card {
+  top: var(--s-3);
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1);
+}
+
+.scene[data-view='side']:has(.ghost-chip) .grp-card {
+  top: var(--s-3);
+  right: calc(var(--s-3) + 10.5rem);
+}
+
+.scene[data-view='side'] .grp-card {
+  .ev-badge {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .ev-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .ev-title {
+    font-size: var(--text-base);
+    white-space: nowrap;
+  }
+
+  .ev-line {
+    font-size: var(--text-sm);
+  }
+
+  .ev-dodge {
+    min-height: 2.25rem;
+    padding: 0 var(--s-3);
+    white-space: nowrap;
+  }
+
+  .grp-answers {
+    margin: 0;
+  }
+}
+
+/* The wind moves over to the draft's chip, which is under it. */
+.scene[data-view='side'] .scene-view:has(.grp-card) .wind-chip {
+  left: var(--s-3);
+  transform: none;
+}
+
+.scene[data-view='side'] .scene-view:has(.grp-card):has(.scene-brake:not([hidden])) {
+  .wind-chip {
+    top: calc(var(--s-3) + 2.5rem);
+  }
+
+  &:has(.wind-chip) .draft-chip {
+    top: calc(var(--s-3) + 4.75rem);
+  }
+}
+
+/* Asked for a turn: the question and the two answers side by side. */
+.scene[data-view='side'] .grp-card[data-turn='asked'] {
+  max-width: none;
+
+  .ev-text {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: var(--s-3);
+  }
+
+  .ev-line {
+    display: none;
+  }
+}
+
+.scene[data-view='side']:has(.grp-card[data-turn='asked'], .ghost-chip) .draft-watts,
+.scene[data-view='side']:has(.ghost-chip) .grp-long,
+.scene[data-view='side'][data-climbs='true'] .grp-long {
+  display: none;
+}
+
+.scene[data-view='side'][data-climbs='true'] .scene-view:not(:has(.pu-dock > *)) .grp-card {
+  top: auto;
+  right: var(--s-3);
+  bottom: var(--s-3);
+  /* Not on the notice of the map. */
+  max-width: calc(50% - var(--s-3) - 0.5rem);
+}
+
+.scene[data-view='side'][data-climbs='true'] .grp-card[data-turn='asked'] .ev-badge {
+  display: none;
+}
+
+.scene[data-view='side'][data-climbs='true'] .grp-card[data-turn='asked'] {
+  padding-left: var(--s-3);
+}
+
+@container scene-view (max-width: 640px) {
+  .scene[data-view='side'] .grp-long,
+  .scene[data-view='side']:has(.ghost-chip) .grp-card .ev-badge,
+  .scene[data-view='side']:has(.ghost-chip) .grp-card .grp-no {
+    display: none;
+  }
+
+  .scene[data-view='side'] .grp-card .ev-text {
+    padding-left: var(--s-1);
+  }
+}
+
 @keyframes ev-in {
   from {
     opacity: 0;

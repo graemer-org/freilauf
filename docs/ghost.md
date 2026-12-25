@@ -103,6 +103,9 @@ the same with and without it (tested like the Rumble integration tests:
 `rideController.ghost.test.ts` compares the `RecordedRide`, the `.fit` bytes, the community
 facts and all trainer commands of the same ride with and without a ghost).
 
+One exception, off by default: **Settings → Drafting → Draft behind your ghost**. Then its wheel gives you a
+[draft](drafting.md), and the ride is marked "with drafting" and compared only with others like it.
+
 ## Privacy and storage
 
 Nothing is stored for the ghost. Ghost traces are derived from the rides already on this

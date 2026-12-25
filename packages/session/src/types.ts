@@ -64,6 +64,12 @@ export interface RideWeather {
   label: string;
 }
 
+/** How much of a ride was ridden in someone's slip (docs/drafting.md). */
+export interface RideDrafting {
+  timeS: number;
+  distanceM: number;
+}
+
 export interface RecordedRide {
   id: string;
   name: string;
@@ -77,6 +83,12 @@ export interface RecordedRide {
   ftpW?: number;
   /** The route the ride followed; absent for free rides and rides recorded before it existed. */
   route?: RideRoute;
+  /**
+   * Ridden with the help of drafting (docs/drafting.md): behind other riders, a simulated group
+   * or the ghost. Best times and ghosts only compare such a ride with others of its kind. Absent
+   * = every metre was ridden alone in the wind.
+   */
+  drafting?: RideDrafting;
   samples: RideSample[];
   /**
    * Counters for Freilauf Wrap, the year in review (docs/wrap.md). Written once, when the ride
@@ -122,6 +134,17 @@ export interface RideRecap {
    * how often each kind was made.
    */
   events?: { seen: number; made: number; bestStreak: number; kinds?: Record<string, number> };
+  /**
+   * Drafting (docs/drafting.md): time and distance in someone's slip; the simulated groups the
+   * rider hung on to, the turns taken at their front and the longest stay with one.
+   */
+  drafting?: {
+    timeS: number;
+    distanceM: number;
+    groups?: number;
+    pulls?: number;
+    longestS?: number;
+  };
   /** Cheers received: from friends (by name) and anonymous ones from the public board. */
   cheers?: { named: number; anonymous: number; names?: string[] };
   /** Chalk messages on the road ridden over. */

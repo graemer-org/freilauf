@@ -469,3 +469,45 @@ describe('devices', () => {
     expect(cues(f.feed(low))).toEqual([]);
   });
 });
+
+describe('CueDetector: drafting and simulated groups', () => {
+  const at = (saving: number, group: object | null = null) =>
+    input(
+      live('riding', {
+        draft: { saving, savedW: 0, behind: 'group', timeS: 0, distanceM: 0 },
+        passing: { active: group },
+      } as unknown as Partial<LiveState>),
+    );
+  const g = (phase: string, turn: string | null = null, seq = 1) => ({
+    seq,
+    phase,
+    turn: turn ? { phase: turn } : null,
+  });
+
+  it('a group once, however long it takes; the turn asked for and done', () => {
+    const f = feeder();
+    f.feed(at(0));
+    expect(cues(f.feed(at(0, g('coming'))))).toEqual(['group-coming']);
+    expect(cues(f.feed(at(0, g('coming'))))).toEqual([]);
+    expect(cues(f.feed(at(0, g('in', 'asked'))))).toEqual(['group-turn']);
+    expect(cues(f.feed(at(0, g('in', 'front'))))).toEqual([]);
+    expect(cues(f.feed(at(0, g('in', 'back'))))).toEqual(['group-turn-done']);
+    expect(cues(f.feed(at(0, g('in'))))).toEqual([]);
+    expect(cues(f.feed(at(0, g('leaving'))))).toEqual([]);
+    f.feed(at(0));
+    expect(cues(f.feed(at(0, g('coming', null, 2))))).toEqual(['group-coming']);
+  });
+
+  it('in and out of the draft, not at its edge and not over and over', () => {
+    const f = feeder();
+    f.feed(at(0));
+    expect(cues(f.feed(at(0.05)))).toEqual([]);
+    expect(cues(f.feed(at(0.2)))).toEqual(['draft-on']);
+    expect(cues(f.feed(at(0.04), 10_000))).toEqual([]);
+    expect(cues(f.feed(at(0.01)))).toEqual(['draft-off']);
+    // Back within a moment: said when it lasts.
+    expect(cues(f.feed(at(0.2)))).toEqual([]);
+    expect(cues(f.feed(at(0.01)))).toEqual([]);
+    expect(cues(f.feed(at(0.2), 9_000))).toEqual(['draft-on']);
+  });
+});

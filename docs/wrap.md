@@ -27,31 +27,32 @@ you already have. Nothing is uploaded, nothing is fetched, and no account is inv
 Up to 16 cards. A card whose data is missing or zero is left out, so the story is always about
 what you actually did.
 
-| Card                | Shows                                                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Intro               | the period; your name only with **Show my name**                                                                             |
-| In the saddle       | rides, distance, moving time, climbing, work (kJ), kcal                                                                      |
-| Longest ride        | its day, distance and time                                                                                                   |
-| Comparison          | the comparison that reads best: climbing against mountains, distance against journeys                                        |
-| Up and up           | climbing, the biggest climbing day, mountains for scale                                                                      |
-| Fuel burned         | kcal, slices of pizza (≈ 285 kcal each), fat and carbohydrate                                                                |
-| Your routes         | favourite route (ridden at least twice), the fastest route ride, routes ridden for the first time                            |
-| Your rhythm         | favourite weekday, the hours you ride (a 24-hour clock)                                                                      |
-| Longest streak      | the most days in a row, and weeks in a row with at least one ride                                                            |
-| Busiest month       | distance per month                                                                                                           |
-| Power               | best 5 s, 1 min, 5 min and 20 min with their days; new bests; FTP changes; the average power trend                           |
-| Time in power zones | the seven zones, for rides with an FTP                                                                                       |
-| Heart               | average and highest heart rate, for rides with a heart-rate sensor                                                           |
-| You vs. your ghost  | races won and lost, the best margin, new best times on routes                                                                |
-| Rumble              | Rumble rides, hits given and taken, the favourite item, feed bags                                                            |
-| Quick events        | events made of those that came, the best streak, the favourite event                                                         |
-| Your people         | cheers (from friends and anonymous), the top cheerer, chalk messages passed and written, group rides, who you rode with most |
-| How you trained     | workouts, episode workouts and their minutes, rides with a day's wind, power-ups used                                        |
-| Your rider type     | one of ten types, with a one-line reason                                                                                     |
-| Poster              | the key numbers and the rider type                                                                                           |
+| Card                | Shows                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Intro               | the period; your name only with **Show my name**                                                                                |
+| In the saddle       | rides, distance, moving time, climbing, work (kJ), kcal                                                                         |
+| Longest ride        | its day, distance and time                                                                                                      |
+| Comparison          | the comparison that reads best: climbing against mountains, distance against journeys                                           |
+| Up and up           | climbing, the biggest climbing day, mountains for scale                                                                         |
+| Fuel burned         | kcal, slices of pizza (≈ 285 kcal each), fat and carbohydrate                                                                   |
+| Your routes         | favourite route (ridden at least twice), the fastest route ride, routes ridden for the first time                               |
+| Your rhythm         | favourite weekday, the hours you ride (a 24-hour clock)                                                                         |
+| Longest streak      | the most days in a row, and weeks in a row with at least one ride                                                               |
+| Busiest month       | distance per month                                                                                                              |
+| Power               | best 5 s, 1 min, 5 min and 20 min with their days; new bests; FTP changes; the average power trend                              |
+| Time in power zones | the seven zones, for rides with an FTP                                                                                          |
+| Heart               | average and highest heart rate, for rides with a heart-rate sensor                                                              |
+| You vs. your ghost  | races won and lost, the best margin, new best times on routes                                                                   |
+| Rumble              | Rumble rides, hits given and taken, the favourite item, feed bags                                                               |
+| Quick events        | events made of those that came, the best streak, the favourite event                                                            |
+| On the wheel        | distance and time in a [draft](drafting.md), simulated groups joined, the longest stay, turns at the front (from one minute on) |
+| Your people         | cheers (from friends and anonymous), the top cheerer, chalk messages passed and written, group rides, who you rode with most    |
+| How you trained     | workouts, episode workouts and their minutes, rides with a day's wind, power-ups used                                           |
+| Your rider type     | one of ten types, with a one-line reason                                                                                        |
+| Poster              | the key numbers and the rider type                                                                                              |
 
 With more than 16 possible cards, the least telling go first: heart, zones, months, workouts,
-quick events, energy, rhythm, longest, comparison.
+quick events, drafting, energy, rhythm, longest, comparison.
 
 **One to three rides** give a short, kind story: intro, totals, the longest ride (two or three
 rides) and the poster. **No rides** give one card saying so.
@@ -117,6 +118,7 @@ ride stores them in a small optional **recap** block of counters (ADR 0017). The
   "ghost": { "won": true, "gapS": 12.3, "complete": true },
   "powerUps": { "picked": 3, "used": 2 },
   "events": { "seen": 6, "made": 4, "bestStreak": 3, "kinds": { "dog": 3, "cow": 1 } },
+  "drafting": { "timeS": 640, "distanceM": 5600, "groups": 2, "pulls": 1, "longestS": 410 },
   "rumble": { "feedBags": 5, "used": 2, "hitsGiven": 1, "hitsTaken": 2, "items": { "bottle": 1 } },
   "cheers": { "named": 2, "anonymous": 1, "names": ["Anna"] },
   "chalk": { "passed": 3 },

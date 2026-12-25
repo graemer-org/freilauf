@@ -10,6 +10,7 @@
  * the countdown reaches zero), so a ride started part-way races the ghost from that place.
  */
 import type { GhostTrace } from '@freilauf/session';
+import { DRAFT_CONDITION, conditionsOf } from '@freilauf/session';
 import type { GhostChoice, GhostLive, GhostSplit, RideListItem } from '../../shared/contract';
 
 export interface GhostShape {
@@ -300,8 +301,8 @@ export interface GhostCandidate {
   toM: number;
   continuous: boolean;
   /**
-   * The conditions it was ridden in (docs/adr/0012-historical-wind.md): the key of the day's
-   * wind and its label, or null for no wind.
+   * The conditions it was ridden in (conditionsOf): the day's wind (ADR 0012) and drafting
+   * (docs/drafting.md), or null for neither; and the wind's label.
    */
   conditions?: string | null;
   conditionsLabel?: string | null;
@@ -319,7 +320,7 @@ export function ghostCandidates(rides: readonly RideListItem[], routeId: string)
       fromM: r.route!.fromM,
       toM: r.route!.toM,
       continuous: r.route!.continuous,
-      conditions: r.route!.weather?.key ?? null,
+      conditions: conditionsOf(r.route!),
       conditionsLabel: r.route!.weather?.label ?? null,
     }))
     .sort((a, b) => b.startedAt - a.startedAt);
@@ -327,8 +328,8 @@ export function ghostCandidates(rides: readonly RideListItem[], routeId: string)
 
 /**
  * The fastest full ride of the route in the same conditions (ties: the newer one); null when
- * none was ridden fully. `conditions` is the wind's key or null for no wind: a ride with wind
- * is never the best time of rides without it, and the other way round.
+ * none was ridden fully. `conditions` (conditionsOf) is null for a ride alone and without wind: a
+ * ride with wind or with drafting is never the best time of rides without, nor the other way.
  */
 export function bestGhost(
   candidates: readonly GhostCandidate[],
@@ -407,13 +408,29 @@ export function candidateDetail(c: GhostCandidate, shape: GhostShape): string {
   return c.continuous ? `part · ${part}` : `jumped · ${part}`;
 }
 
+/** The wind and the drafting in a conditions key (conditionsOf). */
+function splitConditions(key: string | null | undefined): { wind: string | null; draft: boolean } {
+  const parts = (key ?? '').split('|').filter((p) => p !== '');
+  const wind = parts.filter((p) => p !== DRAFT_CONDITION);
+  return { wind: wind[0] ?? null, draft: wind.length < parts.length };
+}
+
 /**
- * " · with wind of 14 June 2025" / " · without wind" when a ride's conditions differ from the
- * current ride's (choosing such a ghost is allowed, but said); "" when they are the same.
+ * " · with wind of 14 June 2025" / " · without wind" / " · with drafting" when a ride's
+ * conditions differ from the current ride's (choosing such a ghost is allowed, but said); ""
+ * when they are the same.
  */
 export function conditionsNote(c: GhostCandidate, conditions: string | null): string {
-  if ((c.conditions ?? null) === conditions) return '';
-  return c.conditions ? ` · with wind of ${c.conditionsLabel ?? 'another day'}` : ' · without wind';
+  const its = splitConditions(c.conditions);
+  const mine = splitConditions(conditions);
+  const wind =
+    its.wind === mine.wind
+      ? ''
+      : its.wind
+        ? ` · with wind of ${c.conditionsLabel ?? 'another day'}`
+        : ' · without wind';
+  if (its.draft === mine.draft) return wind;
+  return `${wind} · ${its.draft ? 'with' : 'without'} drafting`;
 }
 
 /** The ghost's name in the race: "Best time · 24:13", "Last ride · 2 Nov · 25:40". */

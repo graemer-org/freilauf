@@ -1,5 +1,5 @@
 import type { BikeParams } from '@freilauf/sim';
-import { stepBike } from '@freilauf/sim';
+import { cleanSaving, draftedBike, stepBike } from '@freilauf/sim';
 import type { EnergyTotals } from './energy';
 import { EnergyAccumulator } from './energy';
 import { PowerSmoother } from './powerSmoother';
@@ -59,6 +59,10 @@ export class RideSession {
   #gearCount = 1;
   #gradePercent = 0;
   #headwindMps = 0;
+  /** Share of the drag saved in someone's slip now, and what it added up to in this ride. */
+  #draft = 0;
+  #draftS = 0;
+  #draftM = 0;
   #power: Timed<number> | null = null;
   #cadence: Timed<number> | null = null;
   #heartRate: Timed<number> | null = null;
@@ -158,6 +162,24 @@ export class RideSession {
   }
 
   /**
+   * The share of the air's drag the rider is spared in someone's slip (0 … 0.6; docs/drafting.md).
+   * 0 (the default) changes nothing. As soon as the bike moved with any, the ride is marked
+   * (RecordedRide.drafting).
+   */
+  setDraft(saving: number): void {
+    this.#draft = cleanSaving(saving);
+  }
+
+  get draft(): number {
+    return this.#draft;
+  }
+
+  /** Moving time (s) and distance (m) ridden in a draft so far. */
+  get drafted(): { timeS: number; distanceM: number } {
+    return { timeS: this.#draftS, distanceM: this.#draftM };
+  }
+
+  /**
    * Gives every recorded sample a position: `positionAt(distance)` is asked for the ridden
    * distance at the moment the sample is taken (null = none). Used when riding a route.
    */
@@ -219,6 +241,14 @@ export class RideSession {
       riderMassKg: this.#riderMassKg,
       ...(this.#ftpW !== null ? { ftpW: this.#ftpW } : {}),
       ...this.#routeInfo(),
+      ...(this.#draftS > 0
+        ? {
+            drafting: {
+              timeS: Math.max(1, Math.round(this.#draftS)),
+              distanceM: Math.round(this.#draftM),
+            },
+          }
+        : {}),
       samples: [...this.#samples],
     };
   }
@@ -237,13 +267,17 @@ export class RideSession {
       this.#speedMps,
       powerW,
       this.#gradePercent,
-      this.#bike,
+      draftedBike(this.#bike, this.#draft),
       dtS,
       brake,
       this.#headwindMps,
     );
     this.#speedMps = step.speedMps;
     this.#distanceM += step.distanceM;
+    if (this.#draft > 0) {
+      this.#draftS += dtS;
+      this.#draftM += step.distanceM;
+    }
 
     this.#powerWindow.push({ at: now, powerW, dtS });
     while (this.#powerWindow.length > 0 && this.#powerWindow[0]!.at <= now - POWER_WINDOW_MS) {

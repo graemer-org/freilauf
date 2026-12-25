@@ -21,8 +21,8 @@ const CATEGORIES: { id: SoundCategory; label: string; hint: string }[] = [
   },
   {
     id: 'events',
-    label: 'Quick events',
-    hint: 'What is coming and how to react, and whether you made it.',
+    label: 'Quick events and groups',
+    hint: 'What is coming and how to react; a group behind you, and in or out of the draft.',
   },
   { id: 'ghost', label: 'Ghost rider', hint: 'Passing, being passed, and the finish.' },
   { id: 'social', label: 'Friends', hint: 'Cheers, chalk on the road, riders joining or leaving.' },

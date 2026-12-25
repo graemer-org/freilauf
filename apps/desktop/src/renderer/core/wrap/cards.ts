@@ -41,6 +41,7 @@ export type WrapCardId =
   | 'ghost'
   | 'rumble'
   | 'events'
+  | 'drafting'
   | 'social'
   | 'workouts'
   | 'persona'
@@ -93,6 +94,7 @@ const DROP_ORDER: readonly WrapCardId[] = [
   'months',
   'workouts',
   'events',
+  'drafting',
   'energy',
   'rhythm',
   'longest',
@@ -517,6 +519,23 @@ export function buildCards(s: WrapStats, opts: { name?: string | null } = {}): W
         left: { label: 'Made', value: ev.made },
         right: { label: 'Missed', value: ev.seen - ev.made },
       },
+    });
+  }
+
+  const dr = s.drafting;
+  if (dr && dr.timeS >= 60) {
+    const lines = [`${fmtDuration(dr.timeS)} out of the wind`];
+    if (dr.groups > 0) lines.push(`Hung on to ${plural(dr.groups, 'simulated group')}`);
+    if (dr.longestS >= 60) lines.push(`Longest stay: ${fmtDuration(dr.longestS)}`);
+    if (dr.pulls > 0) lines.push(`${plural(dr.pulls, 'turn')} at the front`);
+    cards.push({
+      id: 'drafting',
+      accent: 'ok',
+      kicker: 'On the wheel',
+      title: 'Ridden in a draft',
+      big: kmBig(dr.distanceM),
+      lines,
+      chart: null,
     });
   }
 

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { test } from '@playwright/test';
 import { RIDE_EVENT_KINDS } from '../src/shared/rideEvents';
 import { eventLive } from './eventLive';
+import { GROUP_PICTURES, groupLive } from './groupLive';
 import { openStage, type Shot, type Stage } from './sceneStage';
 
 const out = process.env.FREILAUF_SCENE_TOUR;
@@ -326,6 +327,40 @@ export function tourShots(p: Stage['places']): Record<string, TourShot> {
         }),
       },
     },
+    // Simulated groups: every moment, on the open road and in the side view.
+    ...Object.fromEntries(
+      GROUP_PICTURES.flatMap((g) => [
+        [`groups-${g}`, { at: open, live: groupLive('touring', g) }],
+        [`groups-side-${g}`, { at: open, view: 'side', live: groupLive('touring', g) }],
+      ]),
+    ),
+    'groups-side-climb': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: 6 }, ...groupLive('chainGang', 'passing') },
+    },
+    'groups-side-climb-asked': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: 2.5 }, ...groupLive('touring', 'asked') },
+    },
+    'groups-side-descent': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: -5 }, ...groupLive('chainGang', 'in') },
+    },
+    'groups-pair': { at: village, live: groupLive('pair', 'in') },
+    'groups-strong': { at: village, live: groupLive('strongRider', 'passing') },
+    'groups-chain': { at: open, live: groupLive('chainGang', 'passing') },
+    'groups-corner': { at: end('village', -14), live: groupLive('chainGang', 'dropped') },
+    'groups-climb': { at: m('climb', 60), live: groupLive('chainGang', 'in') },
+    'groups-with-ghost': { at: open, live: { ...ghost(9), ...groupLive('touring', 'in') } },
+    'groups-side-ghost': {
+      at: open,
+      view: 'side',
+      live: { ...ghost(9), ...groupLive('touring', 'asked') },
+    },
+    'groups-full': { at: open, full: true, live: groupLive('touring', 'asked') },
     // Quick events: each one coming, under way, made and missed.
     ...Object.fromEntries(
       RIDE_EVENT_KINDS.flatMap((kind) =>

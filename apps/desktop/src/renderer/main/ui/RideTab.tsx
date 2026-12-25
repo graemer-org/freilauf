@@ -2,7 +2,7 @@ import type { DeviceKind } from '@freilauf/devices';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { App, AppState } from '../appStore';
-import { eventsOnFor } from '../appStore';
+import { eventsOnFor, groupsOnIn, groupsPossible } from '../appStore';
 import { canHaveEvents } from './EventUi';
 import type { StatId } from '../../../shared/contract';
 import { statLabel, statUnit, statValue } from './format';
@@ -87,6 +87,17 @@ function useRideShortcuts(app: App): void {
           // Quick events on or off for this ride (docs/events.md).
           if (e.repeat) return;
           app.toggleEvents();
+          break;
+        case 'g':
+        case 'G':
+          // Simulated groups on or off for this ride (docs/drafting.md).
+          if (e.repeat) return;
+          app.toggleGroups();
+          break;
+        case 't':
+        case 'T':
+          // Only while a group asks for a turn at the front.
+          if (e.repeat || !app.answerTurn(true, 'keyboard')) return;
           break;
         case 'x':
         case 'X':
@@ -632,6 +643,9 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
   const rumble = useAppState((s) => s.live?.group?.mode === 'rumble');
   const eventsPossible = useAppState((s) => canHaveEvents(s));
   const eventsOn = useAppState((s) => eventsOnFor(s));
+  const groupsMayCome = useAppState(groupsPossible);
+  const groupsOn = useAppState(groupsOnIn);
+  const turnAsked = useAppState((s) => s.live?.passing?.active?.turn?.phase === 'asked');
   const soundOn = useAppState((s) => s.settings?.sound?.enabled === true);
   const muted = useAppState((s) => s.soundMuted === true);
   return (
@@ -705,6 +719,18 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
                 <>
                   {' '}
                   · <kbd>X</kbd> dodge
+                </>
+              )}
+            </>
+          )}
+          {groupsMayCome && (
+            <>
+              {' '}
+              · <kbd>G</kbd> simulated groups {groupsOn ? 'off' : 'on'}
+              {turnAsked && (
+                <>
+                  {' '}
+                  · <kbd>T</kbd> take your turn
                 </>
               )}
             </>
