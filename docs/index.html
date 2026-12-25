@@ -114,7 +114,7 @@
                 width="1920"
                 height="1080"
                 fetchpriority="high"
-                alt="The ride view during an 8 % climb, filling the window: a large, smoothed power reading with average power, W/kg and calories, an animated rider on a tilted road with an elevation profile, cadence, speed, gear 12 of 24, time, distance and heart rate, and a quiet toolbar with device status and battery levels, Group and Overlay."
+                alt="The ride view during an 8 % climb, filling the window: a large, smoothed power reading with average power, W/kg and calories, an animated rider on a tilted road with an elevation profile, cadence, speed, gear 12 of 24, time, distance and heart rate, and a quiet toolbar with Events, Groups, device status and battery levels, Group and Overlay."
               />
             </picture>
             <figcaption>
@@ -195,7 +195,7 @@
             <div class="feature-text">
               <h3>Sounds, so you can watch the film</h3>
               <p>
-                56 short sounds in six groups tell you what happens without a look at the screen:
+                61 short sounds in six groups tell you what happens without a look at the screen:
                 three ticks and a tone when the workout step changes — rising for harder, falling
                 for easier — a power-up collected or used, your ghost passing, a cheer, a lost
                 sensor. Set the volume, switch groups on or off, and play each sound in Settings to
@@ -220,7 +220,7 @@
                 height="1058"
                 loading="lazy"
                 decoding="async"
-                alt="Settings, Sound: a switch for sound cues with the hint that M mutes them during a ride, the volume at 60 %, and switches for Ride and workout, Power-ups and Rumble, Quick events, Ghost rider, Friends and Device warnings, most with ‘Learn these sounds’ below."
+                alt="Settings, Sound: a switch for sound cues with the hint that M mutes them during a ride, the volume at 60 %, and switches for Ride and workout, Power-ups and Rumble, Quick events and groups, Ghost rider, Friends and Device warnings, most with ‘Learn these sounds’ below."
               />
             </picture>
           </div>
@@ -340,7 +340,7 @@
               height="720"
               loading="lazy"
               decoding="async"
-              alt="Riding an imported route in the rain: thin rain streaks over a village street with a church, a street lamp and an oncoming red car, and a chip at the top of the scene with a red arrow and ‘Headwind 9 km/h · 14 °C · Rain’."
+              alt="Riding an imported route in the rain: thin rain streaks over a village street with a church, a bench and an oncoming red car, and a chip at the top of the scene with a blue arrow and ‘Tailwind 11 km/h · 14 °C · Rain’."
             />
           </div>
 
@@ -382,7 +382,7 @@
               height="720"
               loading="lazy"
               decoding="async"
-              alt="A group ride: three riders side by side on a flat road; the other two are labelled Cleo and Ben, the toolbar shows Group 3, and the left item slot holds hornets."
+              alt="A group ride: three riders side by side on a flat road; the other two are labelled Cleo and Ben, the toolbar shows Group 3, and a chip in the scene says ‘Draft −9 %, 6 W saved’."
             />
           </div>
 
@@ -407,12 +407,172 @@
               height="720"
               loading="lazy"
               decoding="async"
-              alt="Freilauf Rumble: the rider crosses a stretch of cobbles that Ben laid, with sparkles from an energy bar; the left item slot holds a mini tool and the right one another energy bar."
+              alt="Freilauf Rumble: the rider crosses a stretch of forest path that Ben laid, with sparkles from an energy bar; the left item slot holds another energy bar and the right one a mini tool."
             />
           </div>
 
-          <section id="events" class="spotlight" aria-labelledby="events-title">
+          <section id="drafting" class="spotlight" aria-labelledby="drafting-title">
             <p class="eyebrow">New</p>
+            <h3 id="drafting-title" class="spotlight-title">Drafting, and groups to hang on to</h3>
+            <p class="intro">
+              Close behind another rider the air is calmer, and now the ride knows it: you go faster
+              for the same power, and the trainer gets lighter over a few seconds. It works behind
+              friends in a group ride, behind simulated groups that come past now and then, and
+              behind your own ghost if you allow it.
+            </p>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/drafting-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/drafting-light.webp"
+                  width="1280"
+                  height="671"
+                  loading="lazy"
+                  decoding="async"
+                  alt="In the draft of a simulated group: five riders in line on a country road, the rider close behind the last one, a card in the scene ‘On the wheel, Out of the wind: ease off a little’ and a chip ‘Draft −36 %, 44 W saved’."
+              /></picture>
+              <figcaption>
+                In line behind five simulated riders. The chip shows what the draft is worth. The
+                road is made up, for testing.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>How much it saves</h3>
+              <p>
+                Behind one rider the air drag drops by 27 %, behind two by 33 %, and by up to 42 %
+                behind five or more. The full saving lasts up to 3 metres, measured from bike to
+                bike, then it fades and is gone at 12. That is about 50 watts behind one rider at 36
+                km/h, and next to nothing on a steep climb.
+              </p>
+              <p>
+                These are middle values from what is published about cycling in a line. In the road
+                view you have to steer into line; beside a rider there is no draft. In a workout
+                step with a target the trainer keeps holding the target, and the draft only makes
+                you faster.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/drafting-passing-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/drafting-passing-light.webp"
+                  width="1280"
+                  height="371"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views of the road: a card says ‘Group coming – 5 riders, Touring group, simulated’ while the road ahead is still empty; then the group passes on the left and the card says ‘Hang on now! About 235 W for a moment’."
+              /></picture>
+              <figcaption>First the announcement, then a short push to get on.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Hang on, or let them go</h3>
+              <p>
+                You hear a group before it passes, a little faster than your own pace. Push for a
+                moment until you have its speed, then ease off on the last wheel. The group gives
+                you a few percent when a gap opens, so you need not hold the distance to the metre.
+                Do nothing, and they ride on without you.
+              </p>
+              <p>
+                Some groups are slower, and you catch them. The riders are made up on your computer
+                and called simulated wherever they are named: nobody else sees them, and they are
+                never sent to anybody.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/drafting-turn-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/drafting-turn-light.webp"
+                  width="1280"
+                  height="371"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views: in the road view, a card asks ‘Your turn at the front? Or just stay in line’ with the buttons Take it and Not now; in the side view, the rider follows the last rider of the group, with the chip ‘Draft −36 %, 44 W saved’."
+              /></picture>
+              <figcaption>
+                The group asks for a turn; the same place in line, seen from the side.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>A turn at the front</h3>
+              <p>
+                When you have sat in for a while, the group may ask you to lead. Take it with the T
+                key, the button on the card or a controller button, ride about 30 seconds in the
+                wind, and drop back in. “Not now”, or no answer, has no consequence.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/drafting-settings-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/drafting-settings-light.webp"
+                  width="1280"
+                  height="577"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Settings, Drafting: Drafting is on; Simulated groups is set to Normal, with the hint ‘Rare: every 15 to 25 minutes. Normal: every 7 to 13. Often: every 3 to 6.’; Groups may ask for a turn at the front is on; Draft behind your ghost is off."
+              /></picture>
+              <figcaption>Each part has its own switch.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Easy to switch off</h3>
+              <p>
+                For one ride, switch the groups off on the start screen, with the G key or with
+                Groups in the toolbar. In Settings you choose how often they come, or never, and you
+                can switch off drafting altogether.
+              </p>
+              <p>
+                In structured workouts there are no groups unless you allow them for that ride, and
+                then only in sections without a target. There are none in an FTP test or in a real
+                group ride.
+              </p>
+            </div>
+            <div class="feature-text">
+              <h3>A fair comparison</h3>
+              <p>
+                A ride in which a draft helped is marked “with drafting”. Its time on a route is
+                compared only with other rides with drafting, never with rides alone. Your power
+                stays what you pushed on the pedals.
+              </p>
+              <p>
+                <a href="#wrap">Freilauf Wrap</a> has a card for it, “On the wheel”: the distance
+                and time you rode in a draft, the groups you hung on to and your turns at the front.
+              </p>
+            </div>
+            <p class="note">
+              <strong>Status:</strong> this has only run against the simulated trainer. Whether the
+              change in resistance feels right on a real one is untested. Drafting behind a friend
+              was tested with simulated group data, not in a ride between two real computers. No
+              real rider has tried the numbers yet: how fast the groups are, how often they come and
+              how easily you hang on may still change.
+            </p>
+            <p class="links">
+              <a href="https://github.com/graemer-org/freilauf/blob/main/docs/drafting.md"
+                >Drafting and simulated groups</a
+              >
+              <span class="small"
+                >·
+                <a
+                  href="https://github.com/graemer-org/freilauf/blob/main/docs/adr/0022-drafting-and-passing-groups.md"
+                  >why it changes the ride, and is marked (ADR 0022)</a
+                ></span
+              >
+            </p>
+          </section>
+
+          <section id="events" class="spotlight" aria-labelledby="events-title">
             <h3 id="events-title" class="spotlight-title">Quick events: a dog, a cow, a pothole</h3>
             <p class="intro">
               Now and then something happens on the road, and you have a few seconds to react. A
@@ -1298,7 +1458,7 @@
           <p>
             Freilauf is <strong>early</strong> and has <strong>no published releases yet</strong>;
             you build it from source, or build the installers with the release workflow. Everything
-            on this page works and is tested end to end against simulated devices — over 1,500 unit
+            on this page works and is tested end to end against simulated devices — over 2,500 unit
             tests plus Playwright end-to-end tests of the desktop app and the browser build. Some of
             it has met real hardware; much has not.
           </p>
@@ -1362,12 +1522,18 @@
               animals: tried with made-up map data and a fake server only, not on a real map server.
             </li>
             <li class="open">
+              Drafting and simulated groups: tried with the simulated trainer only. How the change
+              in resistance feels on a real trainer is untested, and so is drafting between two real
+              computers.
+            </li>
+            <li class="open">
               Quick events: tried in simulation only. The time you have to react has not been tried
               on a real trainer.
             </li>
             <li class="open">
-              Sound cues, those of the quick events included: checked by measurement only — nobody
-              has listened to them yet. Spoken workout changes are tested with fake voices only.
+              Sound cues, those of the quick events and groups included: checked by measurement only
+              — nobody has listened to them yet. Spoken workout changes are tested with fake voices
+              only.
             </li>
             <li class="open">Workouts fitted to an episode, including “hard now”.</li>
             <li class="open">
@@ -1483,9 +1649,8 @@
           </div>
           <h3 class="roadmap-title">Next on the roadmap</h3>
           <p class="small">
-            Drafting in group rides · uploading to Strava from the app · a Wi-Fi connection to the
-            trainer · signed installers · an optional always-on relay peer for leaderboards. None of
-            it is built yet.
+            Uploading to Strava from the app · a Wi-Fi connection to the trainer · signed installers
+            · an optional always-on relay peer for leaderboards. None of it is built yet.
           </p>
         </div>
       </section>
@@ -1524,6 +1689,13 @@
                     >The ghost rider</a
                   >
                   — race an earlier ride or a friend's ride file
+                </li>
+                <li>
+                  <a href="https://github.com/graemer-org/freilauf/blob/main/docs/drafting.md"
+                    >Drafting and simulated groups</a
+                  >
+                  — how much it saves, hanging on, turns at the front, when groups come, switching
+                  them off
                 </li>
                 <li>
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/events.md"
