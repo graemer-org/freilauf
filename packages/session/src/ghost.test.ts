@@ -91,6 +91,11 @@ describe('timeAtDistance / fullRouteTimeS', () => {
     expect(fullRouteTimeS(pts, { lengthM: 300, loop: false })).toBeNull();
     expect(fullRouteTimeS(pts.slice(1), { lengthM: 200, loop: false })).toBeNull();
   });
+  it('point to point: a ride stopped a few metres before the line still counts', () => {
+    // 10 m missing at the last stretch's 5 m/s: 2 s are added.
+    expect(fullRouteTimeS(pts, { lengthM: 210, loop: false })).toBeCloseTo(32, 9);
+    expect(fullRouteTimeS(pts, { lengthM: 216, loop: false })).toBeNull();
+  });
   it('loop: the fastest full lap counted from the line', () => {
     const lapPts = [
       { timeS: 0, distanceM: 0 },
