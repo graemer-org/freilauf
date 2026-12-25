@@ -379,6 +379,7 @@ function sanitizeScenery(
       problems,
     ),
     greenWave: bool(root.greenWave, fallback.greenWave, 'scenery.greenWave', problems),
+    turns: bool(root.turns, fallback.turns, 'scenery.turns', problems),
   };
 }
 

@@ -103,6 +103,7 @@ describe('scenery settings', () => {
       overpassUrl: DEFAULT_OVERPASS_URL,
       useFallbackServers: true,
       greenWave: true,
+      turns: true,
     });
     expect(DEFAULT_OVERPASS_URL).toBe(ROUTES_DEFAULT);
     expect(sanitizeSettings({}).scenery).toEqual(DEFAULT_SETTINGS.scenery);
@@ -118,7 +119,14 @@ describe('scenery settings', () => {
     expect(isOverpassUrl('javascript:alert(1)')).toBe(false);
     const problems: string[] = [];
     const s = sanitizeSettings(
-      { scenery: { enabled: false, overpassUrl: 'http://evil.example', greenWave: false } },
+      {
+        scenery: {
+          enabled: false,
+          overpassUrl: 'http://evil.example',
+          greenWave: false,
+          turns: false,
+        },
+      },
       DEFAULT_SETTINGS,
       problems,
     );
@@ -127,6 +135,7 @@ describe('scenery settings', () => {
       overpassUrl: DEFAULT_OVERPASS_URL,
       useFallbackServers: true,
       greenWave: false,
+      turns: false,
     });
     expect(problems.join(' ')).toMatch(/scenery.overpassUrl/);
     expect(sanitizeSettings({ scenery: { overpassUrl: '' } }).scenery.overpassUrl).toBe(

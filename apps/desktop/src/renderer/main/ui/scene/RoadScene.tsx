@@ -9,9 +9,11 @@ import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
-import { cameraFor, curveLean, riderLateralM } from './roadMath';
+import { cameraFor, curveLean, ROAD, riderLateralM } from './roadMath';
+import { RoadShape, TurnPace } from './roadTurns';
 import { RoadRenderer, type RoadFrame, type RoadRider } from './roadRender';
 import { chalkRouteId } from '@freilauf/p2p';
+import { sceneNow, sceneProbe } from './sceneProbe';
 import { chalkInView, type RoadChalk } from '../../../core/chalk';
 import type { RoadChalkDraw } from './chalkRoad';
 import { ROADSIDE_FAR_M } from './roadScenery';
@@ -64,6 +66,20 @@ export function unwrappedDistance(track: RouteTrack, route: LiveState['route']):
   return track.loop ? (lap - 1) * total + route.distanceM : route.distanceM;
 }
 
+/** How far down (px) the chips over the scene reach at its top right and top centre. */
+function overlayInset(root: HTMLElement, canvas: HTMLElement): { right: number; centre: number } {
+  const top = canvas.getBoundingClientRect().top;
+  const below = (selector: string): number => {
+    const el = root.querySelector(selector);
+    const r = el?.getBoundingClientRect();
+    return r && r.height > 0 ? r.bottom - top + 6 : 0;
+  };
+  return {
+    right: below('.ghost-chip'),
+    centre: Math.max(below('.wind-chip'), below('.rb-notice')),
+  };
+}
+
 /** What the scene says to assistive tech: route progress, slope, speed, the bend ahead. */
 export function describeRoad(live: LiveState | null, track: RouteTrack, distanceM: number): string {
   const r = live?.ride;
@@ -97,7 +113,9 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
  * data-trees (drawn in the last frame), and for chalk messages data-chalk (texts drawn) and
- * data-chalk-ahead (m to the nearest, or ''). The OSM attribution shows whenever scenery is drawn.
+ * data-chalk-ahead (m to the nearest, or ''), and for turns at junctions data-turns (turns laid out
+ * on this route), data-turn ('corner' | 'ring' while the view turns, else '') and data-yaw (heading
+ * of the camera, degrees). The OSM attribution shows whenever scenery is drawn.
  */
 export function RoadScene({ track, toolbar }: { track: RouteTrack; toolbar?: ReactNode }) {
   const app = useApp();
@@ -215,7 +233,7 @@ function startRoadScene(
     }
     jumps = seen;
     target = unwrappedDistance(track, next.route);
-    targetAt = performance.now();
+    targetAt = sceneNow();
     // Gates are reported relative to the rider's route position at this sample.
     boost.setLive(next.powerUps, target ?? 0, targetAt);
     const riders = next.group?.riders ?? [];
@@ -262,6 +280,21 @@ function startRoadScene(
     scenery = next && next.routeId === track.id ? next : null;
     dirty = true;
   };
+  // Turns at the junctions of the surroundings (roadTurns.ts), worked out once per scenery.
+  const pace = new TurnPace();
+  let shape: RoadShape | null = null;
+  let shapeOf: unknown = null;
+  let shapeOn = false;
+  const shapeNow = (): RoadShape | null => {
+    const on = app.store.getState().settings?.scenery?.turns !== false;
+    if (scenery !== shapeOf || on !== shapeOn) {
+      shapeOf = scenery;
+      shapeOn = on;
+      shape = on && scenery ? RoadShape.of(track, scenery.junctions, ROAD.halfWidthM) : null;
+      dirty = true;
+    }
+    return shape;
+  };
   // Traffic lights turn green for this rider (greenWave.ts); switched off, they stay green.
   const wave = new GreenWave(track.id);
   // Chalk messages on this road (ADR 0014), spaced by the companion service.
@@ -275,6 +308,8 @@ function startRoadScene(
     chalk = next;
     dirty = true;
   };
+  const opened = sceneProbe();
+  if (opened) opened.store = app.store;
   onLive(app.store.getState().live);
   const unsubscribe = app.store.subscribe((s) => {
     onLive(s.live);
@@ -330,6 +365,7 @@ function startRoadScene(
   let frameMs = 0;
   let lastT = 0;
   let lastAttr = 0;
+  let inset = { right: 0, centre: 0 };
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
   let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '', chalk: '', lights: '' };
@@ -350,10 +386,13 @@ function startRoadScene(
     reducedMotion,
   };
 
-  const tick = (t: number): void => {
+  const tick = (now: number): void => {
     raf = 0;
     if (!running) return;
     raf = requestAnimationFrame(tick);
+    const probe = sceneProbe();
+    const pose = probe?.pose;
+    const t = pose?.timeMs ?? now;
     const dt = lastT === 0 ? 0 : Math.min(0.1, (t - lastT) / 1000);
     lastT = t;
     if (window.devicePixelRatio !== dpr) sizeAll();
@@ -400,6 +439,11 @@ function startRoadScene(
         o.crank = integrateAngle(o.crank, -crankRate(cadences.get(o.id) ?? 0), dt);
       }
     }
+    if (pose) {
+      distance = pose.distanceM ?? distance;
+      speed = pose.speedMps ?? speed;
+      crank = pose.crank ?? crank;
+    }
     if (!track.loop && distance > total) distance = total;
 
     stepLateral(
@@ -409,13 +453,24 @@ function startRoadScene(
       speed,
       reducedMotion,
     );
-    const curve = curvatureAt(track, distance, 24);
+    if (pose?.lateral !== undefined) lat.pos = pose.lateral;
+    const turns = shapeNow();
+    // Into a turn as it is ridden: a tight arc, felt over a few metres.
+    const curve = turns
+      ? (turns.headingAt(distance + 8) - turns.headingAt(distance - 6)) / 14
+      : curvatureAt(track, distance, 24);
     const leanGoal = reducedMotion ? 0 : curveLean(speed, curve) + leanFor(lat.vel);
     lean = reducedMotion ? 0 : easeToward(lean, leanGoal, dt, TAU.lean);
 
+    if (pose) lean = pose.lean ?? curveLean(speed, curve);
+
     frame.state = state;
     frame.riderX = riderLateralM(lat.pos);
-    frame.camera = cameraFor(track, distance, frame.riderX);
+    const over = turns ? pace.at(turns, distance, speed) : 0;
+    frame.shape = turns;
+    frame.camera = cameraFor(track, distance, frame.riderX, turns, over);
+    if (probe) inset = overlayInset(root, canvas);
+    frame.inset = inset;
     frame.lean = lean;
     frame.crank = crank;
     frame.standing = standing;
@@ -475,14 +530,20 @@ function startRoadScene(
       !reducedMotion ||
       drawn.boost !== boostKey ||
       dirty ||
+      !!probe ||
       drawn.d !== distance ||
       drawn.lat !== lat.pos ||
       drawn.state !== state ||
       drawn.chalk !== chalkKey ||
       drawn.lights !== lightsKey;
     if (changed) {
+      if (probe) view.probe = probe.boxes ??= [];
       const t0 = performance.now();
       view.draw(frame);
+      if (probe) {
+        probe.frames = (probe.frames ?? 0) + 1;
+        probe.yaw = frame.camera.yaw;
+      }
       const cost = performance.now() - t0;
       frameMs = frames === 0 ? cost : frameMs * 0.95 + cost * 0.05;
       frames++;
@@ -497,8 +558,9 @@ function startRoadScene(
       };
     }
 
-    if (t - lastAttr >= ATTR_MS) {
+    if (probe?.pose || t - lastAttr >= ATTR_MS) {
       lastAttr = t;
+      inset = overlayInset(root, canvas);
       const ds = root.dataset;
       ds.grade = grade.toFixed(1);
       ds.routeGrade = gradeAt(track, distance, 10).toFixed(1);
@@ -531,6 +593,9 @@ function startRoadScene(
       const [light] = frame.lights ?? [];
       ds.light = light ? `${light[1]}@${Math.round(light[0] - distance)}` : '';
       ds.lightsPassed = String(wave.passed);
+      ds.turns = String(shape?.turns.length ?? 0);
+      ds.turn = view.turning(frame);
+      ds.yaw = deg(frame.camera.yaw).toFixed(1);
       ds.chalk = String(view.drawnChalk);
       const nearest = frame.chalk?.at(-1);
       ds.chalkAhead = nearest ? nearest.aheadM.toFixed(0) : '';

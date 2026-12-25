@@ -90,6 +90,9 @@ Anything not yet confirmed on real hardware is marked unverified.
   leaderboards synced peer-to-peer (core library and its integration under Activity →
   Community)
 
+- [rendering.md](rendering.md) — the road view: what is drawn over what, who gets which place at
+  the roadside, labels giving way, turns at junctions, how to add a new object
+
 ## Running and shipping
 
 - [releasing.md](releasing.md) — installers, the release workflow, unsigned

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHALK_PILL_MS,
   CHALK_VIEW_AHEAD_M,
+  CHALK_VIEW_BEHIND_M,
   ChalkFeed,
   ChalkPassTracker,
   chalkInView,
@@ -90,7 +91,8 @@ describe('on the road: when a message is visible and when it is passed', () => {
     expect(far.alpha).toBeLessThan(0.2);
     expect(chalkInView(items, 500 - 50, P2P)[0]!.alpha).toBe(1);
     expect(chalkInView(items, 503, P2P)[0]!.aheadM).toBeCloseTo(-3, 6);
-    expect(chalkInView(items, 505, P2P)).toEqual([]);
+    // A long text is still on the road beside the rider: only gone when wholly passed.
+    expect(chalkInView(items, 500 + CHALK_VIEW_BEHIND_M + 1, P2P)).toEqual([]);
   });
 
   it('readable for 3–4 s at a typical 30–40 km/h', () => {

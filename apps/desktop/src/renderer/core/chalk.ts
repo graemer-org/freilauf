@@ -25,7 +25,7 @@ export const CHALK_STORAGE_KEY = 'freilauf.chalk.v1';
 export const CHALK_VIEW_AHEAD_M = 70;
 export const CHALK_FADE_M = 15;
 /** …and stays drawn until the camera (4.6 m behind the rider) has passed it. */
-export const CHALK_VIEW_BEHIND_M = 4;
+export const CHALK_VIEW_BEHIND_M = 45;
 /** The pill "✎ Anna: Auf geht’s!" stays this long after passing. */
 export const CHALK_PILL_MS = 4_000;
 /** More than this between two route positions (4 Hz) is a jump, not riding: nothing is passed. */

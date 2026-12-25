@@ -1,0 +1,208 @@
+/**
+ * What the road view may never do (docs/rendering.md), checked all along a made-up tour with
+ * houses, woods, lights, signs, crests and junctions: draw something further away over something
+ * nearer, put anything over the own rider, or let two faces (lights, plates, names) overlap. And
+ * the turns at its junctions.
+ */
+import { expect, test } from '@playwright/test';
+import type { ProbeBox } from '../src/renderer/main/ui/scene/sceneProbe';
+import { openStage, type Stage } from './sceneStage';
+
+let stage: Stage;
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  stage = await openStage();
+});
+test.afterAll(async () => {
+  await stage?.close();
+});
+
+const across = (a: ProbeBox, b: ProbeBox): number => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+const down = (a: ProbeBox, b: ProbeBox): number => Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+const overlap = (a: ProbeBox, b: ProbeBox, px = 1): boolean => across(a, b) > px && down(a, b) > px;
+const name = (b: ProbeBox): string => `${b.kind} ${b.id}`;
+const FACES = new Set(['light', 'warning', 'town', 'grade', 'street', 'name']);
+
+const rider = (peerId: string, label: string, gapM: number): Record<string, unknown> => ({
+  peerId,
+  name: label,
+  powerW: 220,
+  heartRateBpm: 140,
+  cadenceRpm: 88,
+  speedMps: 8.3,
+  distanceM: 0,
+  gapM,
+  paused: false,
+  stale: false,
+});
+const group = (...riders: Record<string, unknown>[]): Record<string, unknown> => ({
+  group: { roomCode: 'ABCDEF', riders, mode: 'normal' },
+});
+const scene = () => stage.main.getByTestId('ride-scene');
+
+test('road view: painter’s order, a clear rider and no overlapping faces anywhere', async () => {
+  test.setTimeout(240_000);
+  const wrong: string[] = [];
+  const seen = new Set<string>();
+  const last = Math.max(...Object.values(stage.places).map((p) => p.toM));
+  for (let at = 5; at < last - 10; at += 23) {
+    await stage.show({
+      at,
+      live: group(rider('b', 'Ben', 3), rider('c', 'Clara', 14), rider('d', 'David', 60)),
+    });
+    const boxes = await stage.boxes();
+    const own = boxes.findIndex((b) => b.layer === 'rider');
+    expect(own, `own rider at ${at} m`).toBeGreaterThanOrEqual(0);
+    boxes.forEach((b, i) => {
+      seen.add(b.kind);
+      if (i > own && b.layer !== 'label' && overlap(b, boxes[own]!))
+        wrong.push(`${at} m: ${name(b)} over the own rider`);
+      if (b.layer === 'label' && b.alpha > 0.5 && overlap(b, boxes[own]!))
+        wrong.push(`${at} m: label ${b.id} on the own rider`);
+      // Standing things from far to near (houses have an order of their own, see roadOrder.ts).
+      for (const c of boxes.slice(i + 1))
+        if (
+          b.layer === 'standing' &&
+          c.layer === 'standing' &&
+          b.kind !== 'building' &&
+          c.kind !== 'building' &&
+          c.depth > b.depth + 0.5 &&
+          overlap(b, c)
+        )
+          wrong.push(`${at} m: ${name(c)} (${c.depth}) over the nearer ${name(b)} (${b.depth})`);
+    });
+    const faces = boxes.filter((b) => FACES.has(b.kind) && b.layer !== 'hidden' && b.alpha > 0.5);
+    faces.forEach((a, i) => {
+      for (const b of faces.slice(i + 1))
+        if (overlap(a, b)) wrong.push(`${at} m: ${name(a)} and ${name(b)} overlap`);
+    });
+  }
+  expect(wrong).toEqual([]);
+  for (const kind of ['building', 'light', 'town', 'street', 'grade', 'rider', 'name'])
+    expect(seen, kind).toContain(kind);
+  expect(stage.errors).toEqual([]);
+});
+
+test('a light round a bend stays behind the houses on its inside, and comes out early', async () => {
+  const bend = stage.places['old-bend']!;
+  const light = async (at: number) => {
+    await stage.show({ at, live: { group: null } });
+    const boxes = await stage.boxes();
+    return { boxes, i: boxes.findIndex((b) => b.kind === 'light') };
+  };
+  // Before the bend: not shown, or painted over by a nearer house that covers all of its head.
+  for (const at of [bend.fromM - 40, bend.fromM - 20, bend.fromM]) {
+    const { boxes, i } = await light(at);
+    if (i < 0) continue;
+    const lamp = boxes[i]!;
+    expect(lamp.layer, `${at} m`).toBe('hidden');
+    const over = boxes
+      .slice(i + 1)
+      .some((b) => b.kind === 'building' && across(b, lamp) > 0 && b.y0 < lamp.y1);
+    expect(over, `a house over the light at ${at} m`).toBe(true);
+  }
+  // As the bend opens it is there, long before the rider reaches it.
+  const { boxes, i } = await light(bend.toM - 15);
+  expect(boxes[i]).toMatchObject({ layer: 'standing' });
+  expect(boxes[i]!.depth).toBeGreaterThan(30);
+});
+
+test('turning off at a junction: straight up to it, round, straight on; the setting ends it', async () => {
+  const end = stage.places.village!.toM;
+  const el = scene();
+  const yaw = async (at: number): Promise<number> => {
+    await stage.show({ at, live: { group: null } });
+    return stage.yaw();
+  };
+  await expect(el).toHaveAttribute('data-turns', /^([6-9]|\d\d)$/);
+  const from = await yaw(end - 40);
+  await expect(el).toHaveAttribute('data-turn', '');
+  expect(Math.abs((await yaw(end - 20)) - from)).toBeLessThan(0.02);
+  const steps: number[] = [];
+  for (let at = end - 20; at <= end + 25; at += 1) steps.push(await yaw(at));
+  // Always the same way round (to the right), without a jump, by about a right angle.
+  for (let i = 1; i < steps.length; i++) {
+    expect(steps[i]! - steps[i - 1]!).toBeGreaterThan(-0.01);
+    expect(steps[i]! - steps[i - 1]!).toBeLessThan(0.3);
+  }
+  expect(steps.at(-1)! - steps[0]!).toBeGreaterThan(1.3);
+  expect(steps.at(-1)! - steps[0]!).toBeLessThan(1.8);
+  await yaw(end);
+  await expect(el).toHaveAttribute('data-turn', 'corner');
+  const ring = stage.places['ring-straight']!;
+  await yaw((ring.fromM + ring.toM) / 2);
+  await expect(el).toHaveAttribute('data-turn', 'ring');
+
+  await stage.main.evaluate(() => window.freilauf.settings.update({ scenery: { turns: false } }));
+  await expect(el).toHaveAttribute('data-turns', '0');
+  await stage.main.evaluate(() => window.freilauf.settings.update({ scenery: { turns: true } }));
+  await expect(el).not.toHaveAttribute('data-turns', '0');
+});
+
+test('the overlays leave the rider and each other alone', async () => {
+  const timer = { remainingS: 9, durationS: 20 };
+  await stage.show({
+    at: stage.places.village!.fromM + 60,
+    live: {
+      ...group(rider('b', 'Ben', 18)),
+      braking: 0.6,
+      powerUps: {
+        blocked: null,
+        held: null,
+        hand: [],
+        capacity: 2,
+        canActivate: false,
+        effect: null,
+        challenge: null,
+        upcoming: [],
+        raceOffsetM: 0,
+        picked: 0,
+        used: 0,
+        event: null,
+        rumble: {
+          slots: ['tool', 'tool'],
+          slotNotes: ['Only with a flat or chain off', 'Only with a flat or chain off'],
+          slotTargets: [null, null],
+          hit: { kind: 'hornets', by: 'Ben', ...timer },
+          cape: timer,
+          protection: null,
+          incoming: null,
+          outgoing: null,
+          puddles: [],
+          lossM: -8,
+          gainM: 12,
+        },
+      },
+    },
+  });
+  const own = (await stage.boxes()).find((b) => b.layer === 'rider')!;
+  const found = await stage.main.evaluate(() => {
+    const root = document.querySelector('[data-testid="ride-scene"]')!;
+    const o = root.querySelector('canvas')!.getBoundingClientRect();
+    const pick = '.scene-switch, .rb-chip, .rb-item, .scene-attribution, .brake-cue';
+    return [...root.querySelectorAll<HTMLElement>(pick)].map((e) => {
+      const r = e.getBoundingClientRect();
+      const cut = [...e.querySelectorAll<HTMLElement>('*')].some(
+        (c) => c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).overflow === 'hidden',
+      );
+      return {
+        what: e.className,
+        cut,
+        x0: r.x - o.x,
+        x1: r.right - o.x,
+        y0: r.y - o.y,
+        y1: r.bottom - o.y,
+      };
+    });
+  });
+  expect(found.length).toBeGreaterThanOrEqual(6);
+  for (const [i, a] of found.entries()) {
+    const hit = (b: { x0: number; x1: number; y0: number; y1: number }): boolean =>
+      Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 &&
+      Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1;
+    expect(hit(own), `${a.what} on the rider`).toBe(false);
+    expect(a.cut, `${a.what} cuts its text`).toBe(false);
+    for (const b of found.slice(i + 1))
+      expect(hit(b), `${JSON.stringify(a)} on ${JSON.stringify(b)}`).toBe(false);
+  }
+});

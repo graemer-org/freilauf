@@ -27,9 +27,11 @@ export interface FakeOverpass {
   close(): Promise<void>;
 }
 
-/** Answers POST /api/interpreter with the fixture; `status` lets a test simulate a busy server. */
-export async function fakeOverpass(status: () => number = () => 200): Promise<FakeOverpass> {
-  const body = fs.readFileSync(OVERPASS_FIXTURE, 'utf8');
+/** Answers POST /api/interpreter with the fixture (or `body`); `status` lets a test simulate a busy server. */
+export async function fakeOverpass(
+  status: () => number = () => 200,
+  body = fs.readFileSync(OVERPASS_FIXTURE, 'utf8'),
+): Promise<FakeOverpass> {
   const requests: FakeOverpass['requests'] = [];
   const server = http.createServer((req, res) => {
     let data = '';
