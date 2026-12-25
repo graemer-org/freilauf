@@ -31,6 +31,10 @@ The companion page's "Riding now" map draws a land outline derived from **Natura
 1:110m land polygons (public domain, naturalearthdata.com — "Made with Natural Earth"),
 simplified by `apps/companion/scripts/world-map.mjs`.
 
+The sound cues include six short samples from **SFX Kit by Wyzowl** (CC0 1.0,
+<https://github.com/wyzowl/sfx-kit>), in the desktop app and the web version. Files, sources and
+edits: [`samples/ASSETS.md`](apps/desktop/src/renderer/core/sound/samples/ASSETS.md).
+
 ## The watch-relay helper (Windows)
 
 The Windows build also ships `freilauf-sensor-relay.exe` (`resources/sensor-relay/`), built from

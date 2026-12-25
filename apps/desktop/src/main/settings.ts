@@ -24,6 +24,7 @@ import type {
   RiderSex,
   Settings,
   ShiftAction,
+  SoundSettings,
   StatId,
   WatchRelaySettings,
   WeatherSettings,
@@ -33,6 +34,7 @@ import {
   COUNTDOWN_CHOICES,
   DEFAULT_EPISODE,
   DEFAULT_SETTINGS,
+  DEFAULT_SOUND,
   LEGACY_DEFAULT_SIGNALLING_URL,
   MAX_GHOST_CHOICES,
   MAX_WIND_CHOICES,
@@ -653,6 +655,7 @@ export function sanitizeSettings(
     scenery: sanitizeScenery(root.scenery, fallback.scenery ?? DEFAULT_SETTINGS.scenery, problems),
     weather: sanitizeWeather(root.weather, fallback.weather ?? DEFAULT_SETTINGS.weather, problems),
     episode: sanitizeEpisode(root.episode, fallback.episode ?? DEFAULT_EPISODE, problems),
+    sound: sanitizeSound(root.sound, fallback.sound ?? DEFAULT_SOUND, problems),
   };
 }
 
@@ -678,6 +681,30 @@ function sanitizeEpisode(
     problems.push('episode.pattern: expected "early", "spread", "finale" or "steady"');
   }
   return out;
+}
+
+/** Sound cues: settings from before them get the default (on). */
+function sanitizeSound(raw: unknown, fallback: SoundSettings, problems: Problems): SoundSettings {
+  const root = obj(raw, 'sound', problems);
+  const categories = obj(root.categories, 'sound.categories', problems);
+  const on = (k: keyof SoundSettings['categories']): boolean =>
+    bool(categories[k], fallback.categories[k], `sound.categories.${k}`, problems);
+  return {
+    enabled: bool(root.enabled, fallback.enabled, 'sound.enabled', problems),
+    volume: num(root.volume, fallback.volume, 'sound.volume', problems, 0, 1),
+    categories: {
+      workout: on('workout'),
+      powerUps: on('powerUps'),
+      ghost: on('ghost'),
+      social: on('social'),
+      devices: on('devices'),
+    },
+    speech: bool(root.speech, fallback.speech, 'sound.speech', problems),
+    voice:
+      root.voice === null
+        ? null
+        : str(root.voice, fallback.voice ?? '', 'sound.voice', problems, 300) || null,
+  };
 }
 
 export function isGhostChoice(v: unknown): v is GhostChoice {
