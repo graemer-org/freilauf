@@ -563,16 +563,18 @@ async function scenery(browser, base) {
   const page = await context.newPage();
   const problems = await watch(page, 'scenery');
   const requests = [];
-  await page.route('https://overpass-api.de/api/interpreter', async (route) => {
-    const req = route.request();
-    requests.push({ method: req.method(), body: req.postData() ?? '' });
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: answer,
+  // The first server is busy; a fallback server answers (nothing leaves this computer).
+  for (const host of ['overpass-api.de', 'overpass.private.coffee', 'maps.mail.ru'])
+    await page.route(`https://${host}/**`, async (route) => {
+      const req = route.request();
+      requests.push({ host, method: req.method(), body: req.postData() ?? '' });
+      await route.fulfill({
+        status: host === 'overpass-api.de' ? 504 : 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: host === 'overpass-api.de' ? '' : answer,
+      });
     });
-  });
   await page.goto(`${base}/?sim=1`);
   await page.getByTestId('start-screen').waitFor({ timeout: 15_000 });
   await trainerConnected(page);
@@ -597,6 +599,18 @@ async function scenery(browser, base) {
       requests.length > 0 &&
       requests.every((r) => r.method === 'POST' && r.body.startsWith('data=')),
     `${requests.length} requests`,
+  );
+  check(
+    'scenery: the first server was busy, a fallback server answered',
+    requests[0]?.host === 'overpass-api.de' && requests.some((r) => r.host !== 'overpass-api.de'),
+    requests.map((r) => r.host).join(', '),
+  );
+  await row.getByTestId('route-details-toggle').click();
+  const summary = await row.getByTestId('route-scenery-summary').innerText();
+  check(
+    'scenery: junctions and traffic lights',
+    /junctions? .*traffic light/.test(summary),
+    summary,
   );
   await row.getByTestId('route-select').click();
   await row.getByTestId('route-go-ride').click();
@@ -623,7 +637,9 @@ async function scenery(browser, base) {
     .then(() => true)
     .catch(() => false);
   check('scenery: kept in IndexedDB across a reload', kept);
-  check('no console errors (scenery)', problems.length === 0, problems.join(' | '));
+  // The browser itself logs the one "busy" answer above.
+  const unexpected = problems.filter((p) => !p.includes('status of 504'));
+  check('no console errors (scenery)', unexpected.length === 0, unexpected.join(' | '));
   await context.close();
 }
 

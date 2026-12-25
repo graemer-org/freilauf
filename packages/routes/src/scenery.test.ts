@@ -3,7 +3,20 @@ import { buildRoute } from './build';
 import { unproject } from './geo';
 import type { RawPoint } from './gpx';
 import type { OsmElement } from './overpass';
-import { overpassBody, overpassQuery, parseOverpassJson, sceneryChunks } from './overpass';
+import {
+  decodePart,
+  DEFAULT_OVERPASS_URL,
+  DEFAULT_SCENERY_FEATURES,
+  encodePart,
+  OVERPASS_FALLBACK_URLS,
+  overpassBody,
+  overpassQuery,
+  overpassServers,
+  parseOverpassJson,
+  PART_KEY,
+  PART_MAX_AGE_MS,
+  sceneryChunks,
+} from './overpass';
 import {
   boundScenery,
   decodeScenery,
@@ -15,15 +28,18 @@ import {
   OSM_ATTRIBUTION,
   SCENERY_CORRIDOR_M,
   type SceneryBuilding,
+  type SceneryJunction,
   type SceneryModel,
 } from './scenery';
-import { BUILDING_MIN_OFFSET_M, buildScenery, buildingShape, parseMetres } from './sceneryBuild';
 import {
-  CancelSource,
-  type CancelSignal,
-  fetchScenery,
-  type OverpassResponse,
-} from './sceneryFetch';
+  BUILDING_MIN_OFFSET_M,
+  buildScenery,
+  buildingShape,
+  parseMetres,
+  SceneryBuilder,
+} from './sceneryBuild';
+import { judgeAnswer, ServerPool, slotWaitS } from './sceneryFetch';
+import { ChunkList, SCENERY_LAYERS } from './sceneryLayers';
 import { utf8ByteLength } from './geo';
 
 const ORIGIN = { lat0: 47.5, lon0: 11.4 };
@@ -238,7 +254,10 @@ describe('route-relative projection', () => {
       geometry: [ll(-200, 1850), ll(200, 1850)],
     };
     const { model } = buildScenery(t, [...houses, place, bridge, crossing]);
-    expect(model.places).toEqual([{ name: 'Testdorf', kind: 'village', alongM: 970 }]);
+    expect(model.places).toEqual([
+      { name: 'Testdorf', kind: 'village', alongM: 970 },
+      { name: 'Testdorf', kind: 'village', alongM: 1470, exit: true },
+    ]);
     expect(model.structures).toEqual([{ kind: 'bridge', fromM: 1700, toM: 1745 }]);
   });
 
@@ -282,7 +301,7 @@ describe('Overpass queries and answers', () => {
     for (let y = 0; y <= 3000; y += 10) pts.push(at(0, y));
     for (let y = 2990; y >= 0; y -= 10) pts.push(at(4, y));
     const t = buildRoute({ name: 'Out and back', points: pts, hasElevation: true });
-    const chunks = sceneryChunks(t);
+    const chunks = sceneryChunks(t, { maxLengthM: 4000 });
     expect(chunks.length).toBe(1);
     expect(chunks[0]!.toM).toBeLessThan(3600); // the turn, then nothing of the way back
   });
@@ -290,7 +309,7 @@ describe('Overpass queries and answers', () => {
   it('builds a query for buildings, land cover, water, places and structures', () => {
     const chunk = sceneryChunks(straight())[0]!;
     const q = overpassQuery(chunk, 60);
-    expect(q.startsWith('[out:json][timeout:60];')).toBe(true);
+    expect(q.startsWith('[out:json][timeout:60][maxsize:134217728];')).toBe(true);
     for (const part of [
       'way["building"]',
       'way["landuse"~"^(forest|meadow|farmland|grass|residential',
@@ -329,11 +348,11 @@ describe('Overpass queries and answers', () => {
     expect(r.elements[1]!.tags).toEqual({ building: 'yes', 'building:levels': '2' });
   });
 
-  it('reports a server-side timeout as worth retrying, garbage as not', () => {
+  it('reports a server-side timeout as too heavy, garbage as not worth retrying', () => {
     const timeout = parseOverpassJson(
       JSON.stringify({ elements: [], remark: 'runtime error: Query timed out in "query"' }),
     );
-    expect(timeout).toMatchObject({ ok: false, retry: true });
+    expect(timeout).toMatchObject({ ok: false, heavy: true });
     expect(parseOverpassJson('<html>nope</html>')).toMatchObject({ ok: false, retry: false });
     expect(parseOverpassJson('[]')).toMatchObject({ ok: false, retry: false });
   });
@@ -351,6 +370,40 @@ describe('scenery model', () => {
     water: [{ kind: 'river', side: 1, fromM: 0, toM: 500, nearM: 30, farM: 45 }],
     places: [{ name: 'Testdorf', kind: 'village', alongM: 60 }],
     structures: [{ kind: 'bridge', fromM: 200, toM: 240 }],
+    junctions: [
+      {
+        alongM: 300,
+        kind: 't',
+        turnDeg: -88,
+        exitM: 0,
+        major: true,
+        name: 'K 1',
+        arms: [
+          {
+            bearingDeg: -88,
+            continues: true,
+            angleDeg: -44,
+            widthM: 6,
+            lengthM: 80,
+            road: 'tertiary',
+            name: 'Lange Gasse',
+            ref: 'K 1',
+          },
+          {
+            bearingDeg: 0,
+            continues: false,
+            angleDeg: 44,
+            widthM: 5,
+            lengthM: 50,
+            road: null,
+            name: '',
+            ref: '',
+          },
+        ],
+      },
+    ],
+    roadFeatures: [{ kind: 'signals', alongM: 292 }],
+    missing: [{ fromM: 1000, toM: 2000 }],
   });
 
   it('round-trips the codec exactly', () => {
@@ -362,18 +415,31 @@ describe('scenery model', () => {
     expect(d.model.attribution).toBe(OSM_ATTRIBUTION);
   });
 
+  it('reads files stored before junctions existed', () => {
+    const {
+      j: _j,
+      x: _x,
+      m: _m,
+      ...old
+    } = JSON.parse(encodeScenery(model())) as Record<string, unknown>;
+    const d = decodeScenery(JSON.stringify({ ...old, version: 1 }));
+    if (!d.ok) throw new Error(d.error);
+    expect(d.model).toEqual({ ...model(), junctions: null, roadFeatures: [], missing: [] });
+  });
+
   it('refuses malformed or foreign files', () => {
     const good = JSON.parse(encodeScenery(model())) as Record<string, unknown>;
     const bad = (patch: Record<string, unknown>) =>
       decodeScenery(JSON.stringify({ ...good, ...patch })).ok;
     expect(bad({})).toBe(true);
     expect(bad({ format: 'x' })).toBe(false);
-    expect(bad({ version: 2 })).toBe(false);
+    expect(bad({ version: 3 })).toBe(false);
     expect(bad({ routeId: '../etc' })).toBe(false);
     expect(bad({ b: [[1, 2, 3]] })).toBe(false);
     expect(bad({ b: [[1, 2, 30, 30, 30, 99]] })).toBe(false);
     expect(bad({ g: [[0, 0, 0, 10, 0, 5]] })).toBe(false); // side 0
     expect(bad({ p: [['', 0, 5]] })).toBe(false);
+    expect(bad({ j: [[300, 1, '', 9, 0, 0, []]] })).toBe(false);
     expect(decodeScenery('nope').ok).toBe(false);
     expect(decodeScenery(42).ok).toBe(false);
   });
@@ -417,124 +483,387 @@ describe('scenery model', () => {
   });
 });
 
-describe('fetchScenery: one request at a time, retries, cancel', () => {
-  const t = (() => {
-    const pts = Array.from({ length: 1001 }, (_, i) => at(0, i * 10));
-    return buildRoute({ name: 'Ten km', points: pts, hasElevation: true });
-  })();
-  const chunks = sceneryChunks(t).length;
-  const answer = (els: unknown[] = []): OverpassResponse => ({
-    status: 200,
-    text: JSON.stringify({ elements: els }),
+describe('asking the map servers', () => {
+  const ok = JSON.stringify({ elements: [] });
+
+  it('tells busy, too heavy and refused apart', () => {
+    expect(judgeAnswer({ status: 200, text: ok })).toEqual({ kind: 'ok', elements: [] });
+    expect(judgeAnswer({ status: 429, text: '', retryAfterS: 7 })).toMatchObject({
+      kind: 'busy',
+      limited: true,
+      retryAfterS: 7,
+    });
+    expect(judgeAnswer({ status: 504, text: '' })).toMatchObject({ kind: 'busy', limited: false });
+    expect(judgeAnswer({ status: 400, text: '' }).kind).toBe('refused');
+    expect(judgeAnswer({ status: 200, text: '<html>sign in</html>' }).kind).toBe('refused');
+    const remark = (r: string) =>
+      judgeAnswer({ status: 200, text: JSON.stringify({ elements: [], remark: r }) }).kind;
+    expect(remark('runtime error: Query timed out in "query" at line 3 after 61 seconds.')).toBe(
+      'heavy',
+    );
+    expect(remark('runtime error: Query run out of memory using about 128 MB of RAM.')).toBe(
+      'heavy',
+    );
+    expect(remark('runtime error: open64: 0 Success /osm3s Dispatcher_Client::1')).toBe('busy');
   });
 
-  it('sends the chunks one after another with a pause, and reports progress', async () => {
-    const log: string[] = [];
-    let inFlight = 0;
-    const res = await fetchScenery(t, {
-      transport: async (q) => {
-        inFlight++;
-        expect(inFlight).toBe(1);
-        log.push(`req ${q.length > 0}`);
-        await Promise.resolve();
-        inFlight--;
-        return answer();
-      },
-      sleep: async (ms) => void log.push(`sleep ${ms}`),
-      onProgress: (p) => log.push(`${p.phase} ${p.done}/${p.total}`),
-    });
-    expect(res.ok).toBe(true);
-    expect(res.requests).toBe(chunks);
-    expect(log.filter((l) => l === 'sleep 1000')).toHaveLength(chunks - 1);
-    expect(log.at(-1)).toBe(`building ${chunks}/${chunks}`);
+  it('reads the wait from a status page', () => {
+    const page = (s: string) => `Connected as: 1\nCurrent time: 2026-11-26T17:00:00Z\n${s}\n`;
+    expect(
+      slotWaitS(
+        page(
+          'Slot available after: 2026-11-26T17:01:10Z, in 70 seconds.\n' +
+            'Slot available after: 2026-11-26T17:00:12Z, in 12 seconds.',
+        ),
+      ),
+    ).toBe(12);
+    expect(slotWaitS(page('2 slots available now.'))).toBeNull();
+    expect(slotWaitS('<html></html>')).toBeNull();
   });
 
-  it('backs off exponentially on 429/504 and honours Retry-After', async () => {
-    const statuses = [429, 504, 200];
-    const waits: number[] = [];
-    let calls = 0;
-    const res = await fetchScenery(t, {
-      transport: async () => {
-        const s = calls < statuses.length ? statuses[calls]! : 200;
-        calls++;
-        if (calls === 1) return { status: s, text: 'busy', retryAfterS: 7 };
-        return s === 200 ? answer() : { status: s, text: '' };
-      },
-      sleep: async (ms) => void waits.push(ms),
-      backoffMs: 1000,
-      pauseMs: 0,
-    });
-    expect(res.ok).toBe(true);
-    // 7 s from Retry-After, then the second step of the backoff (2 s).
-    expect(waits).toEqual([7000, 2000]);
-    expect(res.requests).toBe(chunks + 2);
+  it('moves on to the next server while one rests, and comes back', () => {
+    const pool = new ServerPool(2, { backoffMs: 1000, maxBackoffMs: 3000 });
+    expect(pool.next(0)).toEqual({ server: 0, waitMs: 0 });
+    pool.busy(0, 0, 7);
+    expect(pool.next(0)).toEqual({ server: 1, waitMs: 0 });
+    pool.busy(1, 0);
+    expect(pool.next(0)).toEqual({ server: 1, waitMs: 1000 });
+    pool.busy(1, 1000); // doubled
+    pool.busy(1, 3000); // at the maximum
+    expect(pool.next(3000)).toEqual({ server: 1, waitMs: 3000 });
+    pool.ok(1);
+    expect(pool.next(8000)).toEqual({ server: 1, waitMs: 0 }); // stays with what works
+    pool.refuse(1);
+    expect(pool.next(8000)).toEqual({ server: 0, waitMs: 0 });
+    pool.refuse(0);
+    expect(pool.next(8000)).toBeNull();
+    pool.reset();
+    expect(pool.next(8000)).toEqual({ server: 0, waitMs: 0 });
   });
 
-  it('retries network errors and server timeouts, then gives up with a reason', async () => {
-    let calls = 0;
-    const res = await fetchScenery(t, {
-      transport: async () => {
-        calls++;
-        if (calls % 2) throw new Error('ECONNRESET');
-        return {
-          status: 200,
-          text: JSON.stringify({ elements: [], remark: 'runtime error: Query timed out' }),
-        };
-      },
-      sleep: async () => undefined,
-      retries: 3,
-      backoffMs: 1,
-    });
-    expect(res.ok).toBe(false);
-    if (res.ok) return;
-    expect(res.cancelled).toBe(false);
-    expect(calls).toBe(4);
-    expect(res.error).toMatch(/gave up after 4 tries/);
+  it('asks fallbacks only next to a public server', () => {
+    expect(overpassServers(DEFAULT_OVERPASS_URL, true)).toEqual([
+      DEFAULT_OVERPASS_URL,
+      ...OVERPASS_FALLBACK_URLS,
+    ]);
+    expect(overpassServers(DEFAULT_OVERPASS_URL, false)).toEqual([DEFAULT_OVERPASS_URL]);
+    expect(overpassServers('http://localhost:1/api', true)).toEqual(['http://localhost:1/api']);
+    expect(overpassServers(OVERPASS_FALLBACK_URLS[0]!, true)).toHaveLength(
+      new Set([DEFAULT_OVERPASS_URL, ...OVERPASS_FALLBACK_URLS]).size,
+    );
+  });
+});
+
+describe('the sections of an import', () => {
+  const t = buildRoute({
+    name: 'Ten km',
+    points: Array.from({ length: 1001 }, (_, i) => at(0, i * 10)),
+    hasElevation: true,
+  });
+  const layer = SCENERY_LAYERS.surroundings;
+  const make = (stored: { key: string; savedAt: number }[] = [], now = 0, features = both) =>
+    new ChunkList(t, layer, features, stored, now);
+  const both = DEFAULT_SCENERY_FEATURES;
+
+  it('finds stored sections again, halves too, unless they are old or of another query', () => {
+    const list = make();
+    const n = list.total;
+    const a = list.next()!;
+    expect(a.key).toMatch(PART_KEY);
+    list.finish(a.key);
+    expect(list.split(list.next()!.key)).toBe(true);
+    const half = list.next()!;
+    list.finish(half.key);
+    expect([list.done.length, list.total]).toEqual([2, n + 1]);
+    const stored = list.done.map((x) => ({ key: x.key, savedAt: 1000 }));
+    const again = make(stored, 2000);
+    expect([again.done.length, again.total]).toEqual([2, n + 1]);
+    expect(again.next()!.key).toBe(list.next()!.key);
+    expect(make(stored, 1000 + PART_MAX_AGE_MS + 1).done).toHaveLength(0);
+    expect(make(stored, 2000, { junctions: false, townSigns: true }).done).toHaveLength(0);
+    again.reopen(a.key);
+    expect(again.next()!.key).toBe(a.key);
   });
 
-  it('does not retry a refused query', async () => {
-    let calls = 0;
-    const res = await fetchScenery(t, {
-      transport: async () => {
-        calls++;
-        return { status: 400, text: 'bad' };
-      },
-      sleep: async () => undefined,
-    });
-    expect(calls).toBe(1);
-    expect(res).toMatchObject({ ok: false, cancelled: false });
+  it('stops halving at a short stretch', () => {
+    const list = make();
+    let splits = 0;
+    while (list.split(list.next()!.key)) splits++;
+    expect(splits).toBeGreaterThan(0);
+    expect(splits).toBeLessThan(6);
   });
 
-  it('cancels during a request and during a backoff, and sends nothing more', async () => {
-    const cancel = new CancelSource();
-    let calls = 0;
-    const pending = fetchScenery(t, {
-      transport: (_q, signal: CancelSignal) => {
-        calls++;
-        return new Promise((_resolve, reject) => {
-          signal.onCancel(() => reject(new Error('aborted')));
-        });
+  it('keeps a section exactly, in a small file', () => {
+    const elements = [
+      building(1, 30, 500),
+      { type: 'node', id: 7, ...ll(5, 5), tags: { place: 'village', name: 'Älm', note: 'x' } },
+      {
+        type: 'relation',
+        id: 8,
+        tags: { type: 'multipolygon', natural: 'water' },
+        members: [{ type: 'way', role: 'outer', geometry: box(50, 100, 90, 200) }],
       },
-      signal: cancel.signal,
-    });
-    await Promise.resolve();
-    cancel.cancel();
-    expect(await pending).toMatchObject({ ok: false, cancelled: true });
-    expect(calls).toBe(1);
+    ] as OsmElement[];
+    const part = {
+      routeId: t.id,
+      key: 'surroundings-0-abc',
+      fetchedAt: 5,
+      bbox: { south: 47, west: 11, north: 48, east: 12 },
+      features: both,
+      elements,
+    };
+    const back = decodePart(encodePart(part))!;
+    expect({ ...back, elements: 0 }).toEqual({ ...part, elements: 0 });
+    expect(buildScenery(t, back.elements, 1).text).toBe(
+      // Overpass answers carry 7 decimals.
+      buildScenery(t, JSON.parse(JSON.stringify(elements), round7) as OsmElement[], 1).text,
+    );
+    expect(decodePart('{}')).toBeNull();
+    expect(decodePart(null)).toBeNull();
+    expect(decodePart(encodePart(part).slice(0, -5))).toBeNull();
+  });
+});
 
-    const cancel2 = new CancelSource();
-    let calls2 = 0;
-    const res2 = fetchScenery(t, {
-      transport: async () => {
-        calls2++;
-        return { status: 503, text: '' };
-      },
-      signal: cancel2.signal,
-      backoffMs: 60_000,
+const round7 = (k: string, v: unknown): unknown =>
+  k === 'lat' || k === 'lon' ? Math.round((v as number) * 1e7) / 1e7 : v;
+
+describe('junctions, lights and town signs', () => {
+  const way = (id: number, tags: Record<string, string>, pts: [number, number][]): OsmElement => ({
+    type: 'way',
+    id,
+    tags,
+    geometry: pts.map(([x, y]) => ll(x, y)),
+  });
+  const node = (id: number, x: number, y: number, tags: Record<string, string>): OsmElement => ({
+    type: 'node',
+    id,
+    ...ll(x, y),
+    tags,
+  });
+  const main = way(1, { highway: 'secondary', name: 'Main' }, [
+    [0, 0],
+    [0, 300],
+    [0, 500],
+    [0, 540],
+    [0, 1000],
+    [0, 2000],
+  ]);
+  const build = (els: OsmElement[], features = DEFAULT_SCENERY_FEATURES) =>
+    buildScenery(straight(), els, 1, { features }).model;
+
+  const sidesOf = (j: SceneryJunction) => j.arms.filter((a) => !a.continues);
+
+  it('places side roads at their distance, side and angle', () => {
+    const m = build([
+      main,
+      way(2, { highway: 'residential', name: 'Right Lane' }, [
+        [0, 300],
+        [100, 300],
+      ]),
+      way(3, { highway: 'tertiary', ref: 'K 1' }, [
+        [-70, 1070],
+        [0, 1000],
+        [80, 1000],
+      ]),
+    ]);
+    expect(m.junctions).toHaveLength(2);
+    expect(m.junctions![0]).toMatchObject({ alongM: 300, major: false, name: 'Right Lane' });
+    expect(sidesOf(m.junctions![0]!)).toMatchObject([
+      { angleDeg: 90, bearingDeg: 90, widthM: 5, lengthM: 90, road: 'residential' },
+    ]);
+    expect(m.junctions![1]).toMatchObject({ alongM: 1000, major: true, name: 'K 1' });
+    expect(
+      sidesOf(m.junctions![1]!)
+        .map((a) => a.angleDeg)
+        .sort((a, b) => a - b),
+    ).toEqual([-45, 90]);
+  });
+
+  it('ignores bridges, tunnels, other layers, the ridden road and roads beside it', () => {
+    const m = build([
+      main,
+      way(2, { highway: 'primary', bridge: 'yes', layer: '1' }, [
+        [-90, 300],
+        [0, 300],
+        [90, 300],
+      ]),
+      way(3, { highway: 'primary', tunnel: 'yes' }, [
+        [-90, 500],
+        [0, 500],
+        [90, 500],
+      ]),
+      way(4, { highway: 'residential', layer: '-1' }, [
+        [0, 540],
+        [90, 540],
+      ]),
+      way(5, { highway: 'residential' }, [
+        [7, 900],
+        [7, 1100],
+        [7, 1300],
+      ]),
+      way(6, { highway: 'footway' }, [
+        [0, 1000],
+        [90, 1000],
+      ]),
+    ]);
+    expect(m.junctions).toEqual([]);
+  });
+
+  it('tells turns, forks and crossings apart, and which way the route goes', () => {
+    // 1 km north, then a square right turn into a side street.
+    const pts: RawPoint[] = [];
+    for (let y = 0; y <= 1000; y += 10) pts.push(at(0, y));
+    for (let x = 10; x <= 800; x += 10) pts.push(at(x, 1000));
+    const turning = buildRoute({ name: 'Turn', points: pts, hasElevation: true });
+    const { model: m } = buildScenery(turning, [
+      way(1, { highway: 'secondary', ref: 'B 1' }, [
+        [0, 0],
+        [0, 1000],
+        [0, 1300],
+      ]),
+      way(2, { highway: 'residential', name: 'Seitenweg' }, [
+        [0, 1000],
+        [400, 1000],
+        [800, 1000],
+      ]),
+      way(3, { highway: 'residential', name: 'Gabel' }, [
+        [0, 500],
+        [40, 600],
+      ]),
+    ]);
+    const [fork, corner] = m.junctions!;
+    expect(fork).toMatchObject({ kind: 'fork', turnDeg: 0, name: 'Gabel' });
+    expect(corner).toMatchObject({ kind: 't', turnDeg: 90, name: 'B 1' });
+    expect(corner!.arms).toMatchObject([
+      { bearingDeg: 90, continues: true, road: 'residential', name: 'Seitenweg' },
+      { bearingDeg: 0, continues: false, road: 'secondary', ref: 'B 1' },
+    ]);
+    // Beside the rounded-off bend, the road straight on leaves to the left.
+    expect(corner!.arms[1]!.angleDeg).toBeLessThan(0);
+  });
+
+  it('does not take the ridden road beyond the start and finish for a side road', () => {
+    const m = build([
+      way(1, { highway: 'secondary' }, [
+        [0, -300],
+        [0, 10],
+        [0, 1000],
+        [0, 1990],
+        [0, 2300],
+      ]),
+      way(2, { highway: 'residential' }, [
+        [0, 1990],
+        [90, 1990],
+      ]),
+    ]);
+    expect(m.junctions!.map((j) => [j.alongM, sidesOf(j).length])).toEqual([[1990, 1]]);
+  });
+
+  it('merges a staggered crossing and thins out a dense grid, keeping the larger roads', () => {
+    const side = (id: number, y: number, x: number, hw: string) =>
+      way(id, { highway: hw }, [
+        [0, y],
+        [x, y],
+      ]);
+    const m = build([
+      main,
+      side(2, 300, 80, 'residential'),
+      side(3, 315, -80, 'residential'),
+      ...Array.from({ length: 11 }, (_, i) => side(10 + i, 1000 + i * 30, 80, 'residential')),
+      side(30, 1130, -80, 'secondary'),
+    ]);
+    const [first, ...rest] = m.junctions!;
+    expect(
+      sidesOf(first!)
+        .map((a) => a.angleDeg)
+        .sort((a, b) => a - b),
+    ).toEqual([-90, 90]);
+    expect(rest.some((j) => j.major)).toBe(true);
+    for (let i = 1; i < rest.length; i++)
+      expect(rest[i]!.alongM - rest[i - 1]!.alongM).toBeGreaterThanOrEqual(45);
+  });
+
+  it('puts one light before a junction with several mapped signals', () => {
+    const m = build([
+      main,
+      way(2, { highway: 'tertiary' }, [
+        [-80, 1000],
+        [0, 1000],
+        [80, 1000],
+      ]),
+      node(10, 0, 990, { highway: 'traffic_signals' }),
+      node(11, 0, 1003, { highway: 'traffic_signals' }),
+      node(12, 9, 1000, { highway: 'crossing', crossing: 'traffic_signals' }),
+      node(13, 0, 1010, { highway: 'crossing', crossing: 'marked' }),
+      node(14, 80, 1000, { highway: 'traffic_signals' }), // on the side road, too far off
+      node(15, 0, 500, { highway: 'crossing', crossing: 'unmarked' }),
+      node(16, 0, 1600, { railway: 'level_crossing' }),
+    ]);
+    expect(m.roadFeatures).toEqual([
+      { kind: 'signals', alongM: 990 },
+      { kind: 'level_crossing', alongM: 1600 },
+    ]);
+  });
+
+  it('leaves out what was not asked for', () => {
+    const els = [
+      main,
+      way(2, { highway: 'residential' }, [
+        [0, 300],
+        [100, 300],
+      ]),
+      node(3, 0, 600, { highway: 'traffic_signals' }),
+      node(4, 50, 1000, { place: 'village', name: 'Dorf' }),
+    ];
+    const plain = build(els, { junctions: false, townSigns: true });
+    expect([plain.junctions, plain.roadFeatures, plain.places.length]).toEqual([null, [], 2]);
+    expect(build(els, { junctions: true, townSigns: false }).places).toEqual([]);
+    const q = (junctions: boolean, townSigns: boolean) =>
+      overpassQuery(sceneryChunks(straight())[0]!, 60, { junctions, townSigns });
+    expect(q(false, false)).not.toMatch(/traffic_signals|"place"/);
+    expect(q(true, false)).toMatch(/traffic_signals/);
+    expect(q(false, true)).toMatch(/city_limit/);
+  });
+
+  it('signs a village with no mapped houses around its node, snapped to town-limit signs', () => {
+    const place = node(1, 60, 1000, { place: 'village', name: 'Dorf' });
+    expect(build([place]).places).toEqual([
+      { name: 'Dorf', kind: 'village', alongM: 650 },
+      { name: 'Dorf', kind: 'village', alongM: 1350, exit: true },
+    ]);
+    const snapped = build([
+      place,
+      node(2, 5, 800, { traffic_sign: 'city_limit', name: 'Dorf' }),
+      node(3, -5, 1290, { traffic_sign: 'DE:311' }),
+    ]);
+    expect(snapped.places.map((p) => p.alongM)).toEqual([800, 1290]);
+    // One sign near both ends of a short place marks one of them, not both.
+    const short = (y: number) =>
+      build([
+        { ...node(1, 30, 60, { place: 'village', name: 'Dorf' }) },
+        node(2, 5, y, { traffic_sign: 'city_limit' }),
+      ]).places.map((p) => [p.alongM, p.exit === true]);
+    expect(short(390)).toEqual([
+      [0, false],
+      [390, true],
+    ]);
+    // Too far off to say the road runs through it.
+    expect(build([node(4, 900, 1000, { place: 'village', name: 'Fern' })]).places).toEqual([]);
+  });
+
+  it('gives no exit where the route ends in the place, none next to a gap', () => {
+    const land = (y0: number, y1: number): OsmElement => ({
+      type: 'way',
+      id: 9,
+      tags: { landuse: 'residential' },
+      geometry: box(5, y0, 100, y1),
     });
-    for (let i = 0; i < 10; i++) await Promise.resolve(); // into the backoff
-    cancel2.cancel();
-    expect(await res2).toMatchObject({ ok: false, cancelled: true });
-    expect(calls2).toBe(1);
+    const els = [land(1500, 2100), node(1, 60, 1700, { place: 'town', name: 'Stadt' })];
+    const m = build(els);
+    expect(m.places).toHaveLength(1);
+    expect(Math.abs(m.places[0]!.alongM - 1500)).toBeLessThanOrEqual(20);
+    const b = new SceneryBuilder(straight());
+    b.add(els);
+    expect(b.finish(1, [{ fromM: 0, toM: 1490 }]).model.places).toEqual([]);
   });
 });

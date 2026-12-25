@@ -4,8 +4,8 @@
  */
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { decodeScenery, MAX_SCENERY_BYTES } from '@freilauf/routes';
-import type { SceneryFileInfo } from '../shared/contract';
+import { decodePart, decodeScenery, MAX_SCENERY_BYTES, PART_KEY } from '@freilauf/routes';
+import type { SceneryFileInfo, SceneryPartInfo } from '../shared/contract';
 import { writeFileAtomic } from './atomicWrite';
 
 /** Route ids are `route-<base36>` or the built-ins' names: lower-case, digits and dashes. */
@@ -15,12 +15,17 @@ export function isRouteId(v: unknown): v is string {
   return typeof v === 'string' && ROUTE_ID.test(v);
 }
 
+export const isPartKey = (v: unknown): v is string => typeof v === 'string' && PART_KEY.test(v);
+
 export class SceneryStore {
   readonly dir: string;
+  /** Answers of unfinished imports: `<dir>-parts/<routeId>/<key>.json`. */
+  readonly partsDir: string;
   readonly #log: (m: string) => void;
 
   constructor(dir: string, log: (m: string) => void = (m) => console.warn(`[scenery] ${m}`)) {
     this.dir = path.resolve(dir);
+    this.partsDir = `${this.dir}-parts`;
     this.#log = log;
   }
 
@@ -60,6 +65,41 @@ export class SceneryStore {
 
   async remove(routeId: string): Promise<void> {
     await fsp.rm(this.pathFor(routeId), { force: true });
+  }
+
+  #partPath(routeId: string, key: string): string {
+    if (!isRouteId(routeId) || !isPartKey(key)) throw new Error('invalid scenery part');
+    return path.join(this.partsDir, routeId, `${key}.json`);
+  }
+
+  async listParts(routeId: string): Promise<SceneryPartInfo[]> {
+    if (!isRouteId(routeId)) throw new Error('invalid route id');
+    const dir = path.join(this.partsDir, routeId);
+    const names = await fsp.readdir(dir).catch(() => []);
+    const out: SceneryPartInfo[] = [];
+    for (const name of names) {
+      const key = name.replace(/\.json$/, '');
+      if (key === name || !isPartKey(key)) continue;
+      const st = await fsp.stat(path.join(dir, name)).catch(() => null);
+      if (st) out.push({ key, savedAt: st.mtimeMs });
+    }
+    return out;
+  }
+
+  /** The text of a part; the caller decodes it (and asks again when it is not readable). */
+  loadPart(routeId: string, key: string): Promise<string | null> {
+    return fsp.readFile(this.#partPath(routeId, key), 'utf8').catch(() => null);
+  }
+
+  async savePart(routeId: string, key: string, text: string): Promise<void> {
+    const part = decodePart(text);
+    if (part?.routeId !== routeId || part.key !== key) throw new Error('invalid scenery part');
+    await writeFileAtomic(this.#partPath(routeId, key), text);
+  }
+
+  async removeParts(routeId: string): Promise<void> {
+    if (!isRouteId(routeId)) throw new Error('invalid route id');
+    await fsp.rm(path.join(this.partsDir, routeId), { recursive: true, force: true });
   }
 
   async list(): Promise<SceneryFileInfo[]> {

@@ -29,8 +29,11 @@ Scenery tests (`test/scenery.test.ts`, the desktop e2e `e2e/scenery.spec.ts`) us
 API answer (JSON, `out geom`) along `isar-ursprung.gpx`. **It is synthetic, not OpenStreetMap
 data**: `test/osmFixture.ts` makes it up in the route's own frame (a village "Kleinmoos" with
 houses, a church and farms, meadow, farmland, a forest with a clearing, a river with a
-riverbank, a bridge, the hamlet "Auhof", and a few things that must be dropped). The names are
-invented. Regenerate with `UPDATE_OSM_FIXTURE=1 pnpm vitest run packages/routes/test/scenery.test.ts`.
+riverbank, a bridge, the hamlet "Auhof", side roads, a crossroads, a roundabout, traffic
+lights, a zebra crossing, a level crossing, town-limit signs, and a few things that must be
+dropped). The names are
+invented. Regenerate with
+`UPDATE_OSM_FIXTURE=1 pnpm vitest run packages/routes/test/scenery.test.ts`.
 
 | File                              | What it is                                                     |
 | --------------------------------- | -------------------------------------------------------------- |

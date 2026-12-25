@@ -20,7 +20,7 @@
  *
  * Once these are part of `App`'s type this file can read them directly.
  */
-import type { RouteTrack, SceneryModel, WindProfile } from '@freilauf/routes';
+import type { RouteTrack, SceneryFeatures, SceneryModel, WindProfile } from '@freilauf/routes';
 import type { App, AppState, SceneryStatus, WeatherStatus } from '../appStore';
 import { useApp, useAppState } from './hooks';
 
@@ -50,7 +50,7 @@ export interface SharedRoute {
 
 export interface RouteImportOptions {
   /** Load the surroundings from the map server after the import (off unless ticked). */
-  scenery?: boolean;
+  scenery?: boolean | SceneryFeatures;
   /** Load the weather of that day after the import (off unless ticked). */
   weather?: boolean;
   /** For files without times: the day (YYYY-MM-DD) and start (HH:MM) whose weather to load. */
@@ -112,7 +112,7 @@ export function routeDifficultyOf(s: AppState): number | null {
   return typeof d === 'number' && Number.isFinite(d) ? d : null;
 }
 
-const NO_SCENERY: SceneryStatus = { state: 'none' };
+const NO_SCENERY: SceneryStatus = { stored: null, job: null };
 
 /** What is stored (or being loaded) as scenery for route `id`. */
 export function sceneryStatusOf(s: AppState, id: string): SceneryStatus {
@@ -180,7 +180,10 @@ export function weatherActions(app: App): WeatherActions {
 }
 
 export interface SceneryActions {
+  /** Queues a background import (or the sections still missing). */
   load(id: string): void;
+  pause(id: string): void;
+  resume(id: string): void;
   cancel(id: string): void;
   remove(id: string): void;
   /** Reads the stored file once so its summary can be shown. */
@@ -190,6 +193,8 @@ export interface SceneryActions {
 export function sceneryActions(app: App): SceneryActions {
   return {
     load: (id) => void fire(app, () => app.loadScenery(id)),
+    pause: (id) => void fire(app, () => app.pauseScenery(id)),
+    resume: (id) => void fire(app, () => app.resumeScenery(id)),
     cancel: (id) => void fire(app, () => app.cancelScenery(id)),
     remove: (id) => void fire(app, () => app.removeScenery(id)),
     summarize: (id) => void fire(app, () => app.scenerySummary(id)),

@@ -3,12 +3,18 @@
  * and the draw cost of a dense town measured through RoadRenderer on a recording stub canvas
  * (the geometry and path building; rasterising is the browser's, measured in the e2e test).
  */
-import { emptyScenery, type SceneryBuilding, type SceneryModel } from '@freilauf/routes';
+import {
+  emptyScenery,
+  type JunctionArm,
+  type SceneryBuilding,
+  type SceneryJunction,
+  type SceneryModel,
+} from '@freilauf/routes';
 import { describe, expect, it } from 'vitest';
 import { buildPalette } from './palette';
 import { anchorCamera, cameraFor, RoadStrip, riderLateralM, viewportFor } from './roadMath';
 import { RoadRenderer, type RoadFrame } from './roadRender';
-import { SCENERY_LIMITS, SceneryFrame, stretchBand } from './roadScenery';
+import { cutAlong, placeArms, SCENERY_LIMITS, SceneryFrame, stretchBand } from './roadScenery';
 import { gradeSigns } from './routeSample';
 import { syntheticTrack } from './testTrack';
 
@@ -50,6 +56,14 @@ function denseTown(): SceneryModel {
     ],
     water: [{ kind: 'river', side: 1, fromM: 150, toM: 2000, nearM: 70, farM: 90 }],
     places: [{ name: 'Großstadt', kind: 'town', alongM: 190 }],
+    // As dense as an import makes them.
+    junctions: Array.from({ length: 28 }, (_, i) =>
+      junction(200 + i * 70, [arm(90 - i, 6, 90), arm(-60 - i, 5, 90)]),
+    ),
+    roadFeatures: Array.from({ length: 28 }, (_, i) => ({
+      kind: i % 2 ? ('signals' as const) : ('crossing' as const),
+      alongM: 192 + i * 70,
+    })),
     structures: [{ kind: 'bridge', fromM: 900, toM: 960 }],
   };
 }
@@ -62,6 +76,32 @@ function frameAt(d: number, width = 1440, height = 620) {
   strip.build(track, vp, cam);
   return { vp, cam, strip };
 }
+
+const arm = (
+  angleDeg: number,
+  widthM: number,
+  lengthM: number,
+  continues = false,
+): JunctionArm => ({
+  bearingDeg: angleDeg,
+  continues,
+  angleDeg,
+  widthM,
+  lengthM,
+  road: 'tertiary',
+  name: '',
+  ref: 'K 1',
+});
+const junction = (alongM: number, arms: JunctionArm[]): SceneryJunction => ({
+  alongM,
+  kind: 'crossing',
+  turnDeg: 0,
+  exitM: 0,
+  major: true,
+  name: 'K 1',
+  // The arm the route goes on along is the ridden road, not a side road.
+  arms: [arm(30, 7, 90, true), ...arms],
+});
 
 describe('SceneryFrame: culling and level of detail', () => {
   it('keeps what is ahead and on screen, far to near, with less detail far out', () => {
@@ -118,6 +158,52 @@ describe('SceneryFrame: culling and level of detail', () => {
     expect(sf.buildings).toHaveLength(150);
     const kept = Math.max(...sf.buildings.map((b) => b.depth));
     expect(kept).toBeLessThan(400);
+  });
+
+  it('places side roads, lights and signs ahead, and keeps the roadside clear of side roads', () => {
+    const { vp, cam, strip } = frameAt(100);
+    const arms = [arm(90, 6, 80), arm(-45, 5, 60)];
+    const m: SceneryModel = {
+      ...emptyScenery(track.id, track.totalDistanceM, false),
+      junctions: [30, 200, 900].map((alongM) => junction(alongM, arms)),
+      roadFeatures: [
+        { kind: 'signals', alongM: 192 },
+        { kind: 'signals', alongM: 700 },
+      ],
+      places: [
+        { name: 'A', kind: 'village', alongM: 50 },
+        { name: 'A', kind: 'village', alongM: 300, exit: true },
+      ],
+      missing: [{ fromM: 400, toM: 600 }],
+    };
+    const sf = new SceneryFrame();
+    sf.update(m, strip, vp, cam, 6);
+    expect(sf.junctions.map((j) => j.at)).toEqual([200]);
+    expect(sf.arms).toHaveLength(2);
+    expect(sf.features.map((x) => x.at)).toEqual([192]);
+    expect(sf.places.map((x) => x.at)).toEqual([300]);
+    expect([sf.missingAt(500), sf.missingAt(700)]).toEqual([true, false]);
+    // Right: straight across. Left: leaning forward, further along the farther away.
+    expect(sf.onSideRoad(200, 40)).toBe(true);
+    expect(sf.onSideRoad(210, 40)).toBe(false);
+    expect(sf.onSideRoad(200, 100)).toBe(false); // ends before
+    expect(sf.onSideRoad(230, -30)).toBe(true);
+    expect(sf.onSideRoad(200, -30)).toBe(false);
+    const parts: number[][] = [];
+    sf.clearOfSideRoads(150, 250, 10, 1, (a, b) => parts.push([a, b]));
+    expect(parts).toEqual([
+      [150, 196],
+      [204, 250],
+    ]);
+  });
+
+  it('cuts an askew strip at a road segment', () => {
+    const [placed, ...rest] = placeArms(junction(0, [arm(45, 4, 50)]), 100);
+    expect(rest).toEqual([]);
+    expect(placeArms({ ...junction(0, [arm(45, 4, 50)]), kind: 'roundabout' }, 100)).toEqual([]);
+    expect(placed!.slope).toBeCloseTo(1, 6);
+    expect(cutAlong([0, 0, 10, 0, 10, 4, 0, 4], 5, 7)).toEqual([5, 0, 7, 0, 7, 4, 5, 4]);
+    expect(cutAlong([0, 0, 10, 0, 10, 4, 0, 4], 11, 12)).toEqual([]);
   });
 
   it('wraps a loop: buildings near the start appear ahead at the end of a lap', () => {

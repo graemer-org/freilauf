@@ -3,13 +3,14 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
-import type { App, AppState, SceneryStatus } from '../appStore';
+import type { ScenerySummary } from '@freilauf/routes';
+import type { App, AppState, SceneryJobStatus, SceneryStatus } from '../appStore';
 import { DEFAULT_SETTINGS } from '../../../shared/contract';
 import { CommunityService } from '../../core/communityService';
 import { AppContext } from './hooks';
 import type { RouteEntry } from './routesApi';
 import { importRouteFiles, RouteDetails, RoutesTab } from './RoutesTab';
-import { sceneryProgressText, scenerySummaryText } from './SceneryUi';
+import { SceneryImportOption, sceneryJobText, scenerySummaryText } from './SceneryUi';
 
 const entry = (over: Partial<RouteEntry> = {}): RouteEntry => ({
   id: 'route-mine',
@@ -72,6 +73,8 @@ function stubApp(s: AppState): App {
     exportRoute: () => null,
     loadScenery: () => true,
     cancelScenery: noop,
+    pauseScenery: noop,
+    resumeScenery: noop,
     removeScenery: async () => undefined,
     scenerySummary: async () => undefined,
   } as unknown as App;
@@ -148,49 +151,94 @@ describe('scenery controls (SSR)', () => {
     );
   });
 
-  it('shows progress with a cancel, and the summary with the attribution once stored', () => {
-    const loading = details(
-      entry(),
-      state({ 'route-mine': { state: 'loading', done: 2, total: 7, waitS: null } }),
-    );
-    expect(loading).toContain('Loading surroundings… part 3 of 7');
-    expect(loading).toContain('data-testid="route-scenery-details-cancel"');
-    const ready = details(
-      entry(),
-      state({
-        'route-mine': {
-          state: 'ready',
-          bytes: 61_000,
-          summary: {
-            buildings: 132,
-            forestM: 2500,
-            waterM: 6400,
-            places: ['Kleinmoos', 'Auhof'],
-            bytes: 61_000,
-            fetchedAt: 1,
-            truncated: false,
-          },
-        },
-      }),
-    );
+  const job = (over: Partial<SceneryJobStatus> = {}): SceneryJobStatus => ({
+    phase: 'loading',
+    done: 7,
+    total: 12,
+    retryAt: null,
+    server: null,
+    reason: null,
+    ...over,
+  });
+  const summary: ScenerySummary = {
+    buildings: 132,
+    forestM: 2500,
+    waterM: 6400,
+    places: ['Kleinmoos', 'Auhof'],
+    junctions: 14,
+    signals: 1,
+    missingM: 0,
+    totalM: 12_000,
+    bytes: 61_000,
+    fetchedAt: 1,
+    truncated: false,
+  };
+  const withStatus = (s: Partial<SceneryStatus>): string =>
+    details(entry(), state({ 'route-mine': { stored: null, job: null, ...s } }));
+
+  it('shows the summary with the attribution once stored', () => {
+    const ready = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
+    expect(ready).toContain('data-state="ready"');
     expect(ready).toContain(
-      '132 buildings · woods 2.5 km · water 6.4 km · Kleinmoos, Auhof · 60 KB',
+      '132 buildings · 14 junctions · 1 traffic light · woods 2.5 km · water 6.4 km · Kleinmoos, Auhof · 60 KB',
     );
     expect(ready).toContain('© OpenStreetMap contributors');
     expect(ready).toContain('data-testid="route-scenery-remove"');
-    expect(ready).toContain('Remove surroundings');
+    expect(ready).toContain('Load again');
+    expect(ready).not.toContain('route-scenery-upgrade');
+    expect(scenerySummaryText({ bytes: 2048, summary: null })).toBe('Stored (2 KB).');
+    const old = { ...summary, junctions: null, signals: 0 };
+    expect(withStatus({ stored: { bytes: 1, summary: old, rev: 1 } })).toContain(
+      'route-scenery-upgrade',
+    );
   });
 
-  it('words the waiting and error states', () => {
-    expect(sceneryProgressText({ state: 'loading', done: 0, total: 3, waitS: 12 })).toBe(
-      'The map server is busy; trying again in 12 s…',
+  it('shows a background import with pause and cancel, next to what is there already', () => {
+    const html = withStatus({
+      stored: { bytes: 61_000, summary: { ...summary, missingM: 5000 }, rev: 1 },
+      job: job({ server: 'maps.example' }),
+    });
+    expect(html).toContain('Surroundings: 7 of 12 sections');
+    expect(html).toContain('asking maps.example');
+    expect(html).toContain('data-testid="route-scenery-details-pause"');
+    expect(html).toContain('data-testid="route-scenery-details-cancel"');
+    expect(html.replace(/<!-- -->/g, '')).toContain('There for 7.0 km of 12.0 km');
+    expect(html).not.toContain('Load the rest'); // already on its way
+    const stopped = withStatus({
+      stored: { bytes: 61_000, summary: { ...summary, missingM: 5000 }, rev: 1 },
+    });
+    expect(stopped).toContain('data-state="partial"');
+    expect(stopped).toContain('Load the rest');
+  });
+
+  it('words every phase', () => {
+    expect(sceneryJobText(job())).toBe('Surroundings: 7 of 12 sections');
+    expect(sceneryJobText(job({ total: 0, done: 0 }))).toBe('Surroundings: starting…');
+    expect(sceneryJobText(job({ phase: 'waiting' }))).toBe(
+      'Surroundings: 7 of 12 sections · waiting for the map server',
     );
-    expect(sceneryProgressText({ state: 'queued' })).toBe('Waiting to load surroundings…');
-    expect(scenerySummaryText({ state: 'ready', bytes: 2048, summary: null })).toBe(
-      'Stored (2 KB).',
+    expect(sceneryJobText(job({ phase: 'held' }))).toMatch(/resting during the ride$/);
+    expect(sceneryJobText(job({ phase: 'queued', total: 0 }))).toBe(
+      'Surroundings: waiting for the import before it',
     );
-    const err = details(entry(), state({ 'route-mine': { state: 'error', message: 'Busy.' } }));
-    expect(err).toContain('Busy.');
-    expect(err).toContain('Try again');
+    const waiting = withStatus({ job: job({ phase: 'waiting', reason: 'HTTP 504', retryAt: 0 }) });
+    expect(waiting).toContain('busy or out of reach (HTTP 504). Freilauf asks again around');
+    const failed = withStatus({ job: job({ phase: 'failed', reason: 'It said no.' }) });
+    expect(failed).toContain('It said no. What was loaded is kept.');
+    expect(failed).toContain('Try again');
+    expect(withStatus({ job: job({ phase: 'paused' }) })).toContain('Resume');
+  });
+
+  it('offers what to load once the import option is ticked', () => {
+    const html = renderToString(
+      createElement(SceneryImportOption, {
+        value: { junctions: true, townSigns: false },
+        onChange: () => undefined,
+      }),
+    );
+    const box = (id: string) => new RegExp(`<input[^>]*data-testid="${id}"[^>]*>`).exec(html)![0];
+    expect(box('route-import-scenery-junctions')).toContain('checked');
+    expect(box('route-import-scenery-townSigns')).not.toContain('checked');
+    expect(html).toContain('in the background');
   });
 });

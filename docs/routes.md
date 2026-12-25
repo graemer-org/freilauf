@@ -137,7 +137,8 @@ and see **Messages on this route** there. Details: [companion.md](companion.md#c
 
 A route can show what is really beside the road: houses and churches as simple shaded boxes,
 woods, meadows and fields as ground colours with trees along the forest edge, rivers and lakes
-as water, a town sign with the place's name where the road enters a village, and railings on
+as water, side roads at junctions, traffic lights, zebra and level crossings, a sign ahead of a
+roundabout, town signs where the road enters a place and leaves it again, and railings on
 bridges. The data comes from [OpenStreetMap](https://www.openstreetmap.org/copyright)
 (© OpenStreetMap contributors, licensed under the ODbL); whenever it is drawn the scene shows
 that attribution in its bottom edge.
@@ -149,30 +150,73 @@ that attribution in its bottom edge.
   are asked for — and the app's name ("Freilauf (open-source indoor cycling app)"; in the
   browser version the browser's own name and the page's address instead). Nothing about you,
   your rides or your devices is sent.
-- **Once, then offline.** It is fetched once, in parts of a few kilometres, one request at a
-  time with a pause in between; when the server is busy the app waits and tries again (the
-  route's row says so; **Cancel** stops it). A 100 km route takes one to a few minutes. The
-  result is kept next to the route on this computer (desktop: the `scenery` folder in the
-  app's data folder; browser: the browser's storage) — about 20 KB per village, at most 2 MB
-  per route. A ride only ever reads what is stored: nothing is fetched while riding.
+- **In the background.** The import is a job that runs while you use the app; there is nothing
+  to wait for. It asks for one section of a few kilometres at a time, with a pause in between.
+  The route's row says how far it is: "Surroundings: 7 of 12 sections", "waiting for the map
+  server", and a short note when it is done. **Pause**, **Resume** and **Cancel** act at once.
+  Several routes can be queued; they load one after the other.
+- **A busy map server is no failure.** The public servers are shared by everybody and turn
+  requests away when they are full. The app then waits, longer each time (up to ten minutes, or
+  as long as the server says), and asks again for as long as the app is open. Every section is
+  stored as it arrives, so an import goes on where it stopped after a pause or a restart, and
+  nothing is asked for twice (within 30 days). Only a real error stops it, with the reason.
+- **Ride whenever you like.** The sections that are there are drawn; elsewhere the road has its
+  usual trees. **Cancel** keeps what has arrived, and **Load the rest** in the details completes
+  it. New sections show up from the next ride on.
+- **Nothing is fetched while riding.** During a ride (also while it is paused) imports rest, and
+  go on afterwards. Once stored, everything works offline: next to the route on this computer
+  (desktop: the `scenery` folder in the app's data folder; browser: the browser's storage), at
+  most 2 MB per route.
 - **What is kept:** for each house its place along the route, left or right and how far from
   the road, its size and height (from `building:levels` or `height`, otherwise a default for
-  its kind); land cover and water as stretches beside the road; town names. Only a corridor of
+  its kind); land cover and water as stretches beside the road; town names; junctions with the roads that leave them. Only a corridor of
   about 150 m either side of the road. Very dense routes keep the buildings nearest the road.
 - **Details** shows what was stored ("132 buildings · woods 2.5 km · water 6.4 km · Kleinmoos
   · 60 KB") with **Remove surroundings** and **Load again**. Deleting the route removes them too.
 - **Settings → Routes:** **Show surroundings** turns the drawing off (the stored data stays);
+  **Ride the green wave** is described [below](#junctions-traffic-lights-and-town-signs);
   **Map server for surroundings** sets another Overpass API server (https, or
-  `http://localhost` for one on this computer). Please respect the public server's
+  `http://localhost` for one on this computer).
+- **Fallback map servers.** When the first server (`overpass-api.de`) is busy, the app asks
+  `overpass.private.coffee` and then `maps.mail.ru`, two other public servers, with the same
+  request and the same generic name. **Use fallback map servers when the first one is busy** in
+  Settings → Routes turns this off. A server of your own is always the only one asked. Please respect the public server's
   [usage policy](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html).
 
 The road view draws the houses at their real distance and side, in the scene's own flat style
 (light and dark), with less detail further away; the side view shows the houses and woods on
 the far side as background silhouettes. Out-and-back routes see each house twice, on the left
-one way and on the right the other. Why it works this way: [ADR 0011](adr/0011-osm-scenery.md).
+one way and on the right the other. Why it works this way: [ADR 0011](adr/0011-osm-scenery.md)
+and [ADR 0019](adr/0019-robust-surroundings-import.md).
 
-> **Status:** tested against recorded and made-up map data only; loading from the real public
-> server has not been tried from the development environment yet.
+### Junctions, traffic lights and town signs
+
+Two options below **Load surroundings from OpenStreetMap**, both on: **Junctions and traffic
+lights**, and **Town signs**. A route whose surroundings were loaded by an older version shows
+none until you choose **Load again** in its details.
+
+- **Junctions:** the side roads leave the road at their real place, side and angle, through
+  roads wider than streets, with the road's name or number on a small plate. Tracks, driveways,
+  cycle paths and footpaths are left out, and so are roads that only pass over or under yours.
+  In a dense street grid the smaller junctions are thinned out.
+- **On the road:** traffic lights with a stop line, zebra crossings, rails with the crossed
+  boards, a roundabout sign.
+- **Town signs:** a yellow sign with the name where the road enters a place, and the same name
+  struck through where it leaves. They stand at the mapped town limit where there is one,
+  otherwise at the edge of the built-up area, which is an estimate.
+- **Green wave:** the lights change, and always turn green in time for you. Often a light is
+  green long before you get there, sometimes it turns just as you arrive. It never shows red as
+  you pass and never slows you down; it has no effect on the trainer, the distance or the
+  recording. After three in a row the scene says "Green wave ×3". Every rider sees their own
+  lights, and nothing about them is sent in a group ride. With **Ride the green wave** off they
+  simply stay green.
+
+The road view rounds off sharp corners, so a turn into another road looks like a bend. Level
+crossings are always open. The side view does not show any of this.
+
+> **Status:** tested against made-up map data and a pretend server only. Loading from the real
+> public servers, the two fallback servers included, has not been tried from the development
+> environment yet.
 
 ## The weather of that day
 

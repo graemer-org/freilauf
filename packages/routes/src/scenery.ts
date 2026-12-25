@@ -11,7 +11,11 @@
 import { cleanText, utf8ByteLength } from './geo';
 
 export const SCENERY_FORMAT = 'freilauf-scenery';
-export const SCENERY_FORMAT_VERSION = 1;
+/**
+ * 2 adds junctions, road features, town exits and unloaded stretches; version 1 files are still
+ * read (without them).
+ */
+export const SCENERY_FORMAT_VERSION = 2;
 /** Required attribution wherever the data is shown (ODbL). */
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -24,6 +28,12 @@ export const MAX_SCENERY_BUILDINGS = 30_000;
 export const MAX_SCENERY_STRETCHES = 20_000;
 export const MAX_SCENERY_PLACES = 400;
 export const MAX_SCENERY_STRUCTURES = 2_000;
+export const MAX_SCENERY_JUNCTIONS = 4_000;
+export const MAX_SCENERY_ROAD_FEATURES = 6_000;
+/** Longest road name kept on a junction (characters). */
+export const MAX_ROAD_NAME = 28;
+/** Roads kept per junction, the one the route goes on along included. */
+export const MAX_JUNCTION_ARMS = 5;
 /** Stretches longer than this are split (keeps the lookups by distance cheap). */
 export const MAX_STRETCH_M = 2_000;
 /** Longest place name kept (characters). */
@@ -59,6 +69,22 @@ export type PlaceKind = (typeof PLACE_KINDS)[number];
 export const STRUCTURE_KINDS = ['bridge', 'tunnel'] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 
+/** Roads that make a junction, largest first; tracks, driveways, cycle and foot paths do not. */
+export const ROAD_CLASSES = [
+  'motorway',
+  'trunk',
+  'primary',
+  'secondary',
+  'tertiary',
+  'unclassified',
+  'residential',
+  'living_street',
+] as const;
+export type RoadClass = (typeof ROAD_CLASSES)[number];
+
+export const ROAD_FEATURE_KINDS = ['signals', 'crossing', 'level_crossing', 'roundabout'] as const;
+export type RoadFeatureKind = (typeof ROAD_FEATURE_KINDS)[number];
+
 /**
  * A building as a box aligned with the road: centre at `alongM` / `offsetM`, `lengthM` along
  * the road, `depthM` across it, `heightM` to the eaves (pitched roofs add on top).
@@ -83,11 +109,69 @@ export interface SceneryStretch<K extends string> {
   farM: number;
 }
 
-/** A town sign at the route's entry into a place. */
+/** A town sign where the route enters a place, or leaves it (`exit`). */
 export interface SceneryPlace {
   name: string;
   kind: PlaceKind;
   /** Where the sign stands (route distance), on the right verge. */
+  alongM: number;
+  exit?: boolean;
+}
+
+/**
+ * A road leaving a junction, other than the one the route arrives on (that one is always
+ * straight behind: ±180°).
+ */
+export interface JunctionArm {
+  /**
+   * Degrees from the direction in which the route arrives, + right, on the roads as they are:
+   * 0 = straight on, 90 = a square right turn.
+   */
+  bearingDeg: number;
+  /** The route goes on along this one. At most one per junction; none where the route ends. */
+  continues: boolean;
+  /**
+   * For drawing it beside the ridden road, which the road view rounds off: degrees from the
+   * route's direction at the junction itself, + right, kept within 30 … 150.
+   */
+  angleDeg: number;
+  widthM: number;
+  /** How far it runs roughly straight (m). */
+  lengthM: number;
+  /** Null when the route goes on where no road is mapped. */
+  road: RoadClass | null;
+  name: string;
+  ref: string;
+}
+
+/**
+ * - t: one road ends at another; - crossing: four or more roads; - fork: two of three roads lie
+ *   close together; - roundabout: `alongM` is the entry, `exitM` further on the route leaves it.
+ */
+export const JUNCTION_KINDS = ['t', 'crossing', 'fork', 'roundabout'] as const;
+export type JunctionKind = (typeof JUNCTION_KINDS)[number];
+
+/** Where another road meets or crosses the ridden one, at grade. */
+export interface SceneryJunction {
+  alongM: number;
+  kind: JunctionKind;
+  /**
+   * How much the route itself turns there (degrees, + right), from its direction well before to
+   * that well after, not rounded off. For a roundabout: from entry to exit.
+   */
+  turnDeg: number;
+  /** Metres from the entry to the exit of a roundabout; 0 otherwise. */
+  exitM: number;
+  /** A through road (tertiary and up) is involved, not only local streets. */
+  major: boolean;
+  /** What a street sign there would say: the other road's name or number, or ''. */
+  name: string;
+  arms: JunctionArm[];
+}
+
+/** Something on the carriageway: traffic lights, a crossing, rails, a roundabout ahead. */
+export interface SceneryRoadFeature {
+  kind: RoadFeatureKind;
   alongM: number;
 }
 
@@ -114,6 +198,11 @@ export interface SceneryModel {
   water: SceneryStretch<WaterKind>[];
   places: SceneryPlace[];
   structures: SceneryStructure[];
+  /** Sorted by alongM. Null when the file was made without them (version 1, or switched off). */
+  junctions: SceneryJunction[] | null;
+  roadFeatures: SceneryRoadFeature[];
+  /** Stretches (m) the import did not get: nothing is known there. Empty when complete. */
+  missing: { fromM: number; toM: number }[];
   /** True when the caps dropped features (a very dense route). */
   truncated: boolean;
 }
@@ -124,6 +213,12 @@ export interface ScenerySummary {
   forestM: number;
   waterM: number;
   places: string[];
+  /** Null when loaded without junctions. */
+  junctions: number | null;
+  signals: number;
+  /** Metres of the route the import did not get (0 = complete). */
+  missingM: number;
+  totalM: number;
   bytes: number;
   fetchedAt: number;
   truncated: boolean;
@@ -142,6 +237,9 @@ export function emptyScenery(routeId: string, totalDistanceM: number, loop: bool
     water: [],
     places: [],
     structures: [],
+    junctions: null,
+    roadFeatures: [],
+    missing: [],
     truncated: false,
   };
 }
@@ -152,7 +250,9 @@ export function sceneryIsEmpty(m: SceneryModel): boolean {
     m.ground.length === 0 &&
     m.water.length === 0 &&
     m.places.length === 0 &&
-    m.structures.length === 0
+    m.structures.length === 0 &&
+    (m.junctions?.length ?? 0) === 0 &&
+    m.roadFeatures.length === 0
   );
 }
 
@@ -169,6 +269,10 @@ export function summarizeScenery(m: SceneryModel, bytes: number): ScenerySummary
     forestM: Math.round(stretchLength(m.ground, 'forest')),
     waterM: Math.round(stretchLength(m.water)),
     places: [...new Set(m.places.map((p) => p.name))].slice(0, 20),
+    junctions: m.junctions?.length ?? null,
+    signals: m.roadFeatures.filter((x) => x.kind === 'signals').length,
+    missingM: m.missing.reduce((n, x) => n + x.toM - x.fromM, 0),
+    totalM: m.totalDistanceM,
     bytes,
     fetchedAt: m.fetchedAt,
     truncated: m.truncated,
@@ -220,8 +324,37 @@ export function encodeScenery(m: SceneryModel): string {
       m1(s.nearM),
       m1(s.farM),
     ]),
-    p: m.places.map((p) => [p.name, kindIndex(PLACE_KINDS, p.kind), m1(p.alongM)]),
+    p: m.places.map((p) => [
+      p.name,
+      kindIndex(PLACE_KINDS, p.kind),
+      m1(p.alongM),
+      ...(p.exit ? [1] : []),
+    ]),
     s: m.structures.map((s) => [kindIndex(STRUCTURE_KINDS, s.kind), m1(s.fromM), m1(s.toM)]),
+    ...(m.junctions
+      ? {
+          j: m.junctions.map((j) => [
+            m1(j.alongM),
+            j.major ? 1 : 0,
+            j.name,
+            kindIndex(JUNCTION_KINDS, j.kind),
+            m1(j.turnDeg),
+            m1(j.exitM),
+            j.arms.map((a) => [
+              m1(a.bearingDeg),
+              a.continues ? 1 : 0,
+              m1(a.angleDeg),
+              dm(a.widthM),
+              m1(a.lengthM),
+              a.road ? kindIndex(ROAD_CLASSES, a.road) : -1,
+              a.name,
+              a.ref,
+            ]),
+          ]),
+        }
+      : {}),
+    x: m.roadFeatures.map((x) => [kindIndex(ROAD_FEATURE_KINDS, x.kind), m1(x.alongM)]),
+    m: m.missing.map((r) => [m1(r.fromM), m1(r.toM)]),
   });
 }
 
@@ -244,7 +377,8 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('not an object');
   const r = raw as Record<string, unknown>;
   if (r.format !== SCENERY_FORMAT) return fail('not a scenery file');
-  if (r.version !== SCENERY_FORMAT_VERSION) return fail(`unsupported version ${String(r.version)}`);
+  if (r.version !== 1 && r.version !== SCENERY_FORMAT_VERSION)
+    return fail(`unsupported version ${String(r.version)}`);
   if (typeof r.routeId !== 'string' || !ID.test(r.routeId)) return fail('bad route id');
   const total = r.totalDistanceM;
   if (typeof total !== 'number' || !Number.isFinite(total) || total <= 0 || total > 1e6)
@@ -323,14 +457,14 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
   if (!water) return fail('bad water');
   const places: SceneryPlace[] = [];
   for (const t of p) {
-    if (!Array.isArray(t) || t.length !== 3) return fail('bad place');
-    const [name, k, along] = t as unknown[];
+    if (!Array.isArray(t) || (t.length !== 3 && t.length !== 4)) return fail('bad place');
+    const [name, k, along, exit] = t as unknown[];
     const kind = isInt(k) ? PLACE_KINDS[k] : undefined;
     if (typeof name !== 'string' || !kind || !isInt(along) || along < lo || along > hi)
       return fail('bad place');
     const clean = cleanText(name, MAX_PLACE_NAME);
     if (!clean) return fail('bad place');
-    places.push({ name: clean, kind, alongM: along });
+    places.push({ name: clean, kind, alongM: along, ...(exit === 1 ? { exit: true } : {}) });
   }
   const structures: SceneryStructure[] = [];
   for (const t of s) {
@@ -339,6 +473,77 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
     const kind = STRUCTURE_KINDS[k!];
     if (!kind || from! < lo || to! > hi || to! <= from!) return fail('bad structure');
     structures.push({ kind, fromM: from!, toM: to! });
+  }
+  const optional = (v: unknown, max: number): unknown[] | null =>
+    v === undefined ? [] : Array.isArray(v) && v.length <= max ? (v as unknown[]) : null;
+  const j = optional(r.j, MAX_SCENERY_JUNCTIONS);
+  const x = optional(r.x, MAX_SCENERY_ROAD_FEATURES);
+  const gaps = optional(r.m, 10_000);
+  if (!j || !x || !gaps) return fail('too many features');
+  const junctions: SceneryJunction[] = [];
+  for (const t of j) {
+    if (!Array.isArray(t) || t.length !== 7) return fail('bad junction');
+    const [along, major, name, k, turnDeg, exitM, list] = t as unknown[];
+    const kind = isInt(k) ? JUNCTION_KINDS[k] : undefined;
+    if (!isInt(along) || along < lo || along > hi || typeof name !== 'string' || !kind)
+      return fail('bad junction');
+    if (!isInt(turnDeg) || Math.abs(turnDeg) > 180 || !isInt(exitM) || exitM < 0 || exitM > 1000)
+      return fail('bad junction');
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_JUNCTION_ARMS)
+      return fail('bad junction');
+    const arms: JunctionArm[] = [];
+    for (const u of list as unknown[]) {
+      if (!Array.isArray(u) || u.length !== 8 || !u.slice(0, 6).every(isInt))
+        return fail('bad junction');
+      const [bearing, on, angle, width, length, cls] = u as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      const [armName, ref] = u.slice(6) as unknown[];
+      const road = cls === -1 ? null : ROAD_CLASSES[cls];
+      if (typeof armName !== 'string' || typeof ref !== 'string' || road === undefined)
+        return fail('bad junction');
+      if (Math.abs(bearing) > 180 || Math.abs(angle) > 180) return fail('bad junction');
+      if (width < 10 || width > 300 || length < 1 || length > 500) return fail('bad junction');
+      arms.push({
+        bearingDeg: bearing,
+        continues: on === 1,
+        angleDeg: angle,
+        widthM: width / 10,
+        lengthM: length,
+        road,
+        name: cleanText(armName, MAX_ROAD_NAME),
+        ref: cleanText(ref, MAX_ROAD_NAME),
+      });
+    }
+    junctions.push({
+      alongM: along,
+      kind,
+      turnDeg,
+      exitM,
+      major: major === 1,
+      name: cleanText(name, MAX_ROAD_NAME),
+      arms,
+    });
+  }
+  const roadFeatures: SceneryRoadFeature[] = [];
+  for (const t of x) {
+    if (!Array.isArray(t) || t.length !== 2 || !t.every(isInt)) return fail('bad road feature');
+    const [k, along] = t as [number, number];
+    const kind = ROAD_FEATURE_KINDS[k];
+    if (!kind || along < lo || along > hi) return fail('bad road feature');
+    roadFeatures.push({ kind, alongM: along });
+  }
+  const missing: { fromM: number; toM: number }[] = [];
+  for (const t of gaps) {
+    if (!Array.isArray(t) || t.length !== 2 || !t.every(isInt)) return fail('bad gap');
+    const [fromM, toM] = t as [number, number];
+    if (fromM < lo || toM > hi || toM <= fromM) return fail('bad gap');
+    missing.push({ fromM, toM });
   }
   const corridor = r.corridorM;
   const fetchedAt = r.fetchedAt;
@@ -359,6 +564,9 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
       water: water.sort((x, y) => x.fromM - y.fromM),
       places: places.sort((x, y) => x.alongM - y.alongM),
       structures: structures.sort((x, y) => x.fromM - y.fromM),
+      junctions: r.j === undefined ? null : junctions.sort((a, b) => a.alongM - b.alongM),
+      roadFeatures: roadFeatures.sort((a, b) => a.alongM - b.alongM),
+      missing: missing.sort((a, b) => a.fromM - b.fromM),
       truncated: r.truncated === true,
     },
   };
@@ -444,6 +652,28 @@ export function forEachBuildingIn(
     const i1 = lowerBound(list, b + 1e-9, (x) => x.alongM);
     if (farFirst) for (let i = i1 - 1; i >= i0; i--) fn(list[i]!, shift);
     else for (let i = i0; i < i1; i++) fn(list[i]!, shift);
+  }
+}
+
+/** Point features (sorted by alongM) in [fromM, toM], unwrapped on a loop, with the lap shift. */
+export function forEachPointIn<T extends { alongM: number }>(
+  list: readonly T[],
+  m: Pick<SceneryModel, 'loop' | 'totalDistanceM'>,
+  fromM: number,
+  toM: number,
+  fn: (p: T, atM: number) => void,
+): void {
+  if (list.length === 0 || toM < fromM) return;
+  const total = m.totalDistanceM;
+  const wrap = m.loop && total > 0;
+  const last = wrap ? Math.floor(toM / total) : 0;
+  for (let lap = wrap ? Math.floor(fromM / total) : 0; lap <= last; lap++) {
+    const shift = lap * total;
+    for (let i = lowerBound(list, fromM - shift, (p) => p.alongM); i < list.length; i++) {
+      const at = list[i]!.alongM + shift;
+      if (at > toM) break;
+      fn(list[i]!, at);
+    }
   }
 }
 

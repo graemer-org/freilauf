@@ -6,15 +6,28 @@
  */
 import { decodeScenery, MAX_SCENERY_BYTES } from '@freilauf/routes';
 import { overpassBody } from '@freilauf/routes';
-import type { OverpassReply, SceneryFileInfo } from '../../desktop/src/shared/contract';
+import type {
+  OverpassReply,
+  SceneryFileInfo,
+  SceneryPartInfo,
+} from '../../desktop/src/shared/contract';
 import { isOverpassUrl, isWeatherArchiveUrl } from '../../desktop/src/main/settings';
-import { done, openRideDatabase, request, SCENERY } from './idbRideStore';
+import { done, openRideDatabase, request, SCENERY, SCENERY_PARTS } from './idbRideStore';
 
 export interface SceneryRecordStore {
   get(routeId: string): Promise<string | null>;
   put(routeId: string, text: string): Promise<void>;
   delete(routeId: string): Promise<void>;
   list(): Promise<SceneryFileInfo[]>;
+  listParts(routeId: string): Promise<SceneryPartInfo[]>;
+  getPart(routeId: string, key: string): Promise<string | null>;
+  putPart(routeId: string, key: string, text: string): Promise<void>;
+  deleteParts(routeId: string): Promise<void>;
+}
+
+interface PartRecord extends SceneryPartInfo {
+  routeId: string;
+  text: string;
 }
 
 function validated(routeId: string, text: string): void {
@@ -39,6 +52,20 @@ export class MemorySceneryStore implements SceneryRecordStore {
   }
   async list(): Promise<SceneryFileInfo[]> {
     return [...this.#map].map(([routeId, text]) => ({ routeId, bytes: text.length }));
+  }
+
+  readonly #parts = new Map<string, PartRecord>();
+  async listParts(routeId: string): Promise<SceneryPartInfo[]> {
+    return [...this.#parts.values()].filter((p) => p.routeId === routeId);
+  }
+  async getPart(routeId: string, key: string): Promise<string | null> {
+    return this.#parts.get(`${routeId}/${key}`)?.text ?? null;
+  }
+  async putPart(routeId: string, key: string, text: string): Promise<void> {
+    this.#parts.set(`${routeId}/${key}`, { routeId, key, text, savedAt: Date.now() });
+  }
+  async deleteParts(routeId: string): Promise<void> {
+    for (const p of await this.listParts(routeId)) this.#parts.delete(`${routeId}/${p.key}`);
   }
 }
 
@@ -74,6 +101,34 @@ export class IndexedDbSceneryStore implements SceneryRecordStore {
     }[];
     return all.map((r) => ({ routeId: r.routeId, bytes: r.text.length }));
   }
+
+  /** Every part of a route: keys are [routeId, key]. */
+  #partsOf = (routeId: string): IDBKeyRange => IDBKeyRange.bound([routeId], [routeId, []]);
+
+  async listParts(routeId: string): Promise<SceneryPartInfo[]> {
+    const tx = (await this.#db).transaction(SCENERY_PARTS, 'readonly');
+    const all = (await request(
+      tx.objectStore(SCENERY_PARTS).getAll(this.#partsOf(routeId)),
+    )) as PartRecord[];
+    return all.map(({ key, savedAt }) => ({ key, savedAt }));
+  }
+  async getPart(routeId: string, key: string): Promise<string | null> {
+    const tx = (await this.#db).transaction(SCENERY_PARTS, 'readonly');
+    const rec = (await request(tx.objectStore(SCENERY_PARTS).get([routeId, key]))) as
+      PartRecord | undefined;
+    return rec?.text ?? null;
+  }
+  async putPart(routeId: string, key: string, text: string): Promise<void> {
+    const tx = (await this.#db).transaction(SCENERY_PARTS, 'readwrite');
+    const rec: PartRecord = { routeId, key, text, savedAt: Date.now() };
+    tx.objectStore(SCENERY_PARTS).put(rec);
+    await done(tx);
+  }
+  async deleteParts(routeId: string): Promise<void> {
+    const tx = (await this.#db).transaction(SCENERY_PARTS, 'readwrite');
+    tx.objectStore(SCENERY_PARTS).delete(this.#partsOf(routeId));
+    await done(tx);
+  }
 }
 
 /** The subset of fetch used for Overpass (POST) and the weather archive (GET). */
@@ -86,14 +141,34 @@ export type BrowserFetch = (
   text(): Promise<string>;
 }>;
 
-export const BROWSER_OVERPASS_TIMEOUT_MS = 150_000;
+export const BROWSER_OVERPASS_TIMEOUT_MS = 120_000;
 
-/** Overpass from the page: one AbortController per request id. */
-export function browserOverpass(fetchFn: BrowserFetch, endpoint: () => string) {
+/**
+ * Overpass from the page: one AbortController per request id. `server` is a place in the list
+ * the settings lead to (`overpassServers`), as on the desktop.
+ */
+export function browserOverpass(fetchFn: BrowserFetch, servers: () => readonly string[]) {
   const inFlight = new Map<string, AbortController>();
   return {
-    async query(requestId: string, query: string): Promise<OverpassReply> {
-      const url = endpoint();
+    /** The server's status page: when this address may ask again ('' when it does not say). */
+    async status(server = 0): Promise<string> {
+      const url = servers()[server];
+      if (!isOverpassUrl(url)) return '';
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15_000);
+      try {
+        const res = await fetchFn(url.replace(/\/interpreter\/?$/, '/status'), {
+          method: 'GET',
+          headers: {},
+          signal: ctl.signal,
+        });
+        return res.status === 200 ? (await res.text()).slice(0, 10_000) : '';
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async query(requestId: string, query: string, server = 0): Promise<OverpassReply> {
+      const url = servers()[server];
       if (!isOverpassUrl(url)) throw new Error('No valid map server address is set.');
       inFlight.get(requestId)?.abort();
       const ctl = new AbortController();

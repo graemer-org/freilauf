@@ -23,6 +23,7 @@ import type {
   Settings,
   WatchRelayStatus,
 } from '../../shared/contract';
+import { DEFAULT_SETTINGS } from '../../shared/contract';
 import { WebBluetoothTransport } from '../ble/webBluetoothTransport';
 import { connectErrorNotice } from '../core/connectError';
 import {
@@ -64,7 +65,7 @@ import {
   normalizeEpisodeOptions,
 } from '@freilauf/workouts';
 import { WorkoutLibrary } from '../core/workoutLibrary';
-import type { RouteTrack, SceneryModel, WindProfile } from '@freilauf/routes';
+import type { RouteTrack, SceneryFeatures, SceneryModel, WindProfile } from '@freilauf/routes';
 import {
   DEFAULT_WEATHER_START,
   formatWeatherSpan,
@@ -72,7 +73,7 @@ import {
   weatherDayLabel,
   windConditionsKey,
 } from '@freilauf/routes';
-import { matchTrackToRoute, routeBaseId } from '@freilauf/routes';
+import { matchTrackToRoute, overpassServers, routeBaseId } from '@freilauf/routes';
 import type { GhostTrace, RecordedRide } from '@freilauf/session';
 import { decodeFitTrack, downsampleTrace, rideGhost, rideRouteInfo } from '@freilauf/session';
 import type { GhostCandidate, GhostResult } from '../core/ghost';
@@ -86,7 +87,11 @@ import {
 import { RouteLibrary } from '../core/routeLibrary';
 import type { RouteEntry, RouteImportResult } from '../core/routeLibrary';
 import { decodeSharedRoutes, shareRouteInGroup } from '../core/routeSharing';
-import { SceneryService, type SceneryStatus } from '../core/sceneryService';
+import {
+  type SceneryQueueTuning,
+  SceneryService,
+  type SceneryStatus,
+} from '../core/sceneryService';
 import { WeatherService, type WeatherStatus } from '../core/weatherService';
 import type { ImportResult, KeyValueStorage, WorkoutEntry } from '../core/workoutLibrary';
 import { CommunityService } from '../core/communityService';
@@ -119,7 +124,7 @@ import type {
 import { DEFAULT_COMPANION_URL, DEFAULT_RELAY_URLS } from '@freilauf/p2p';
 
 export type { RouteEntry, RouteImportResult } from '../core/routeLibrary';
-export type { SceneryStatus } from '../core/sceneryService';
+export type { SceneryJobStatus, SceneryStatus } from '../core/sceneryService';
 export type { WeatherStatus } from '../core/weatherService';
 export type { RideBest, RideSummary } from './rideSummary';
 export type { CompanionView } from './companionService';
@@ -469,8 +474,8 @@ export interface AppOptions {
   now?: () => number;
   /** "Test connection" for a signalling server (tests). Default: a real WebSocket probe. */
   probeSignalling?: (url: string) => Promise<ProbeResult>;
-  /** Scenery fetch tuning (tests: no pauses or backoff). */
-  sceneryFetch?: Partial<import('@freilauf/routes').FetchSceneryOptions>;
+  /** Pacing of the scenery import queue (tests: no pauses or backoff). */
+  sceneryQueue?: SceneryQueueTuning;
   /** Weather fetch tuning (tests: no pauses or backoff, a fixed clock). */
   weatherFetch?: Partial<import('@freilauf/routes').FetchWeatherOptions>;
   /** Circles' meeting points and ride rooms (docs/companion.md). Default: none (offline). */
@@ -658,11 +663,20 @@ export class App {
         this.store.setState({ scenery });
         // Loaded (or removed) for the selected route: the scenes pick it up.
         const id = this.store.getState().selectedRouteId;
-        if (id && (scenery[id]?.state ?? 'none') !== (this.#sceneryShown ?? 'none'))
+        if (id && (scenery[id]?.stored?.rev ?? 0) !== this.#sceneryShown)
           void this.#refreshRouteScenery();
       },
       onNotice: (kind, message) => this.notify(kind, message),
-      ...(options.sceneryFetch ? { fetchOptions: options.sceneryFetch } : {}),
+      storage,
+      track: (id) => {
+        const found = this.#routes.get(id);
+        return found?.entry.source === 'imported' ? found.track : null;
+      },
+      servers: () => {
+        const s = this.store.getState().settings?.scenery ?? DEFAULT_SETTINGS.scenery;
+        return overpassServers(s.overpassUrl, s.useFallbackServers);
+      },
+      ...(options.sceneryQueue ? { tuning: options.sceneryQueue } : {}),
     });
     this.#weather = new WeatherService({
       api: api.weather,
@@ -742,6 +756,7 @@ export class App {
         this.store.setState({ settings: next });
         this.#community.setDisplayName(next.rider.name);
         this.#controller?.updateSettings(next);
+        this.#scenery.serversChanged();
         this.#refreshRouteWind();
         void this.#refreshGhost();
       }),
@@ -755,6 +770,9 @@ export class App {
 
     this.#timer = setInterval(() => {
       this.#controller?.tick();
+      // Imports rest while a ride is on (docs/adr/0019).
+      const riding = this.#controller?.rideState;
+      this.#scenery.setHeld(riding === 'riding' || riding === 'paused');
       this.#tickDiagnostics();
       this.#refreshPeers(); // "connecting" turns into "trouble" after a while
       this.#community.tick(); // no-op until the minute changes
@@ -1382,17 +1400,16 @@ export class App {
 
   // ───────────── scenery along routes (docs/adr/0011-osm-scenery.md) ─────────────
 
-  /** The scenery state last handed to the scenes ('ready' or 'none'), for onStatus. */
-  #sceneryShown: SceneryStatus['state'] | null = null;
+  /** Which revision of the selected route's scenery the scenes have (0 = none), for onStatus. */
+  #sceneryShown = 0;
 
   /** Loads the selected route's stored scenery for the scenes (never fetches). */
   async #refreshRouteScenery(): Promise<void> {
     const token = ++this.#sceneryToken;
     const id = this.store.getState().selectedRouteId;
-    const status = id ? this.#scenery.status(id) : null;
-    this.#sceneryShown = status?.state ?? null;
-    if (!id || status?.state !== 'ready') {
-      if (status?.state === 'loading' || status?.state === 'queued') return; // keep the old one
+    const stored = id ? this.#scenery.status(id).stored : null;
+    this.#sceneryShown = stored?.rev ?? 0;
+    if (!id || !stored) {
       if (this.store.getState().routeScenery) this.store.setState({ routeScenery: null });
       return;
     }
@@ -1408,18 +1425,26 @@ export class App {
   }
 
   /**
-   * Loads the surroundings of an imported route from the map server once and stores them
-   * (the rider asked for it: on import or in the route's details). Built-in routes have none.
+   * Imports the surroundings of an imported route in the background and stores them (the rider
+   * asked for it: on import or in the route's details). Built-in routes have none.
    */
-  loadScenery(id: string): boolean {
+  loadScenery(id: string, features?: SceneryFeatures): boolean {
     const found = this.#routes.get(id);
     if (!found || found.entry.source !== 'imported') return false;
-    this.#scenery.load(found.track);
+    this.#scenery.load(found.track, features);
     return true;
   }
 
   cancelScenery(id: string): void {
     this.#scenery.cancel(id);
+  }
+
+  pauseScenery(id: string): void {
+    this.#scenery.pause(id);
+  }
+
+  resumeScenery(id: string): void {
+    this.#scenery.resume(id);
   }
 
   async removeScenery(id: string): Promise<void> {
@@ -1478,7 +1503,7 @@ export class App {
     text: string,
     fileName?: string,
     options: {
-      scenery?: boolean;
+      scenery?: boolean | SceneryFeatures;
       weather?: boolean;
       weatherDay?: { date: string; time?: string };
     } = {},
@@ -1513,7 +1538,8 @@ export class App {
     // A re-import of the selected route replaces its track (for the next ride).
     if (this.store.getState().selectedRouteId === entry.id) this.selectRoute(entry.id);
     // Only when the rider ticked "Load surroundings" (off by default).
-    if (options.scenery === true) this.loadScenery(entry.id);
+    if (options.scenery)
+      this.loadScenery(entry.id, options.scenery === true ? undefined : options.scenery);
     // Only when the rider ticked "Load the weather of that day" (off by default): the
     // recorded day if the file has times, else the day chosen next to the option.
     let weather: string | undefined;
@@ -1538,7 +1564,7 @@ export class App {
     if (this.#routes.remove(id)) {
       this.#logger.log('info', 'routes', 'route deleted', { id });
       this.store.setState({ routes: this.#routes.list() });
-      if (this.#scenery.status(id).state !== 'none') void this.#scenery.remove(id);
+      void this.#scenery.remove(id);
       if (this.#weather.status(id).state !== 'none') this.#weather.remove(id);
     }
   }

@@ -264,6 +264,13 @@ export interface ScenerySettings {
    * (localhost / 127.0.0.1 / [::1]) for an own server. Default: the public main instance.
    */
   overpassUrl: string;
+  /**
+   * While that server is busy, ask the other well-known public ones (OVERPASS_FALLBACK_URLS in
+   * packages/routes). Only together with a public server; an own server stays the only one.
+   */
+  useFallbackServers: boolean;
+  /** Traffic lights turn green for the rider (off: they just stay green). Never slows anyone. */
+  greenWave: boolean;
 }
 
 export const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
@@ -383,7 +390,12 @@ export const DEFAULT_SETTINGS: Settings = {
   ride: { countdownS: 3, powerSmoothingS: 3 },
   watchRelay: DEFAULT_WATCH_RELAY,
   ghost: { enabled: true, sources: {} },
-  scenery: { enabled: true, overpassUrl: DEFAULT_OVERPASS_URL },
+  scenery: {
+    enabled: true,
+    overpassUrl: DEFAULT_OVERPASS_URL,
+    useFallbackServers: true,
+    greenWave: true,
+  },
   weather: { archiveUrl: DEFAULT_WEATHER_ARCHIVE_URL, rideWithWind: {} },
   episode: DEFAULT_EPISODE,
 };
@@ -760,11 +772,14 @@ export interface FreilaufApi {
    */
   scenery: {
     /**
-     * Sends one Overpass query (POST) to the endpoint in Settings.scenery.overpassUrl and
-     * returns the answer. `requestId` lets `cancelOverpass` abort it. Rejects on a network
-     * failure, a timeout or a refused endpoint.
+     * Sends one Overpass query (POST) and returns the answer. `server` is a place in the list
+     * the host makes from the settings itself (`overpassServers`; 0 = the configured one): no
+     * other address can be asked. `requestId` lets `cancelOverpass` abort it. Rejects on a
+     * network failure, a timeout or a refused endpoint.
      */
-    overpass(requestId: string, query: string): Promise<OverpassReply>;
+    overpass(requestId: string, query: string, server: number): Promise<OverpassReply>;
+    /** The same server's `/api/status` page (when may this computer ask again?). */
+    overpassStatus(requestId: string, server: number): Promise<string>;
     cancelOverpass(requestId: string): void;
     /** The stored scenery text of a route, or null. */
     load(routeId: string): Promise<string | null>;
@@ -773,6 +788,11 @@ export interface FreilaufApi {
     remove(routeId: string): Promise<void>;
     /** Routes with stored scenery and its size. */
     list(): Promise<SceneryFileInfo[]>;
+    /** Answers of an import that is not complete yet, one text per section of the route. */
+    listParts(routeId: string): Promise<SceneryPartInfo[]>;
+    loadPart(routeId: string, key: string): Promise<string | null>;
+    savePart(routeId: string, key: string, text: string): Promise<void>;
+    removeParts(routeId: string): Promise<void>;
   };
 
   /**
@@ -854,6 +874,11 @@ export interface OverpassReply {
 export interface SceneryFileInfo {
   routeId: string;
   bytes: number;
+}
+
+export interface SceneryPartInfo {
+  key: string;
+  savedAt: number;
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';

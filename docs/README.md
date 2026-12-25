@@ -62,6 +62,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0015](adr/0015-web-push-without-backend.md)     | Notifications via Web Push with the rider's app as server; circle VAPID key; allowlist |
 | [0016](adr/0016-public-riding-now-board.md)      | "Riding now": anonymous public board as signed Nostr events on public relays           |
 | [0017](adr/0017-ride-recap-block.md)             | The ride recap block for Freilauf Wrap: optional versioned counters, names, FIT        |
+| [0018](adr/0019-robust-surroundings-import.md)   | Surroundings import as a background queue, fallback servers, junctions, green wave     |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

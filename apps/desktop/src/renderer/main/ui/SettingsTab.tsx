@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { OVERPASS_FALLBACK_URLS, serverHost } from '@freilauf/routes';
 import type { OverlayTile, StatId } from '../../../shared/contract';
 import {
   ALL_STATS,
@@ -450,8 +451,15 @@ function ScenerySettings() {
         label="Show surroundings"
         testId="settings-scenery-enabled"
         checked={scenery.enabled}
-        hint="Draw the buildings, woods, fields and water stored with a route in the ride scene. Loading them is a choice per route, in the route library."
+        hint="Draw the buildings, woods, fields and water, junctions and town signs stored with a route in the ride scene. Loading them is a choice per route, in the route library."
         onChange={(enabled) => void app.updateSettings({ scenery: { enabled } })}
+      />
+      <Toggle
+        label="Ride the green wave"
+        testId="settings-scenery-green-wave"
+        checked={scenery.greenWave}
+        hint="Traffic lights along the road change, and turn green just in time for you. Off: they stay green. They never slow you down either way."
+        onChange={(greenWave) => void app.updateSettings({ scenery: { greenWave } })}
       />
       <TextField
         label="Map server for surroundings"
@@ -466,6 +474,15 @@ function ScenerySettings() {
         errorText="Enter an https:// address (or http://localhost for a server on this computer)."
         hint={`An Overpass API address; empty = the public server (${DEFAULT_OVERPASS_URL}). Data © OpenStreetMap contributors.`}
         onCommit={(overpassUrl) => void app.updateSettings({ scenery: { overpassUrl } })}
+      />
+      <Toggle
+        label="Use fallback map servers when the first one is busy"
+        testId="settings-scenery-fallback"
+        checked={scenery.useFallbackServers}
+        hint={`Then the public servers ${OVERPASS_FALLBACK_URLS.map(serverHost).join(' and ')} are asked. Your own map server above is always the only one asked.`}
+        onChange={(useFallbackServers) =>
+          void app.updateSettings({ scenery: { useFallbackServers } })
+        }
       />
     </>
   );

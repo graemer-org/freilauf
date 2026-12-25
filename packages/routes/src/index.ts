@@ -62,9 +62,15 @@ export type {
   DecodeSceneryResult,
   GroundKind,
   PlaceKind,
+  JunctionArm,
+  JunctionKind,
+  RoadClass,
+  RoadFeatureKind,
   SceneryBuilding,
+  SceneryJunction,
   SceneryModel,
   SceneryPlace,
+  SceneryRoadFeature,
   SceneryStretch,
   SceneryStructure,
   ScenerySummary,
@@ -89,6 +95,7 @@ export {
   emptyScenery,
   encodeScenery,
   forEachBuildingIn,
+  forEachPointIn,
   forEachStretchIn,
   lowerBound,
   sceneryIsEmpty,
@@ -102,17 +109,28 @@ export type {
   OsmTags,
   OverpassParseResult,
   SceneryChunk,
+  SceneryFeatures,
+  SceneryPart,
 } from './overpass';
 export {
   DEFAULT_OVERPASS_URL,
+  DEFAULT_SCENERY_FEATURES,
+  MAX_PART_CHARS,
+  OVERPASS_FALLBACK_URLS,
   OVERPASS_TIMEOUT_S,
+  PART_KEY,
   OVERPASS_USER_AGENT,
   coveredSamples,
+  decodePart,
+  encodePart,
   overpassBody,
   overpassQuery,
+  overpassServers,
   parseOverpassJson,
   routeXY,
   sceneryChunks,
+  serverHost,
+  uncoveredStretches,
 } from './overpass';
 
 export type { SceneryBuildOptions } from './sceneryBuild';
@@ -128,20 +146,23 @@ export {
 
 export type {
   CancelSignal,
-  FetchSceneryOptions,
-  FetchSceneryResult,
   OverpassResponse,
-  OverpassTransport,
-  SceneryProgress,
+  OverpassVerdict,
+  ServerPoolOptions,
 } from './sceneryFetch';
 export {
   CancelSource,
   CancelledError,
   cancellableSleep,
-  fetchScenery,
+  ServerPool,
   isRetryableStatus,
+  judgeAnswer,
+  slotWaitS,
   untilCancelled,
 } from './sceneryFetch';
+
+export type { Collector, SceneryLayer, SceneryLayerId } from './sceneryLayers';
+export { ChunkList, SCENERY_LAYERS, isSceneryLayerId } from './sceneryLayers';
 
 export type { RouteTimes } from './times';
 export {

@@ -10,10 +10,14 @@
  */
 import {
   forEachBuildingIn,
+  forEachPointIn,
   forEachStretchIn,
   type GroundKind,
   type SceneryBuilding,
+  type SceneryJunction,
   type SceneryModel,
+  type SceneryPlace,
+  type SceneryRoadFeature,
   type SceneryStretch,
   type WaterKind,
 } from '@freilauf/routes';
@@ -26,6 +30,9 @@ import {
   type ScreenPoint,
   type Viewport,
 } from './roadMath';
+
+/** Junctions, lights and signs are drawn up to this far ahead (m). */
+export const ROADSIDE_FAR_M = 420;
 
 export interface SceneryLimits {
   maxBuildings: number;
@@ -74,11 +81,82 @@ export interface VisibleStretch<K extends string> {
   to: number;
 }
 
+/**
+ * A side road in the road's own frame: a strip whose centre is at `atM + slope × distance` from
+ * the road's centre, so that it can be cut at any road segment.
+ */
+export interface PlacedArm {
+  atM: number;
+  side: 1 | -1;
+  /** Metres along the road per metre away from it. */
+  slope: number;
+  /** Half its width, measured along the road. */
+  halfM: number;
+  /** How far away from the road's centre it is drawn. */
+  reachM: number;
+  major: boolean;
+}
+
+export interface VisiblePoint<T> {
+  p: T;
+  /** Unwrapped route distance. */
+  at: number;
+}
+
+/**
+ * The side roads of a junction. The arm the route goes on along is the ridden road itself; a
+ * roundabout is announced by its sign.
+ */
+export function placeArms(j: SceneryJunction, atM: number): PlacedArm[] {
+  if (j.kind === 'roundabout') return [];
+  const sides = j.arms.filter((a) => !a.continues);
+  return sides.map((a) => {
+    const rad = (Math.abs(a.angleDeg) * Math.PI) / 180;
+    const sin = Math.max(0.3, Math.sin(rad));
+    return {
+      atM,
+      side: a.angleDeg >= 0 ? 1 : -1,
+      slope: Math.cos(rad) / sin,
+      halfM: a.widthM / 2 / sin,
+      reachM: Math.max(ROAD.halfWidthM + 6, a.lengthM * sin),
+      major: j.major,
+    };
+  });
+}
+
+/** The part of a convex polygon (pairs of route distance, lateral) with from ≤ distance ≤ to. */
+export function cutAlong(poly: readonly number[], from: number, to: number): number[] {
+  const half = (pts: readonly number[], limit: number, keep: 1 | -1): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < pts.length; i += 2) {
+      const j = (i + 2) % pts.length;
+      const s0 = pts[i]!;
+      const s1 = pts[j]!;
+      const in0 = (s0 - limit) * keep >= 0;
+      const in1 = (s1 - limit) * keep >= 0;
+      if (in0) out.push(s0, pts[i + 1]!);
+      if (in0 !== in1) {
+        const t = (limit - s0) / (s1 - s0);
+        out.push(limit, pts[i + 1]! + (pts[j + 1]! - pts[i + 1]!) * t);
+      }
+    }
+    return out;
+  };
+  const a = half(poly, from, 1);
+  return a.length < 6 ? [] : half(a, to, -1);
+}
+
 /** What the road view draws of the scenery this frame (reused between frames). */
 export class SceneryFrame {
   readonly buildings: PlacedBuilding[] = [];
   readonly ground: VisibleStretch<GroundKind>[] = [];
   readonly water: VisibleStretch<WaterKind>[] = [];
+  readonly junctions: VisiblePoint<SceneryJunction>[] = [];
+  readonly arms: PlacedArm[] = [];
+  readonly features: VisiblePoint<SceneryRoadFeature>[] = [];
+  readonly places: VisiblePoint<SceneryPlace>[] = [];
+  /** Stretches nothing is loaded for (yet): the plain roadside there. */
+  readonly missing: { from: number; to: number }[] = [];
   /** Buildings before the budget cut (for tests and the data-buildings hook). */
   candidates = 0;
   /**
@@ -104,6 +182,54 @@ export class SceneryFrame {
     return best ? best.s.kind : null;
   }
 
+  /** Whether a side road runs there (with a margin): nothing may stand on it. */
+  onSideRoad(s: number, lateralM: number, marginM = 1): boolean {
+    const away = Math.abs(lateralM);
+    return this.arms.some(
+      (a) =>
+        a.side > 0 === lateralM > 0 &&
+        away <= a.reachM &&
+        Math.abs(s - a.atM - a.slope * away) < a.halfM + marginM,
+    );
+  }
+
+  /**
+   * Calls `fn` for the parts of [from, to] that no side road takes up at `lateralM` from the
+   * road's centre.
+   */
+  clearOfSideRoads(
+    from: number,
+    to: number,
+    lateralM: number,
+    marginM: number,
+    fn: (from: number, to: number) => void,
+  ): void {
+    let at = from;
+    const away = Math.abs(lateralM);
+    // Arms come in order of the junctions, and the gaps of one junction may overlap.
+    for (const a of this.arms) {
+      if (a.side > 0 !== lateralM > 0 || away > a.reachM) continue;
+      const c = a.atM + a.slope * away;
+      const g0 = c - a.halfM - marginM;
+      const g1 = c + a.halfM + marginM;
+      if (g1 <= at || g0 >= to) continue;
+      if (g0 > at) fn(at, g0);
+      at = Math.max(at, g1);
+    }
+    if (at < to) fn(at, to);
+  }
+
+  /** A tree there would hide a sign or a traffic light on the right verge. */
+  hidesSign(s: number, lateralM: number): boolean {
+    if (lateralM < 0 || lateralM > 12) return false;
+    const near = (x: { at: number }): boolean => s > x.at - 50 && s < x.at + 2;
+    return this.places.some(near) || this.features.some((x) => x.p.kind !== 'crossing' && near(x));
+  }
+
+  missingAt(s: number): boolean {
+    return this.missing.some((r) => s >= r.from && s <= r.to);
+  }
+
   occupiedAt(s: number, side: 1 | -1): boolean {
     const slot = Math.floor((s - this.fromM) / 10);
     if (slot < 0 || 2 * slot + 1 >= this.occupied.length) return false;
@@ -114,6 +240,11 @@ export class SceneryFrame {
     this.buildings.length = 0;
     this.ground.length = 0;
     this.water.length = 0;
+    this.junctions.length = 0;
+    this.arms.length = 0;
+    this.features.length = 0;
+    this.places.length = 0;
+    this.missing.length = 0;
     this.candidates = 0;
     this.occupied.fill(0);
   }
@@ -141,6 +272,25 @@ export class SceneryFrame {
     forEachStretchIn(model.water, model, d - 5, sMax, (s, shift) => {
       this.water.push({ s, from: s.fromM + shift, to: s.toM + shift });
     });
+    // Just behind the camera's near edge too: a side road is still in view while passing it.
+    const far = Math.min(sMax, d + ROADSIDE_FAR_M);
+    if (model.junctions)
+      forEachPointIn(model.junctions, model, d - 60, far, (p, at) => {
+        this.junctions.push({ p, at });
+        this.arms.push(...placeArms(p, at));
+      });
+    forEachPointIn(model.roadFeatures, model, d - 5, far, (p, at) => {
+      this.features.push({ p, at });
+    });
+    forEachPointIn(model.places, model, sMin, far, (p, at) => {
+      this.places.push({ p, at });
+    });
+    const total = model.totalDistanceM;
+    for (const r of model.missing) {
+      const lap = model.loop && total > 0 ? Math.floor(d / total) * total : 0;
+      for (const shift of model.loop ? [lap, lap + total] : [0])
+        this.missing.push({ from: r.fromM + shift, to: r.toM + shift });
+    }
     const sp = this.#sp;
     const sq = this.#sq;
     const margin = vp.width * 0.1;

@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
-import { normalizeRouteStart } from '@freilauf/routes';
+import { normalizeRouteStart, type SceneryFeatures } from '@freilauf/routes';
 import { chalkRouteId } from '@freilauf/p2p';
 import { ChalkComposer, ChalkList } from './ChalkUi';
 import { useCompanion } from './CheerUi';
@@ -593,7 +593,7 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   // Off by default every time the library opens: loading surroundings is a choice per import.
-  const [withScenery, setWithScenery] = useState(false);
+  const [withScenery, setWithScenery] = useState<SceneryFeatures | null>(null);
   // The same for the weather of that day (and the day for files without times).
   const [withWeather, setWithWeather] = useState(false);
   const [weatherDay, setWeatherDay] = useState<WeatherDay>(EMPTY_WEATHER_DAY);
@@ -612,7 +612,7 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
 
   const importFiles = async (files: readonly File[]): Promise<void> => {
     const out = await importRouteFiles(actions, files, () => ++key.current, {
-      scenery: withScenery,
+      scenery: withScenery ?? false,
       weather: withWeather,
       ...(withWeather && weatherDay.date ? { weatherDay } : {}),
     });
@@ -678,7 +678,7 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
             Import GPX…
           </button>
         </div>
-        <SceneryImportOption checked={withScenery} onChange={setWithScenery} />
+        <SceneryImportOption value={withScenery} onChange={setWithScenery} />
         <WeatherImportOption
           checked={withWeather}
           onChange={setWithWeather}

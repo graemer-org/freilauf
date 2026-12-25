@@ -50,6 +50,11 @@ export const IPC = {
   scenerySave: 'scenery:save',
   sceneryRemove: 'scenery:remove',
   sceneryList: 'scenery:list',
+  sceneryOverpassStatus: 'scenery:overpass-status',
+  sceneryListParts: 'scenery:list-parts',
+  sceneryLoadPart: 'scenery:load-part',
+  scenerySavePart: 'scenery:save-part',
+  sceneryRemoveParts: 'scenery:remove-parts',
 
   weatherArchive: 'weather:archive',
   weatherCancel: 'weather:cancel',

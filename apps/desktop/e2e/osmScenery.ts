@@ -22,7 +22,8 @@ export const ISAR_GPX = path.join(fixtures, 'isar-ursprung.gpx');
 
 export interface FakeOverpass {
   url: string;
-  requests: { userAgent: string; contentType: string; body: string }[];
+  /** The queries, in order, with the HTTP status each one was answered with. */
+  requests: { userAgent: string; contentType: string; body: string; status: number }[];
   close(): Promise<void>;
 }
 
@@ -34,12 +35,19 @@ export async function fakeOverpass(status: () => number = () => 200): Promise<Fa
     let data = '';
     req.on('data', (c: Buffer) => (data += c.toString('utf8')));
     req.on('end', () => {
+      if (req.method === 'GET' && req.url === '/api/status') {
+        res
+          .writeHead(200, { 'content-type': 'text/plain' })
+          .end('Rate limit: 2\n2 slots available now.\n');
+        return;
+      }
+      const s = status();
       requests.push({
         userAgent: String(req.headers['user-agent'] ?? ''),
         contentType: String(req.headers['content-type'] ?? ''),
         body: data,
+        status: s,
       });
-      const s = status();
       if (req.method !== 'POST' || !req.url?.startsWith('/api/interpreter') || s !== 200) {
         res.writeHead(req.method === 'POST' ? s : 405, { 'retry-after': '1' }).end('busy');
         return;
