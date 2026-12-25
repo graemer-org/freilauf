@@ -8,5 +8,7 @@ export default defineConfig({
       'apps/*/src/**/*.test.ts',
     ],
     environment: 'node',
+    // Signing and key derivation are slow when all files run in parallel.
+    testTimeout: 20_000,
   },
 });
