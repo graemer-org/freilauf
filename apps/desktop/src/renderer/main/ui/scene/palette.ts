@@ -132,6 +132,14 @@ export interface ScenePalette {
   waterLine: string;
   townSign: string;
   townSignInk: string;
+  /** Traffic lights: housing, a lamp that is off, and the three lamps. */
+  lamp: string;
+  lampOff: string;
+  lampRed: string;
+  lampAmber: string;
+  lampGreen: string;
+  /** The panel of a sign that takes something back (the end of a town) and its stroke. */
+  signEnd: string;
 }
 
 const FALLBACK_LIGHT = {
@@ -265,5 +273,11 @@ function sceneryTones(surface: Rgb, ink: Rgb, water: Rgb, mud: Rgb, dark: boolea
     waterLine: css(mix(field, water, dark ? 0.6 : 0.5)),
     townSign: css(mix(surface, { r: 236, g: 196, b: 60, a: 1 }, dark ? 0.5 : 0.62)),
     townSignInk: css(dark ? surface : ink),
+    lamp: css(dark ? mix(surface, ink, 0.1) : mix(ink, surface, 0.18)),
+    lampOff: css(dark ? mix(surface, ink, 0.24) : mix(ink, surface, 0.36)),
+    lampRed: css({ r: 226, g: 74, b: 62, a: 1 }),
+    lampAmber: css({ r: 240, g: 174, b: 52, a: 1 }),
+    lampGreen: css({ r: 66, g: 190, b: 112, a: 1 }),
+    signEnd: css(tone(dark ? 0.3 : 0.05)),
   };
 }

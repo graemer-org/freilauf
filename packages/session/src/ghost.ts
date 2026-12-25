@@ -24,6 +24,12 @@ export const MAX_GHOST_POINTS = 20_000;
 export const MIN_GHOST_M = 200;
 /** Slack at the ends when deciding whether a ride covered the whole route. */
 const COVER_SLACK_M = 0.5;
+/**
+ * A ride that is stopped right at the finish can miss the last metres: samples come once a
+ * second. Up to this much may be missing at the end of a point-to-point route; the time for it
+ * is added at the speed of the last recorded stretch.
+ */
+const FINISH_SLACK_M = 15;
 
 export interface GhostPoint {
   timeS: number;
@@ -100,10 +106,11 @@ export function fullRouteTimeS(
   const from = points[0]!.distanceM;
   const to = points[points.length - 1]!.distanceM;
   if (!shape.loop) {
-    if (from > COVER_SLACK_M || to < L - COVER_SLACK_M) return null;
+    if (from > COVER_SLACK_M || to < L - FINISH_SLACK_M) return null;
     const a = timeAtDistance(points, Math.max(from, 0));
     const b = timeAtDistance(points, Math.min(to, L));
-    return a !== null && b !== null ? b - a : null;
+    if (a === null || b === null) return null;
+    return b - a + finishRemainderS(points, L);
   }
   let best: number | null = null;
   for (
@@ -116,6 +123,20 @@ export function fullRouteTimeS(
     if (a !== null && b !== null && (best === null || b - a < best)) best = b - a;
   }
   return best;
+}
+
+/** Seconds for the metres missing before `L`, at the speed of the last moving stretch (≥ 30 m). */
+function finishRemainderS(points: readonly GhostPoint[], L: number): number {
+  const last = points[points.length - 1]!;
+  const missing = L - last.distanceM;
+  if (missing <= COVER_SLACK_M) return 0;
+  for (let i = points.length - 2; i >= 0; i--) {
+    const p = points[i]!;
+    const d = last.distanceM - p.distanceM;
+    const t = last.timeS - p.timeS;
+    if (d >= 30 && t > 0) return (missing * t) / d;
+  }
+  return 0;
 }
 
 /** RecordedRide.route if it is well-formed (stored files are untrusted). */

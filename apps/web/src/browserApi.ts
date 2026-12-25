@@ -12,6 +12,7 @@
  *    in-memory ring buffer (warn and error also go to the console); "export"
  *    downloads them as a text file.
  */
+import { overpassServers } from '@freilauf/routes';
 import type {
   Bounds,
   FreilaufApi,
@@ -163,7 +164,10 @@ export function createBrowserApi(deps: BrowserApiDeps): BrowserApi {
   const sceneryStore = deps.scenery ?? new MemorySceneryStore();
   const overpass = browserOverpass(
     deps.fetch ?? ((url, init) => globalThis.fetch(url, init)),
-    () => deps.settings.get().scenery.overpassUrl,
+    () => {
+      const s = deps.settings.get().scenery;
+      return overpassServers(s.overpassUrl, s.useFallbackServers);
+    },
   );
   const weather = browserWeather(
     deps.fetch ?? ((url, init) => globalThis.fetch(url, init)),
@@ -229,12 +233,17 @@ export function createBrowserApi(deps: BrowserApiDeps): BrowserApi {
     },
 
     scenery: {
-      overpass: (requestId, query) => overpass.query(requestId, query),
+      overpass: (requestId, query, server) => overpass.query(requestId, query, server),
+      overpassStatus: (_requestId, server) => overpass.status(server),
       cancelOverpass: (requestId) => overpass.cancel(requestId),
       load: (routeId) => sceneryStore.get(routeId),
       save: (routeId, text) => sceneryStore.put(routeId, text),
       remove: (routeId) => sceneryStore.delete(routeId),
       list: () => sceneryStore.list(),
+      listParts: (routeId) => sceneryStore.listParts(routeId),
+      loadPart: (routeId, key) => sceneryStore.getPart(routeId, key),
+      savePart: (routeId, key, text) => sceneryStore.putPart(routeId, key, text),
+      removeParts: (routeId) => sceneryStore.deleteParts(routeId),
     },
     weather: {
       archive: (requestId, query) => weather.query(requestId, query),

@@ -13,7 +13,7 @@ import type { DiagnosticLog } from './logFile';
 import type { OverlayController } from './overlay';
 import type { OverpassClient } from './overpassClient';
 import type { RideStore } from './rideStore';
-import { isRouteId, type SceneryStore } from './sceneryStore';
+import { isPartKey, isRouteId, type SceneryStore } from './sceneryStore';
 import type { AppOrigin } from './security';
 import { isAppUrl } from './security';
 import { isDeviceKind, isPlainObject } from './settings';
@@ -231,9 +231,14 @@ export function registerIpc(deps: IpcDeps): { lastLive(): LiveState | null } {
     if (!deps.scenery) throw new Error('scenery is not available');
     return deps.scenery;
   };
-  handle(IPC.sceneryOverpass, mainOnly, (_who, requestId, query) => {
-    if (!isShortString(requestId) || typeof query !== 'string') bad(IPC.sceneryOverpass);
-    return scenery().overpass.query(requestId, query);
+  handle(IPC.sceneryOverpass, mainOnly, (_who, requestId, query, server) => {
+    if (!isShortString(requestId) || typeof query !== 'string' || typeof server !== 'number')
+      bad(IPC.sceneryOverpass);
+    return scenery().overpass.query(requestId, query, server);
+  });
+  handle(IPC.sceneryOverpassStatus, mainOnly, (_who, requestId, server) => {
+    if (!isShortString(requestId) || typeof server !== 'number') bad(IPC.sceneryOverpassStatus);
+    return scenery().overpass.status(requestId, server);
   });
   on(IPC.sceneryCancel, mainOnly, (_who, requestId) => {
     if (!isShortString(requestId)) return deps.log('scenery.cancel: invalid request id');
@@ -252,6 +257,23 @@ export function registerIpc(deps: IpcDeps): { lastLive(): LiveState | null } {
     await scenery().store.remove(routeId);
   });
   handle(IPC.sceneryList, mainOnly, () => scenery().store.list());
+  handle(IPC.sceneryListParts, mainOnly, (_who, routeId) => {
+    if (!isRouteId(routeId)) bad(IPC.sceneryListParts);
+    return scenery().store.listParts(routeId);
+  });
+  handle(IPC.sceneryLoadPart, mainOnly, (_who, routeId, key) => {
+    if (!isRouteId(routeId) || !isPartKey(key)) bad(IPC.sceneryLoadPart);
+    return scenery().store.loadPart(routeId, key);
+  });
+  handle(IPC.scenerySavePart, mainOnly, async (_who, routeId, key, text) => {
+    if (!isRouteId(routeId) || !isPartKey(key) || typeof text !== 'string')
+      bad(IPC.scenerySavePart);
+    await scenery().store.savePart(routeId, key, text);
+  });
+  handle(IPC.sceneryRemoveParts, mainOnly, async (_who, routeId) => {
+    if (!isRouteId(routeId)) bad(IPC.sceneryRemoveParts);
+    await scenery().store.removeParts(routeId);
+  });
 
   // weather of a day along routes (docs/adr/0012-historical-wind.md)
   handle(IPC.weatherArchive, mainOnly, (_who, requestId, query) => {

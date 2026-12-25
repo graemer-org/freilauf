@@ -4,15 +4,17 @@ import type { App } from '../../appStore';
 import type { LiveState } from '../../../../shared/contract';
 import { useApp } from '../hooks';
 import { sceneScenery } from '../routesApi';
-import { OSM_ATTRIBUTION } from '@freilauf/routes';
+import { forEachPointIn, OSM_ATTRIBUTION } from '@freilauf/routes';
 import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
+import { GreenWave } from './greenWave';
 import { cameraFor, curveLean, riderLateralM } from './roadMath';
 import { RoadRenderer, type RoadFrame, type RoadRider } from './roadRender';
 import { chalkRouteId } from '@freilauf/p2p';
 import { chalkInView, type RoadChalk } from '../../../core/chalk';
 import type { RoadChalkDraw } from './chalkRoad';
+import { ROADSIDE_FAR_M } from './roadScenery';
 import {
   curvatureAt,
   gradeAt,
@@ -260,6 +262,8 @@ function startRoadScene(
     scenery = next && next.routeId === track.id ? next : null;
     dirty = true;
   };
+  // Traffic lights turn green for this rider (greenWave.ts); switched off, they stay green.
+  const wave = new GreenWave(track.id);
   // Chalk messages on this road (ADR 0014), spaced by the companion service.
   const chalkId = chalkRouteId(track.id);
   const chalkOf = (route: { routeId: string; items: RoadChalk[] } | null | undefined) =>
@@ -328,7 +332,7 @@ function startRoadScene(
   let lastAttr = 0;
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
-  let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '', chalk: '' };
+  let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '', chalk: '', lights: '' };
   const frame: RoadFrame = {
     track,
     camera: cameraFor(track, distance, 0),
@@ -428,6 +432,25 @@ function startRoadScene(
     frame.reducedMotion = reducedMotion;
     frame.powerUps = boost.update(distance, t);
     frame.scenery = scenery;
+    let lightsKey = '';
+    frame.lights = undefined;
+    frame.waveNote = null;
+    if (scenery && app.store.getState().settings?.scenery?.greenWave !== false) {
+      const ahead: { at: number; alongM: number }[] = [];
+      forEachPointIn(
+        scenery.roadFeatures,
+        scenery,
+        distance,
+        distance + ROADSIDE_FAR_M,
+        (p, at) => {
+          if (p.kind === 'signals') ahead.push({ at, alongM: p.alongM });
+        },
+      );
+      const timeS = t / 1000;
+      frame.lights = wave.update(ahead, { positionM: distance, speedMps: speed, timeS, dtS: dt });
+      frame.waveNote = riding ? wave.note(timeS) : null;
+      lightsKey = `${[...frame.lights.values()].join()}|${frame.waveNote ?? ''}`;
+    }
     let chalkKey = '';
     if (chalk.length > 0) {
       const draws: RoadChalkDraw[] = chalkInView(chalk, distance, {
@@ -455,7 +478,8 @@ function startRoadScene(
       drawn.d !== distance ||
       drawn.lat !== lat.pos ||
       drawn.state !== state ||
-      drawn.chalk !== chalkKey;
+      drawn.chalk !== chalkKey ||
+      drawn.lights !== lightsKey;
     if (changed) {
       const t0 = performance.now();
       view.draw(frame);
@@ -463,7 +487,14 @@ function startRoadScene(
       frameMs = frames === 0 ? cost : frameMs * 0.95 + cost * 0.05;
       frames++;
       dirty = false;
-      drawn = { d: distance, lat: lat.pos, state, boost: boostKey, chalk: chalkKey };
+      drawn = {
+        d: distance,
+        lat: lat.pos,
+        state,
+        boost: boostKey,
+        chalk: chalkKey,
+        lights: lightsKey,
+      };
     }
 
     if (t - lastAttr >= ATTR_MS) {
@@ -493,6 +524,13 @@ function startRoadScene(
       ds.scenery = view.sceneryShown ? 'on' : 'off';
       ds.buildings = String(view.drawnBuildings);
       ds.trees = String(view.drawnTrees);
+      ds.junctions = String(view.drawnJunctions);
+      ds.signs = String(view.drawnSigns);
+      ds.lights = String(view.drawnLights);
+      // The nearest light: "red@120", and how many were passed.
+      const [light] = frame.lights ?? [];
+      ds.light = light ? `${light[1]}@${Math.round(light[0] - distance)}` : '';
+      ds.lightsPassed = String(wave.passed);
       ds.chalk = String(view.drawnChalk);
       const nearest = frame.chalk?.at(-1);
       ds.chalkAhead = nearest ? nearest.aheadM.toFixed(0) : '';

@@ -1,6 +1,8 @@
 # ADR 0011 — Scenery from OpenStreetMap: fetched once on request, route-relative, offline
 
-Status: accepted · 2026-11-26
+Status: accepted · 2026-11-26 · section 3 (chunks, retries) and the storage of answers amended by
+[ADR 0019](0019-robust-surroundings-import.md), which also adds junctions, traffic lights and exit
+signs
 
 ## Context
 
@@ -43,6 +45,9 @@ the User-Agent, so the server sees the browser's and the page's origin. Its CSP 
 `connect-src https:` because the endpoint is configurable.
 
 ### 3. Fair use: one request at a time, chunks, backoff, cancel
+
+> Amended by [ADR 0019](0019-robust-surroundings-import.md): smaller chunks, a persisted
+> background queue that never gives up on a busy server, fallback servers.
 
 The route is cut into chunks of ≤ 4 km of road and ≤ 4 km² of box; stretches an earlier part
 of the route already covers (the way back of an out-and-back, the end of a loop) are not asked

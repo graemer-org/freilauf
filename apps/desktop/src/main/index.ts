@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { overpassServers } from '@freilauf/routes';
 import { BrowserWindow, app, dialog, net, screen, session, shell } from 'electron';
 import type { LiveState, Settings } from '../shared/contract';
 import { ARG, IPC } from '../shared/ipc';
@@ -150,7 +151,10 @@ function start(): void {
         // Chromium's network stack: the system's proxy settings and certificates apply.
         overpass: new OverpassClient({
           fetch: (url, init) => net.fetch(url, init),
-          endpoint: () => settings.get().scenery.overpassUrl,
+          servers: () => {
+            const s = settings.get().scenery;
+            return overpassServers(s.overpassUrl, s.useFallbackServers);
+          },
           log: (m) => sceneryLog.info(m),
         }),
       };

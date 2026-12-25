@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { emptyScenery, encodeScenery } from '@freilauf/routes';
+import {
+  DEFAULT_SCENERY_FEATURES,
+  emptyScenery,
+  encodePart,
+  encodeScenery,
+} from '@freilauf/routes';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_OVERPASS_URL as ROUTES_DEFAULT } from '@freilauf/routes';
 import { DEFAULT_OVERPASS_URL, DEFAULT_SETTINGS } from '../shared/contract';
@@ -56,6 +61,33 @@ describe('SceneryStore', () => {
     expect(isRouteId('route-1ee9pdbr2kyun')).toBe(true);
   });
 
+  it('keeps the sections of an unfinished import apart, and checks them', async () => {
+    const part = (routeId: string, key: string): string =>
+      encodePart({
+        routeId,
+        key,
+        fetchedAt: 1,
+        bbox: { south: 1, west: 1, north: 2, east: 2 },
+        features: DEFAULT_SCENERY_FEATURES,
+        elements: [],
+      });
+    expect(await store.listParts('route-abc')).toEqual([]);
+    const t = part('route-abc', 'surroundings-0-x1');
+    await store.savePart('route-abc', 'surroundings-0-x1', t);
+    expect((await store.listParts('route-abc')).map((p) => p.key)).toEqual(['surroundings-0-x1']);
+    expect(await store.loadPart('route-abc', 'surroundings-0-x1')).toBe(t);
+    expect(await store.loadPart('route-abc', 'other')).toBeNull();
+    expect(await store.list()).toEqual([]); // not a stored scenery
+    await expect(store.savePart('route-abc', 'other', t)).rejects.toThrow(/invalid/);
+    await expect(store.savePart('route-xyz', 'surroundings-0-x1', t)).rejects.toThrow(/invalid/);
+    await expect(store.savePart('route-abc', '../x', t)).rejects.toThrow(/invalid/);
+    await expect(store.savePart('route-abc', 'x', '{}')).rejects.toThrow(/invalid/);
+    await store.removeParts('route-abc');
+    await store.removeParts('route-abc');
+    expect(await store.listParts('route-abc')).toEqual([]);
+    await expect(store.removeParts('..')).rejects.toThrow(/invalid/);
+  });
+
   it('ignores a corrupt file instead of failing', async () => {
     fs.mkdirSync(store.dir, { recursive: true });
     fs.writeFileSync(path.join(store.dir, 'route-abc.json'), 'garbage');
@@ -66,7 +98,12 @@ describe('SceneryStore', () => {
 
 describe('scenery settings', () => {
   it('defaults to on with the public server, the same address as the client', () => {
-    expect(DEFAULT_SETTINGS.scenery).toEqual({ enabled: true, overpassUrl: DEFAULT_OVERPASS_URL });
+    expect(DEFAULT_SETTINGS.scenery).toEqual({
+      enabled: true,
+      overpassUrl: DEFAULT_OVERPASS_URL,
+      useFallbackServers: true,
+      greenWave: true,
+    });
     expect(DEFAULT_OVERPASS_URL).toBe(ROUTES_DEFAULT);
     expect(sanitizeSettings({}).scenery).toEqual(DEFAULT_SETTINGS.scenery);
   });
@@ -81,11 +118,16 @@ describe('scenery settings', () => {
     expect(isOverpassUrl('javascript:alert(1)')).toBe(false);
     const problems: string[] = [];
     const s = sanitizeSettings(
-      { scenery: { enabled: false, overpassUrl: 'http://evil.example' } },
+      { scenery: { enabled: false, overpassUrl: 'http://evil.example', greenWave: false } },
       DEFAULT_SETTINGS,
       problems,
     );
-    expect(s.scenery).toEqual({ enabled: false, overpassUrl: DEFAULT_OVERPASS_URL });
+    expect(s.scenery).toEqual({
+      enabled: false,
+      overpassUrl: DEFAULT_OVERPASS_URL,
+      useFallbackServers: true,
+      greenWave: false,
+    });
     expect(problems.join(' ')).toMatch(/scenery.overpassUrl/);
     expect(sanitizeSettings({ scenery: { overpassUrl: '' } }).scenery.overpassUrl).toBe(
       DEFAULT_OVERPASS_URL,

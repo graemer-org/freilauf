@@ -15,7 +15,6 @@ import {
   cancellableSleep,
   isRetryableStatus,
   type OverpassResponse,
-  type SceneryProgress,
   untilCancelled,
 } from './sceneryFetch';
 import {
@@ -33,7 +32,15 @@ import {
 /** Sends one archive query (the part after "?"); rejects on a network failure or timeout. */
 export type WeatherTransport = (query: string, signal: CancelSignal) => Promise<OverpassResponse>;
 
-export type WeatherProgress = Omit<SceneryProgress, 'phase'> & { phase: 'fetching' | 'waiting' };
+export interface WeatherProgress {
+  /** Requests done and in all. */
+  done: number;
+  total: number;
+  /** 'waiting' while backing off after a busy answer. */
+  phase: 'fetching' | 'waiting';
+  /** Seconds until the next try while waiting. */
+  waitS?: number;
+}
 
 export interface FetchWeatherOptions {
   transport: WeatherTransport;

@@ -10,15 +10,45 @@
  * loop) are not asked for twice.
  */
 import { project, unproject, type Projection } from './geo';
-import { SCENERY_CORRIDOR_M } from './scenery';
+import { ROAD_CLASSES, SCENERY_CORRIDOR_M } from './scenery';
 import type { RouteTrack } from './types';
 
 /** The public main instance (fair-use policy: https://dev.overpass-api.de/overpass-doc/en/preface/commons.html). */
 export const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+/**
+ * Other public instances with worldwide data that are asked, in this order, while the first one
+ * is busy (docs/adr/0019-robust-surroundings-import.md). Exactly these addresses: the main
+ * process and the page pick a server from `overpassServers` by its place in the list, never by
+ * an address handed to them.
+ */
+export const OVERPASS_FALLBACK_URLS: readonly string[] = [
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+/**
+ * The servers to ask, first choice first. Fallbacks only join a public instance from the list
+ * above: a server the rider set up (or trusts) themselves stays the only one that ever learns
+ * the route.
+ */
+export function overpassServers(configured: string, useFallbacks: boolean): string[] {
+  const known = [DEFAULT_OVERPASS_URL, ...OVERPASS_FALLBACK_URLS];
+  if (!useFallbacks || !known.includes(configured)) return [configured];
+  return [configured, ...known.filter((u) => u !== configured)];
+}
+
+/** "overpass-api.de": how a server is named to the rider. */
+export const serverHost = (url: string): string =>
+  /^https?:\/\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase() ?? 'map server';
+
 /** Sent as User-Agent where the host can set it: names the app, nothing about the rider. */
 export const OVERPASS_USER_AGENT = 'Freilauf (open-source indoor cycling app)';
-/** Server-side time limit asked for per query (s). */
-export const OVERPASS_TIMEOUT_S = 90;
+/**
+ * Server-side limits asked for per query. The server admits queries by what they declare, so
+ * modest limits get in where the defaults (180 s, 512 MB) are turned away.
+ */
+export const OVERPASS_TIMEOUT_S = 60;
+export const OVERPASS_MAXSIZE_BYTES = 128 * 1024 * 1024;
 /** Place nodes are looked for this much further out than the corridor (town signs). */
 export const PLACE_SEARCH_M = 1_500;
 
@@ -49,8 +79,22 @@ export interface ChunkOptions {
 
 /** Route samples within this of an earlier part of the route count as covered by it. */
 const COVERED_M = 25;
-/** Extra margin around the corridor: building footprints reach out, the projection distorts. */
-const MARGIN_M = 50;
+/**
+ * Extra margin around the corridor. Small: a box query returns every way with any part inside,
+ * so footprints reaching out need none.
+ */
+const MARGIN_M = 10;
+/** A chunk shorter than this is not split any further. */
+const MIN_SPLIT_M = 500;
+
+/** What to import besides buildings, land cover and water (both on by default). */
+export interface SceneryFeatures {
+  /** Junctions, traffic lights, crossings, level crossings, roundabouts. */
+  junctions: boolean;
+  /** Place names at the entry and exit of settlements. */
+  townSigns: boolean;
+}
+export const DEFAULT_SCENERY_FEATURES: SceneryFeatures = { junctions: true, townSigns: true };
 
 /** Local x/y (m) of every sample, projected around the first one. */
 export function routeXY(track: RouteTrack): { proj: Projection; x: Float64Array; y: Float64Array } {
@@ -113,15 +157,24 @@ function toBbox(proj: Projection, x0: number, y0: number, x1: number, y1: number
   return { south: r(sw.lat), west: r(sw.lon), north: r(ne.lat), east: r(ne.lon) };
 }
 
+export interface SceneryPlan {
+  /** The boxes to ask for, in route order. */
+  chunks: SceneryChunk[];
+  /** The two halves of a chunk that was too much for the server, or null when it is short. */
+  split(chunk: SceneryChunk): [SceneryChunk, SceneryChunk] | null;
+}
+
 /** The boxes to ask for, in route order. */
-export function sceneryChunks(track: RouteTrack, options: ChunkOptions = {}): SceneryChunk[] {
+export const sceneryChunks = (track: RouteTrack, options: ChunkOptions = {}): SceneryChunk[] =>
+  planScenery(track, options).chunks;
+
+export function planScenery(track: RouteTrack, options: ChunkOptions = {}): SceneryPlan {
   const corridor = options.corridorM ?? SCENERY_CORRIDOR_M;
-  const maxArea = (options.maxAreaKm2 ?? 4) * 1e6;
-  const maxLength = options.maxLengthM ?? 4_000;
+  const maxArea = (options.maxAreaKm2 ?? 2) * 1e6;
+  const maxLength = options.maxLengthM ?? 3_000;
   const pad = corridor + MARGIN_M;
   const { proj, x, y } = routeXY(track);
   const covered = coveredSamples(track, x, y, corridor);
-  const chunks: SceneryChunk[] = [];
   interface Box {
     x0: number;
     y0: number;
@@ -130,47 +183,80 @@ export function sceneryChunks(track: RouteTrack, options: ChunkOptions = {}): Sc
     from: number;
     to: number;
   }
-  let box = null as Box | null;
-  const flush = (): void => {
-    if (!box) return;
-    chunks.push({
-      index: chunks.length,
-      fromM: box.from,
-      toM: box.to,
-      bbox: toBbox(proj, box.x0, box.y0, box.x1, box.y1),
-      placeBbox: toBbox(
-        proj,
-        box.x0 - PLACE_SEARCH_M,
-        box.y0 - PLACE_SEARCH_M,
-        box.x1 + PLACE_SEARCH_M,
-        box.y1 + PLACE_SEARCH_M,
-      ),
-    });
-    box = null;
+  const chunkOf = (box: Box, index: number): SceneryChunk => ({
+    index,
+    fromM: box.from,
+    toM: box.to,
+    bbox: toBbox(proj, box.x0, box.y0, box.x1, box.y1),
+    placeBbox: toBbox(
+      proj,
+      box.x0 - PLACE_SEARCH_M,
+      box.y0 - PLACE_SEARCH_M,
+      box.x1 + PLACE_SEARCH_M,
+      box.y1 + PLACE_SEARCH_M,
+    ),
+  });
+  /** `open` grown to take in sample i (or a new box around it). */
+  const grow = (open: Box | null, i: number): Box => {
+    const at = i * track.stepM;
+    return {
+      x0: Math.min(open?.x0 ?? Infinity, x[i]! - pad),
+      y0: Math.min(open?.y0 ?? Infinity, y[i]! - pad),
+      x1: Math.max(open?.x1 ?? -Infinity, x[i]! + pad),
+      y1: Math.max(open?.y1 ?? -Infinity, y[i]! + pad),
+      from: open?.from ?? at,
+      to: at,
+    };
   };
+  const chunks: SceneryChunk[] = [];
+  let box: Box | null = null;
   for (let i = 0; i < track.count; i++) {
     if (covered[i]) continue;
-    const at = i * track.stepM;
-    const sx0 = x[i]! - pad;
-    const sy0 = y[i]! - pad;
-    const sx1 = x[i]! + pad;
-    const sy1 = y[i]! + pad;
-    const open: Box | null = box;
-    if (open) {
-      const nx0 = Math.min(open.x0, sx0);
-      const ny0 = Math.min(open.y0, sy0);
-      const nx1 = Math.max(open.x1, sx1);
-      const ny1 = Math.max(open.y1, sy1);
-      if ((nx1 - nx0) * (ny1 - ny0) > maxArea || at - open.from > maxLength) flush();
-      else {
-        box = { ...open, x0: nx0, y0: ny0, x1: nx1, y1: ny1, to: at };
-        continue;
-      }
-    }
-    box = { x0: sx0, y0: sy0, x1: sx1, y1: sy1, from: at, to: at };
+    const next: Box = grow(box, i);
+    if (
+      box &&
+      ((next.x1 - next.x0) * (next.y1 - next.y0) > maxArea || next.to - next.from > maxLength)
+    ) {
+      chunks.push(chunkOf(box, chunks.length));
+      box = grow(null, i);
+    } else box = next;
   }
-  flush();
-  return chunks;
+  if (box) chunks.push(chunkOf(box, chunks.length));
+
+  const split = (chunk: SceneryChunk): [SceneryChunk, SceneryChunk] | null => {
+    if (chunk.toM - chunk.fromM < MIN_SPLIT_M) return null;
+    const mid = (chunk.fromM + chunk.toM) / 2;
+    const i0 = Math.round(chunk.fromM / track.stepM);
+    const i1 = Math.round(chunk.toM / track.stepM);
+    let a: Box | null = null;
+    let b: Box | null = null;
+    for (let i = i0; i <= i1; i++) {
+      if (covered[i]) continue;
+      if (i * track.stepM <= mid) a = grow(a, i);
+      else b = grow(b, i);
+    }
+    return a && b ? [chunkOf(a, chunk.index), chunkOf(b, chunk.index)] : null;
+  };
+  return { chunks, split };
+}
+
+/** Stretches of the route (m) that lie in none of the boxes: nothing is known there. */
+export function uncoveredStretches(
+  track: RouteTrack,
+  boxes: readonly Bbox[],
+): { fromM: number; toM: number }[] {
+  const out: { fromM: number; toM: number }[] = [];
+  let open: { fromM: number; toM: number } | null = null;
+  for (let i = 0; i < track.count; i++) {
+    const lat = track.lat[i]!;
+    const lon = track.lon[i]!;
+    const at = Math.round(i * track.stepM);
+    if (boxes.some((b) => lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east)) {
+      open = null;
+    } else if (open) open.toM = at;
+    else out.push((open = { fromM: at, toM: at }));
+  }
+  return out.filter((r) => r.toM > r.fromM);
 }
 
 const bboxText = (b: Bbox): string => `${b.south},${b.west},${b.north},${b.east}`;
@@ -194,12 +280,29 @@ export const PLACE_VALUES = ['city', 'town', 'village', 'hamlet'] as const;
 const alt = (values: readonly string[]): string => `^(${values.join('|')})$`;
 
 /** Overpass QL for one chunk. */
-export function overpassQuery(chunk: SceneryChunk, timeoutS = OVERPASS_TIMEOUT_S): string {
+export function overpassQuery(
+  chunk: SceneryChunk,
+  timeoutS = OVERPASS_TIMEOUT_S,
+  features: SceneryFeatures = DEFAULT_SCENERY_FEATURES,
+): string {
   const b = bboxText(chunk.bbox);
   const landuse = alt(LANDUSE_VALUES);
   const natural = alt(NATURAL_VALUES);
+  const nodes: string[] = [];
+  if (features.townSigns) {
+    nodes.push(
+      `  node["place"~"${alt(PLACE_VALUES)}"]["name"](${bboxText(chunk.placeBbox)});`,
+      `  node["traffic_sign"~"city_limit|DE:31[01]"](${b});`,
+    );
+  }
+  if (features.junctions) {
+    nodes.push(
+      `  node["highway"~"^(traffic_signals|crossing)$"](${b});`,
+      `  node["railway"="level_crossing"](${b});`,
+    );
+  }
   return [
-    `[out:json][timeout:${Math.round(timeoutS)}];`,
+    `[out:json][timeout:${Math.round(timeoutS)}][maxsize:${OVERPASS_MAXSIZE_BYTES}];`,
     '(',
     `  way["building"](${b});`,
     `  way["landuse"~"${landuse}"](${b});`,
@@ -210,10 +313,12 @@ export function overpassQuery(chunk: SceneryChunk, timeoutS = OVERPASS_TIMEOUT_S
     `  relation["type"="multipolygon"]["waterway"="riverbank"](${b});`,
     `  way["highway"]["bridge"~"^(yes|viaduct)$"](${b});`,
     `  way["highway"]["tunnel"~"^(yes|building_passage)$"](${b});`,
+    ...(features.junctions
+      ? [`  way["highway"~"^(${ROAD_CLASSES.join('|')})(_link)?$"](${b});`]
+      : []),
     ');',
     'out geom qt;',
-    `node["place"~"${alt(PLACE_VALUES)}"]["name"](${bboxText(chunk.placeBbox)});`,
-    'out qt;',
+    ...(nodes.length > 0 ? ['(', ...nodes, ');', 'out qt;'] : []),
   ].join('\n');
 }
 
@@ -241,8 +346,11 @@ export type OsmElement =
 
 export type OverpassParseResult =
   | { ok: true; elements: OsmElement[] }
-  /** `retry`: the server ran out of time or memory (worth another try later). */
-  | { ok: false; error: string; retry: boolean };
+  /**
+   * `retry`: worth another try later or elsewhere. `heavy`: this query was too much for the
+   * server (out of time or memory), so a smaller one should be asked instead.
+   */
+  | { ok: false; error: string; retry: boolean; heavy: boolean };
 
 /** Node coordinates kept per way at most (longer geometry is rare and only costs time). */
 const MAX_WAY_NODES = 20_000;
@@ -279,24 +387,35 @@ export function parseOverpassJson(text: string): OverpassParseResult {
   try {
     raw = JSON.parse(text);
   } catch {
-    const busy = /rate_limited|too many requests|timeout|out of memory/i.test(text.slice(0, 2000));
-    return { ok: false, error: 'The answer was not OSM data.', retry: busy };
+    const busy = /rate_limited|too many requests|timeout|too busy|out of memory/i.test(
+      text.slice(0, 2000),
+    );
+    return { ok: false, error: 'The answer was not OSM data.', retry: busy, heavy: false };
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
-    return { ok: false, error: 'The answer was not OSM data.', retry: false };
+    return { ok: false, error: 'The answer was not OSM data.', retry: false, heavy: false };
   const r = raw as { elements?: unknown; remark?: unknown };
   // On a timeout or memory limit the server still answers 200, with a "remark".
   if (typeof r.remark === 'string' && /runtime (error|remark)/i.test(r.remark)) {
+    // The dispatcher turning a query away is load, not the query's own weight.
+    const busy = /too busy|dispatcher|rate_limited/i.test(r.remark);
     return {
       ok: false,
-      error: `The map server could not finish the query (${r.remark.slice(0, 120)}).`,
+      error: busy
+        ? 'The map server is busy.'
+        : `The map server could not finish the query (${r.remark.slice(0, 120)}).`,
       retry: true,
+      heavy: !busy && /timed out|out of memory/i.test(r.remark),
     };
   }
   if (!Array.isArray(r.elements))
-    return { ok: false, error: 'The answer was not OSM data.', retry: false };
+    return { ok: false, error: 'The answer was not OSM data.', retry: false, heavy: false };
+  return { ok: true, elements: readElements(r.elements) };
+}
+
+function readElements(list: readonly unknown[]): OsmElement[] {
   const elements: OsmElement[] = [];
-  for (const e of r.elements as unknown[]) {
+  for (const e of list) {
     if (typeof e !== 'object' || e === null) continue;
     const o = e as Record<string, unknown>;
     if (typeof o.id !== 'number' || !Number.isFinite(o.id)) continue;
@@ -326,5 +445,149 @@ export function parseOverpassJson(text: string): OverpassParseResult {
       if (members.length > 0) elements.push({ type: 'relation', id: o.id, tags, members });
     }
   }
-  return { ok: true, elements };
+  return elements;
+}
+
+// ───────────── parts: answers kept until the import is complete ─────────────
+
+export const SCENERY_PART_FORMAT = 'freilauf-scenery-part';
+/** Part names double as file names. */
+export const PART_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/;
+/** Largest stored part (characters); a slimmed answer is far below that. */
+export const MAX_PART_CHARS = 32 * 1024 * 1024;
+/** Parts older than this are fetched again instead of being mixed with newer data. */
+export const PART_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+
+/** The usable content of one answer, kept until every chunk of the route is there. */
+export interface SceneryPart {
+  routeId: string;
+  /** Names the query it answers (sceneryLayers.ts). */
+  key: string;
+  fetchedAt: number;
+  bbox: Bbox;
+  features: SceneryFeatures;
+  elements: OsmElement[];
+}
+
+/** Tags sceneryBuild.ts reads; everything else in an answer is dropped before it is stored. */
+const KEPT_TAGS = new Set([
+  'bridge',
+  'building',
+  'building:levels',
+  'city_limit',
+  'crossing',
+  'height',
+  'highway',
+  'junction',
+  'landuse',
+  'layer',
+  'name',
+  'natural',
+  'place',
+  'railway',
+  'ref',
+  'traffic_sign',
+  'tunnel',
+  'type',
+  'water',
+  'waterway',
+  'width',
+]);
+
+const e7 = (v: number): number => Math.round(v * 1e7);
+
+/** Coordinates as integers (1e-7°, OSM's own precision), each the difference to the last. */
+function packLine(g: readonly LatLon[]): number[] {
+  const out: number[] = [];
+  let a = 0;
+  let b = 0;
+  for (const p of g) {
+    const lat = e7(p.lat);
+    const lon = e7(p.lon);
+    out.push(lat - a, lon - b);
+    a = lat;
+    b = lon;
+  }
+  return out;
+}
+
+function unpackLine(v: unknown): { lat: number; lon: number }[] | null {
+  if (!Array.isArray(v) || v.length % 2 !== 0) return null;
+  const out: { lat: number; lon: number }[] = [];
+  let a = 0;
+  let b = 0;
+  for (let i = 0; i < v.length; i += 2) {
+    a += Number(v[i]);
+    b += Number(v[i + 1]);
+    if (!Number.isInteger(a) || !Number.isInteger(b)) return null;
+    out.push({ lat: a / 1e7, lon: b / 1e7 });
+  }
+  return out;
+}
+
+function slimTags(tags: OsmTags): OsmTags {
+  const out: OsmTags = {};
+  for (const [k, v] of Object.entries(tags)) {
+    // Names matter on roads and places only.
+    if (KEPT_TAGS.has(k) && !((k === 'name' || k === 'ref') && tags.building)) out[k] = v;
+  }
+  return out;
+}
+
+export function encodePart(p: SceneryPart): string {
+  return JSON.stringify({
+    format: SCENERY_PART_FORMAT,
+    version: 1,
+    routeId: p.routeId,
+    key: p.key,
+    fetchedAt: Math.round(p.fetchedAt),
+    bbox: [p.bbox.south, p.bbox.west, p.bbox.north, p.bbox.east],
+    features: p.features,
+    elements: p.elements.map((e) => {
+      const base = { type: e.type, id: e.id, tags: slimTags(e.tags) };
+      if (e.type === 'node') return { ...base, lat: e.lat, lon: e.lon };
+      if (e.type === 'way') return { ...base, g: packLine(e.geometry) };
+      return {
+        ...base,
+        members: e.members.map((m) => ({ type: m.type, role: m.role, g: packLine(m.geometry) })),
+      };
+    }),
+  });
+}
+
+/** Reads a stored part; null when it is not one (never throws). */
+export function decodePart(text: unknown): SceneryPart | null {
+  if (typeof text !== 'string' || text.length > MAX_PART_CHARS) return null;
+  try {
+    const r = JSON.parse(text) as Record<string, unknown>;
+    if (r.format !== SCENERY_PART_FORMAT || r.version !== 1) return null;
+    if (typeof r.routeId !== 'string' || typeof r.key !== 'string') return null;
+    if (typeof r.fetchedAt !== 'number' || !Array.isArray(r.elements)) return null;
+    const box = r.bbox as unknown[];
+    if (!Array.isArray(box) || box.length !== 4 || !box.every((v) => Number.isFinite(v)))
+      return null;
+    const [south, west, north, east] = box as [number, number, number, number];
+    const f = (r.features ?? {}) as Record<string, unknown>;
+    const line = (o: Record<string, unknown>): Record<string, unknown> => ({
+      ...o,
+      geometry: unpackLine(o.g),
+    });
+    const raw = (r.elements as Record<string, unknown>[]).map((e) =>
+      Array.isArray(e.members)
+        ? { ...e, members: (e.members as Record<string, unknown>[]).map(line) }
+        : 'g' in e
+          ? line(e)
+          : e,
+    );
+    return {
+      routeId: r.routeId,
+      key: r.key,
+      fetchedAt: r.fetchedAt,
+      bbox: { south, west, north, east },
+      features: { junctions: f.junctions !== false, townSigns: f.townSigns !== false },
+      elements: readElements(raw),
+    };
+  } catch {
+    return null;
+  }
 }

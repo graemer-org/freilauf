@@ -21,6 +21,7 @@ import type {
   PushSendResult,
   RideListItem,
   SceneryFileInfo,
+  SceneryPartInfo,
   Settings,
   WatchRelayStatus,
 } from '../shared/contract';
@@ -282,13 +283,22 @@ const api: FreilaufApi = {
   },
 
   scenery: {
-    overpass: (requestId, query) =>
-      ipcRenderer.invoke(IPC.sceneryOverpass, requestId, query) as Promise<OverpassReply>,
+    overpass: (requestId, query, server) =>
+      ipcRenderer.invoke(IPC.sceneryOverpass, requestId, query, server) as Promise<OverpassReply>,
+    overpassStatus: (requestId, server) =>
+      ipcRenderer.invoke(IPC.sceneryOverpassStatus, requestId, server) as Promise<string>,
     cancelOverpass: (requestId) => ipcRenderer.send(IPC.sceneryCancel, requestId),
     load: (routeId) => ipcRenderer.invoke(IPC.sceneryLoad, routeId) as Promise<string | null>,
     save: (routeId, text) => ipcRenderer.invoke(IPC.scenerySave, routeId, text) as Promise<void>,
     remove: (routeId) => ipcRenderer.invoke(IPC.sceneryRemove, routeId) as Promise<void>,
     list: () => ipcRenderer.invoke(IPC.sceneryList) as Promise<SceneryFileInfo[]>,
+    listParts: (routeId) =>
+      ipcRenderer.invoke(IPC.sceneryListParts, routeId) as Promise<SceneryPartInfo[]>,
+    loadPart: (routeId, key) =>
+      ipcRenderer.invoke(IPC.sceneryLoadPart, routeId, key) as Promise<string | null>,
+    savePart: (routeId, key, text) =>
+      ipcRenderer.invoke(IPC.scenerySavePart, routeId, key, text) as Promise<void>,
+    removeParts: (routeId) => ipcRenderer.invoke(IPC.sceneryRemoveParts, routeId) as Promise<void>,
   },
   weather: {
     archive: (requestId, query) =>

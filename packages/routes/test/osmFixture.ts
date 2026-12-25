@@ -9,6 +9,11 @@
  * - a forest on the left from km 2.0 to 4.5 (a multipolygon with a clearing);
  * - the river on the right all along the first 6.5 km (a centre line ~45 m out, a riverbank
  *   area from km 4.5), a bridge on the route at km 5.0 and the hamlet "Auhof" near km 5.6;
+ * - roads: the ridden main road, side streets and crossing roads in Kleinmoos (km 0.45, 0.9,
+ *   1.2, 1.35) with traffic lights at km 0.45, 1.2 and 1.35, a zebra crossing at km 0.7, a
+ *   town-limit sign at km 1.69, a lane at km 2.4, a street
+ *   straight on where the route turns off at km 5.43, a country road at km 4.8, a level crossing at
+ *   km 5.3, a roundabout at km 6.0, and a road bridging the route at km 2.8 (no junction);
  * - a few things that must be dropped: a house 400 m out, a forest 1 km away, a building
  *   footprint far too large, an unclosed "area".
  *
@@ -188,6 +193,54 @@ export function makeIsarOverpass(track: RouteTrack = isarTrack()): {
     lon: fr.at(5600, -120).lon,
     tags: { place: 'hamlet', name: 'Auhof' },
   });
+
+  // ── roads: junctions share a node with the ridden road ──
+  const node = (a: number, o: number, tags: Record<string, string>): void => {
+    elements.push({ type: 'node', id: id++, ...fr.at(a, o), tags });
+  };
+  const ridden = [...Array(496).keys()].map((k) => fr.at(k * 10, 0));
+  way({ highway: 'secondary', ref: 'L 12', name: 'Hauptstrasse' }, ridden);
+  way(
+    { highway: 'secondary', ref: 'L 12' },
+    [5062, ...[...Array(92).keys()].map((k) => 5070 + k * 10), 5985].map((a) => fr.at(a, 0)),
+  );
+  const side = (a: number, to: number, slant: number, tags: Record<string, string>): void =>
+    way(tags, [fr.at(a, 0), fr.at(a + slant / 2, to / 2), fr.at(a + slant, to)]);
+  side(450, 120, 10, { highway: 'residential', name: 'Mühlweg' });
+  side(900, -110, 0, { highway: 'residential', name: 'Kirchgasse' });
+  side(1200, -140, -30, { highway: 'tertiary', ref: 'K 4' });
+  side(1200, 140, 30, { highway: 'tertiary', ref: 'K 4' });
+  side(1350, 90, 0, { highway: 'living_street', name: 'Am Anger' });
+  side(2400, -80, 40, { highway: 'unclassified', name: 'Forstweg' });
+  side(4800, -200, 60, { highway: 'tertiary', ref: 'K 7' });
+  for (const a of [450, 1200, 1350]) node(a, 0, { highway: 'traffic_signals' });
+  node(1200, 9, { highway: 'crossing', crossing: 'traffic_signals' });
+  node(700, 0, { highway: 'crossing', crossing: 'marked' });
+  node(1690, 4, { traffic_sign: 'city_limit', name: 'Kleinmoos' });
+  node(5300, 0, { railway: 'level_crossing' });
+  // A road over the route: near in the plane, not on the ground.
+  way({ highway: 'primary', ref: 'B 9', bridge: 'yes', layer: '1' }, [
+    fr.at(2800, -90),
+    fr.at(2800, 0),
+    fr.at(2800, 90),
+  ]);
+  const ring = [...Array(13).keys()].map((k) => {
+    const t = (k / 12) * 2 * Math.PI;
+    return fr.at(6000 - 15 * Math.cos(t), 15 * Math.sin(t));
+  });
+  way({ highway: 'secondary', junction: 'roundabout' }, ring);
+  way({ highway: 'secondary', ref: 'L 12' }, [
+    ring[6]!,
+    ...[...Array(20).keys()].map((k) => fr.at(6025 + k * 25, 0)),
+  ]);
+  way({ highway: 'tertiary', ref: 'K 9' }, [ring[9]!, fr.at(6000, -60), fr.at(6000, -120)]);
+  // Where the route turns off sharply at km 5.43, a street goes straight on.
+  const [from, corner] = [fr.at(5400, 0), fr.at(5430, 0)];
+  const on = (n: number) => ({
+    lat: Math.round((corner.lat + (corner.lat - from.lat) * n) * 1e7) / 1e7,
+    lon: Math.round((corner.lon + (corner.lon - from.lon) * n) * 1e7) / 1e7,
+  });
+  way({ highway: 'residential', name: 'Auweg' }, [corner, on(1), on(3)]);
 
   // ── things that must be dropped ──
   house(1200, 400, 10, 10, { building: 'house' }); // beyond the corridor

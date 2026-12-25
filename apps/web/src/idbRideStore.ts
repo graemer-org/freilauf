@@ -3,11 +3,15 @@ import type { RideListItem } from '../../desktop/src/shared/contract';
 import type { RideRecordStore, StoredRide } from './rideRepository';
 
 const DB_NAME = 'freilauf';
-/** 2: the `scenery` store (route scenery, docs/adr/0011-osm-scenery.md). */
-const DB_VERSION = 2;
+/**
+ * 2: the `scenery` store (route scenery, docs/adr/0011-osm-scenery.md).
+ * 3: `sceneryParts` (sections of unfinished imports, docs/adr/0019).
+ */
+const DB_VERSION = 3;
 const RIDES = 'rides';
 const SUMMARIES = 'summaries';
 export const SCENERY = 'scenery';
+export const SCENERY_PARTS = 'sceneryParts';
 
 export function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -33,6 +37,8 @@ export function openRideDatabase(factory: IDBFactory = indexedDB): Promise<IDBDa
       db.createObjectStore(SUMMARIES, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(SCENERY))
       db.createObjectStore(SCENERY, { keyPath: 'routeId' });
+    if (!db.objectStoreNames.contains(SCENERY_PARTS))
+      db.createObjectStore(SCENERY_PARTS, { keyPath: ['routeId', 'key'] });
   };
   return request(req);
 }

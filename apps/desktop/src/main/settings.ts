@@ -372,6 +372,13 @@ function sanitizeScenery(
   return {
     enabled: bool(root.enabled, fallback.enabled, 'scenery.enabled', problems),
     overpassUrl,
+    useFallbackServers: bool(
+      root.useFallbackServers,
+      fallback.useFallbackServers,
+      'scenery.useFallbackServers',
+      problems,
+    ),
+    greenWave: bool(root.greenWave, fallback.greenWave, 'scenery.greenWave', problems),
   };
 }
 

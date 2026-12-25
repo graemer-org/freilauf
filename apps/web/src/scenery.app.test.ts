@@ -88,7 +88,7 @@ async function setup() {
   });
   const app = new App(api, null, {
     storage: null,
-    sceneryFetch: { pauseMs: 0, backoffMs: 1 },
+    sceneryQueue: { pauseMs: 0, backoffMs: 1 },
   });
   await app.init();
   await vi.advanceTimersByTimeAsync(2000);
@@ -120,7 +120,7 @@ describe('App: scenery along routes', () => {
     const r = app.importRoute(gpx(), 'road.gpx', { scenery: true });
     if (!r.ok) throw new Error(r.errors.join(' '));
     const id = r.entry.id;
-    expect(state().scenery?.[id]?.state).toMatch(/queued|loading/);
+    expect(state().scenery?.[id]?.job?.phase).toMatch(/queued|loading/);
     app.selectRoute(id);
     await vi.advanceTimersByTimeAsync(100);
     expect(calls.length).toBeGreaterThan(0);
@@ -128,10 +128,9 @@ describe('App: scenery along routes', () => {
     expect(calls[0]!.body.startsWith('data=')).toBe(true);
     expect(calls[0]!.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
     const st = state().scenery?.[id];
-    expect(st?.state).toBe('ready');
-    if (st?.state !== 'ready') return;
-    expect(st.summary?.buildings).toBe(34);
-    expect(st.summary?.places).toEqual(['Testdorf']);
+    expect(st?.job).toBeNull();
+    expect(st?.stored?.summary?.buildings).toBe(34);
+    expect(st?.stored?.summary?.places).toEqual(['Testdorf']);
     expect((await scenery.list()).map((f) => f.routeId)).toEqual([id]);
     expect(
       state().notices.some((n) => /Surroundings of “Village road” loaded/.test(n.message)),

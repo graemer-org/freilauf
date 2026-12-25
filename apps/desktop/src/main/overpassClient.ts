@@ -1,18 +1,19 @@
 /**
  * The app's one outgoing HTTP request (docs/adr/0011-osm-scenery.md): an Overpass query for a
  * route's scenery, sent from the main process so the renderer's CSP stays closed and the
- * request carries a generic User-Agent naming the app (nothing about the rider). Only POSTs to
- * the endpoint in the settings; one request at a time is the renderer's job (sceneryFetch).
+ * request carries a generic User-Agent naming the app (nothing about the rider). Only asks the
+ * servers the settings lead to; the renderer picks one by its number, never by an address, and
+ * one request at a time is its job (sceneryService).
  * The fetch implementation is injected (Electron's net.fetch in the app; a fake in tests).
  */
-import { OVERPASS_USER_AGENT, overpassBody } from '@freilauf/routes';
+import { OVERPASS_USER_AGENT, overpassBody, serverHost } from '@freilauf/routes';
 import type { OverpassReply } from '../shared/contract';
 import { isOverpassUrl } from './settings';
 
 /** The subset of fetch used here. */
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal },
+  init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal },
 ) => Promise<{
   status: number;
   headers: { get(name: string): string | null };
@@ -22,8 +23,8 @@ export type FetchLike = (
 
 /** Longest answer accepted (bytes); a corridor query is far below that. */
 export const MAX_OVERPASS_BYTES = 64 * 1024 * 1024;
-/** Client-side limit per request: the server's own limit (90 s) plus transfer time. */
-export const OVERPASS_CLIENT_TIMEOUT_MS = 150_000;
+/** Client-side limit per request: the server's own limit (60 s) plus queueing and transfer. */
+export const OVERPASS_CLIENT_TIMEOUT_MS = 120_000;
 /** Longest query text accepted from the renderer. */
 export const MAX_QUERY_CHARS = 20_000;
 
@@ -70,19 +71,20 @@ export async function readLimited(
 
 export class OverpassClient {
   readonly #fetch: FetchLike;
-  readonly #endpoint: () => string;
+  readonly #servers: () => readonly string[];
   readonly #log: (m: string) => void;
   readonly #timeoutMs: number;
   readonly #inFlight = new Map<string, AbortController>();
 
   constructor(options: {
     fetch: FetchLike;
-    endpoint: () => string;
+    /** First choice first (`overpassServers`). */
+    servers: () => readonly string[];
     log?: (m: string) => void;
     timeoutMs?: number;
   }) {
     this.#fetch = options.fetch;
-    this.#endpoint = options.endpoint;
+    this.#servers = options.servers;
     this.#log = options.log ?? (() => undefined);
     this.#timeoutMs = options.timeoutMs ?? OVERPASS_CLIENT_TIMEOUT_MS;
   }
@@ -91,11 +93,41 @@ export class OverpassClient {
     return this.#inFlight.size;
   }
 
-  async query(requestId: string, query: string): Promise<OverpassReply> {
-    const url = this.#endpoint();
+  #url(server: number): string {
+    const url = this.#servers()[server];
     if (!isOverpassUrl(url)) throw new Error('No valid map server address is set.');
+    return url;
+  }
+
+  query(requestId: string, query: string, server = 0): Promise<OverpassReply> {
     if (typeof query !== 'string' || query.length === 0 || query.length > MAX_QUERY_CHARS)
-      throw new Error('invalid query');
+      return Promise.reject(new Error('invalid query'));
+    return this.#send(
+      requestId,
+      () => this.#url(server),
+      {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        Accept: 'application/json',
+      },
+      overpassBody(query),
+    );
+  }
+
+  /** The server's status page: when this computer may ask again. */
+  async status(requestId: string, server = 0): Promise<string> {
+    const url = (): string => this.#url(server).replace(/\/interpreter\/?$/, '/status');
+    const reply = await this.#send(requestId, url, { Accept: 'text/plain' });
+    return reply.status === 200 ? reply.text.slice(0, 10_000) : '';
+  }
+
+  async #send(
+    requestId: string,
+    address: () => string,
+    headers: Record<string, string>,
+    body?: string,
+  ): Promise<OverpassReply> {
+    const url = address();
+    const what = body === undefined ? 'status' : 'query';
     this.#inFlight.get(requestId)?.abort();
     const ctl = new AbortController();
     this.#inFlight.set(requestId, ctl);
@@ -103,18 +135,14 @@ export class OverpassClient {
     const started = Date.now();
     try {
       const res = await this.#fetch(url, {
-        method: 'POST',
-        headers: {
-          'User-Agent': OVERPASS_USER_AGENT,
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          Accept: 'application/json',
-        },
-        body: overpassBody(query),
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'User-Agent': OVERPASS_USER_AGENT, ...headers },
+        ...(body === undefined ? {} : { body }),
         signal: ctl.signal,
       });
       const text = await readLimited(res, MAX_OVERPASS_BYTES);
       this.#log(
-        `overpass ${res.status} in ${Date.now() - started} ms, ${Math.round(text.length / 1024)} KB`,
+        `overpass ${what} (${serverHost(url)}) ${res.status} in ${Date.now() - started} ms, ${Math.round(text.length / 1024)} KB`,
       );
       return {
         status: res.status,

@@ -5,7 +5,8 @@
  * Settings) and an own signalling server on another host; ws: only for an own
  * server without TLS. https: is for loading route scenery from an Overpass server and the
  * weather of a day from a historical weather archive, which the rider asks for per route (the
- * endpoints can be changed in Settings, so any host; see docs/adr/0011-osm-scenery.md and
+ * endpoints can be changed in Settings, so any host; which servers the page asks is decided by
+ * overpassServers in packages/routes; see docs/adr/0011-osm-scenery.md, 0019 and
  * docs/adr/0012-historical-wind.md). No third-party scripts, nothing else connects.
  */
 export const CONTENT_SECURITY_POLICY = [
