@@ -211,8 +211,13 @@ none until you choose **Load again** in its details.
   lights, and nothing about them is sent in a group ride. With **Ride the green wave** off they
   simply stay green.
 
-The road view rounds off sharp corners, so a turn into another road looks like a bend. Level
-crossings are always open. The side view does not show any of this.
+**Turning off:** where the route changes direction at a junction, the road view rides straight up
+to it and turns off there, and goes round a roundabout to the right exit; the road not taken stays
+in sight. This is only the picture: distance, gradient and speed do not change. **Settings →
+Routes → Turn off at junctions** (on) brings back the rounded bend. A turn that is still shown as
+a bend on a route loaded earlier may appear after **Load again**.
+
+Level crossings are always open. The side view does not show any of this.
 
 > **Status:** tested against made-up map data and a pretend server only. Loading from the real
 > public servers, the two fallback servers included, has not been tried from the development

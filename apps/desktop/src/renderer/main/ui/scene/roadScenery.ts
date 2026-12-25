@@ -22,14 +22,16 @@ import {
   type WaterKind,
 } from '@freilauf/routes';
 import {
+  CAMERA,
   type Camera,
-  createScreenPoint,
   fogLevel,
   ROAD,
   type RoadStrip,
-  type ScreenPoint,
   type Viewport,
+  type WorldPoint,
 } from './roadMath';
+import { type OrderedBox, orderBoxes, sightSpan } from './roadOrder';
+import type { RoadShape, Turn } from './roadTurns';
 
 /** Junctions, lights and signs are drawn up to this far ahead (m). */
 export const ROADSIDE_FAR_M = 420;
@@ -39,7 +41,7 @@ export interface SceneryLimits {
   windowsM: number;
   silhouetteM: number;
   minPx: number;
-  treeStepM: readonly [number, number, number];
+  treeStepM: number;
 }
 
 export const SCENERY_LIMITS: SceneryLimits = {
@@ -51,13 +53,16 @@ export const SCENERY_LIMITS: SceneryLimits = {
   silhouetteM: 240,
   /** Smaller than this on screen (px tall): not drawn. */
   minPx: 1.5,
-  /** Forest trees: one per this many metres along the road, near / mid / far. */
-  treeStepM: [5, 9, 18],
+  /** Forest trees: one per this many metres along the road near by, fewer further out. */
+  treeStepM: 5,
 };
+
+/** This near to a turn (along the road) a house is placed by its corners (m). */
+const TURN_REACH_M = 45;
 
 export type Lod = 0 | 1 | 2;
 
-export interface PlacedBuilding {
+export interface PlacedBuilding extends OrderedBox {
   b: SceneryBuilding;
   /** Unwrapped route distances of the near and far wall (clipped to what is ahead). */
   a0: number;
@@ -72,6 +77,21 @@ export interface PlacedBuilding {
   lod: Lod;
   /** Road segment of that corner (for crest clipping). */
   k: number;
+  /**
+   * The footprint in the rider frame: near and far end at the wall facing the road (0, 3), at
+   * the wall away from it (1, 2). `foot` is the same seen from the camera.
+   */
+  X: number[];
+  Z: number[];
+  /** Height of the ground at the near and the far end. */
+  Y0: number;
+  Y1: number;
+}
+
+/** A turn at a junction in view, moved into the lap the rider is on. */
+export interface VisibleTurn {
+  t: Turn;
+  shift: number;
 }
 
 export interface VisibleStretch<K extends string> {
@@ -153,6 +173,8 @@ export class SceneryFrame {
   readonly water: VisibleStretch<WaterKind>[] = [];
   readonly junctions: VisiblePoint<SceneryJunction>[] = [];
   readonly arms: PlacedArm[] = [];
+  /** Turns at junctions in view: drawn as they are instead of as arms beside the road. */
+  readonly turns: VisibleTurn[] = [];
   readonly features: VisiblePoint<SceneryRoadFeature>[] = [];
   readonly places: VisiblePoint<SceneryPlace>[] = [];
   /** Stretches nothing is loaded for (yet): the plain roadside there. */
@@ -166,8 +188,7 @@ export class SceneryFrame {
   occupied = new Uint8Array(0);
   fromM = 0;
   readonly #pool: PlacedBuilding[] = [];
-  readonly #sp: ScreenPoint = createScreenPoint();
-  readonly #sq: ScreenPoint = createScreenPoint();
+  readonly #w: WorldPoint = { X: 0, Y: 0, Z: 0 };
 
   /** Land cover kind at a route distance and side (unwrapped), or null. */
   coverAt(s: number, side: 1 | -1): GroundKind | WaterKind | null {
@@ -219,13 +240,6 @@ export class SceneryFrame {
     if (at < to) fn(at, to);
   }
 
-  /** A tree there would hide a sign or a traffic light on the right verge. */
-  hidesSign(s: number, lateralM: number): boolean {
-    if (lateralM < 0 || lateralM > 12) return false;
-    const near = (x: { at: number }): boolean => s > x.at - 50 && s < x.at + 2;
-    return this.places.some(near) || this.features.some((x) => x.p.kind !== 'crossing' && near(x));
-  }
-
   missingAt(s: number): boolean {
     return this.missing.some((r) => s >= r.from && s <= r.to);
   }
@@ -242,6 +256,7 @@ export class SceneryFrame {
     this.water.length = 0;
     this.junctions.length = 0;
     this.arms.length = 0;
+    this.turns.length = 0;
     this.features.length = 0;
     this.places.length = 0;
     this.missing.length = 0;
@@ -257,6 +272,7 @@ export class SceneryFrame {
     cam: Camera,
     fogLevels: number,
     limits: SceneryLimits = SCENERY_LIMITS,
+    shape: RoadShape | null = null,
   ): void {
     this.clear();
     if (strip.count < 2) return;
@@ -277,8 +293,10 @@ export class SceneryFrame {
     if (model.junctions)
       forEachPointIn(model.junctions, model, d - 60, far, (p, at) => {
         this.junctions.push({ p, at });
-        this.arms.push(...placeArms(p, at));
+        if (!shape?.turns.some((t) => t.junction === p)) this.arms.push(...placeArms(p, at));
       });
+    if (shape && strip.turned)
+      shape.forEachIn(d - 60, far, (t, shift) => this.turns.push({ t, shift }));
     forEachPointIn(model.roadFeatures, model, d - 5, far, (p, at) => {
       this.features.push({ p, at });
     });
@@ -291,45 +309,112 @@ export class SceneryFrame {
       for (const shift of model.loop ? [lap, lap + total] : [0])
         this.missing.push({ from: r.fromM + shift, to: r.toM + shift });
     }
-    const sp = this.#sp;
-    const sq = this.#sq;
     const margin = vp.width * 0.1;
     let used = 0;
+    const near = this.turns.map(({ t, shift }) => ({ at: t.atM + shift, t, shift }));
     forEachBuildingIn(model, sMin - 150, sMax + 150, (b, shift) => {
       const a = b.alongM + shift;
-      const a0 = Math.max(sMin, a - b.lengthM / 2);
-      const a1 = Math.min(sMax, a + b.lengthM / 2);
-      if (a1 <= a0 + 0.2) return;
+      // At a turn the road's own frame is bent sharply: a house there keeps its four corners,
+      // standing square to the road it belongs to.
+      const turn = near.find((x) => Math.abs(a - x.at) < TURN_REACH_M);
+      const a0 = turn ? a - b.lengthM / 2 : Math.max(sMin, a - b.lengthM / 2);
+      const a1 = turn ? a + b.lengthM / 2 : Math.min(sMax, a + b.lengthM / 2);
+      if (turn ? a < d - 30 || a > sMax : a1 <= a0 + 0.2) return;
       const side: 1 | -1 = b.offsetM >= 0 ? 1 : -1;
       const li = b.offsetM - (side * b.depthM) / 2;
       const lo = b.offsetM + (side * b.depthM) / 2;
-      const k = strip.pointAt(vp, cam, a0, li, 0, sp);
-      if (k === 0) return;
-      const depth = sp.depth;
+      let p = this.#pool[used];
+      if (!p) {
+        p = {
+          b,
+          a0,
+          a1,
+          li,
+          lo,
+          side,
+          depth: 1,
+          level: 0,
+          lod: 0,
+          k: 0,
+          X: [0, 0, 0, 0],
+          Z: [0, 0, 0, 0],
+          Y0: 0,
+          Y1: 0,
+          foot: { x: [0, 0, 0, 0], z: [0, 0, 0, 0] },
+          mid: 0,
+          left: 0,
+          right: 0,
+          key: 0,
+        };
+        this.#pool.push(p);
+      }
+      const { X, Z } = p;
+      const w = this.#w;
+      if (turn && shape) {
+        const before = a < turn.at;
+        const { t } = turn;
+        const angle = strip.angleAt(cam, shape, (before ? t.fromM : t.toM) + turn.shift);
+        const c = strip.placeAt(cam, shape, a);
+        // Seen from the corner the house lies along the normal there.
+        const cx = c.X + Math.cos(c.angle) * b.offsetM;
+        const cz = c.Z - Math.sin(c.angle) * b.offsetM;
+        const ax = (Math.sin(angle) * b.lengthM) / 2;
+        const az = (Math.cos(angle) * b.lengthM) / 2;
+        const ox = (Math.cos(angle) * side * b.depthM) / 2;
+        const oz = (-Math.sin(angle) * side * b.depthM) / 2;
+        for (let i = 0; i < 4; i++) {
+          const e = i < 2 ? -1 : 1;
+          const o = i === 1 || i === 2 ? 1 : -1;
+          X[i] = cx + ax * e + ox * o;
+          Z[i] = cz + az * e + oz * o;
+        }
+        strip.worldAt(Math.min(sMax, Math.max(strip.s[0]!, a)), 0, 0, w);
+        p.Y0 = w.Y;
+        p.Y1 = w.Y;
+      } else {
+        if (!strip.worldAt(a0, li, 0, w)) return;
+        X[0] = w.X;
+        Z[0] = w.Z;
+        p.Y0 = w.Y;
+        strip.worldAt(a0, lo, 0, w);
+        X[1] = w.X;
+        Z[1] = w.Z;
+        strip.worldAt(a1, lo, 0, w);
+        X[2] = w.X;
+        Z[2] = w.Z;
+        strip.worldAt(a1, li, 0, w);
+        X[3] = w.X;
+        Z[3] = w.Z;
+        p.Y1 = w.Y;
+      }
+      // Off screen: all corners beyond one edge, or behind the camera.
+      let out0 = 0;
+      let out1 = 0;
+      let behind = 0;
+      const foot = p.foot as { x: number[]; z: number[] };
+      let mid = 0;
+      let nearest = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const z = Z[i]! + CAMERA.backM;
+        foot.x[i] = X[i]! - cam.x;
+        foot.z[i] = z;
+        mid += z / 4;
+        nearest = Math.min(nearest, z);
+        const reach = ((vp.width / 2 + margin) / vp.focalPx) * Math.max(0, z);
+        if (z < CAMERA.nearM) behind++;
+        if (foot.x[i]! < -reach) out0++;
+        if (foot.x[i]! > reach) out1++;
+      }
+      if (out0 === 4 || out1 === 4 || behind === 4) return;
+      const depth = Math.max(CAMERA.nearM, strip.turned ? nearest : foot.z[0]!);
       const ppm = vp.focalPx / depth;
       if (b.heightM * ppm < limits.minPx) return;
-      // Off screen: the near wall and the side facing the road all beyond one edge.
-      const x0 = sp.x;
-      strip.pointAt(vp, cam, a0, lo, 0, sq);
-      const x1 = sq.x;
-      strip.pointAt(vp, cam, a1, li, 0, sq);
-      const x2 = sq.x;
-      if (
-        (x0 < -margin && x1 < -margin && x2 < -margin) ||
-        (x0 > vp.width + margin && x1 > vp.width + margin && x2 > vp.width + margin)
-      )
-        return;
       this.candidates++;
       if (Math.abs(li) < 25) {
         for (let s = Math.floor((a0 - d) / 10); s <= Math.floor((a1 - d) / 10); s++) {
           if (s >= 0 && 2 * s + 1 < this.occupied.length)
             this.occupied[2 * s + (side > 0 ? 1 : 0)] = 1;
         }
-      }
-      let p = this.#pool[used];
-      if (!p) {
-        p = { b, a0, a1, li, lo, side, depth, level: 0, lod: 0, k };
-        this.#pool.push(p);
       }
       used++;
       p.b = b;
@@ -339,7 +424,9 @@ export class SceneryFrame {
       p.lo = lo;
       p.side = side;
       p.depth = depth;
-      p.k = k;
+      p.mid = mid;
+      [p.left, p.right] = sightSpan(foot);
+      p.k = Math.max(1, strip.indexAt(a0));
       p.level = fogLevel(depth, fogLevels);
       p.lod = depth < limits.windowsM ? 0 : depth < limits.silhouetteM ? 1 : 2;
       this.buildings.push(p);
@@ -348,8 +435,8 @@ export class SceneryFrame {
       this.buildings.sort((x, y) => x.depth - y.depth);
       this.buildings.length = limits.maxBuildings;
     }
-    // Painter's order: far to near.
-    this.buildings.sort((x, y) => y.depth - x.depth);
+    // Painter's order: far to near, none before one it covers.
+    orderBoxes(this.buildings);
   }
 }
 

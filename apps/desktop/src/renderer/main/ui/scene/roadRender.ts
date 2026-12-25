@@ -5,10 +5,11 @@
  * rider seen from behind. Flat token-derived colours, few lines, no
  * textures — the same restrained style as the side-on scene.
  *
- * Per frame the work is a fixed number of batched paths (one per colour and
- * fog level); nothing here depends on frame timing.
+ * What covers what follows the layers and the painter's order of roadOrder.ts,
+ * who stands where follows roadside.ts; both are described in
+ * docs/rendering.md. Nothing here depends on frame timing.
  */
-import type { RouteTrack, SceneryModel } from '@freilauf/routes';
+import type { RouteTrack, SceneryModel, SceneryPlace } from '@freilauf/routes';
 import { css, mix, parseColor, type Rgb, type ScenePalette } from './palette';
 import { computePose, createPose, type Pose } from './riderPose';
 import {
@@ -19,12 +20,32 @@ import {
   fogLevel,
   horizonLine,
   otherLateralM,
+  project,
+  rawDepth,
   ROAD,
   RoadStrip,
   type ScreenPoint,
   type Viewport,
   viewportFor,
+  type WorldPoint,
 } from './roadMath';
+import {
+  type Box,
+  clamp01,
+  declutter,
+  type Face,
+  legible,
+  type OrderedBox,
+  ramp,
+  sortStanding,
+  type Standing,
+  SightLines,
+} from './roadOrder';
+import { plateHalfM, PRIORITY, Roadside, type RoadsideObject, TEXT_M } from './roadside';
+import { insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
+import { junctionPlan, type PlanPoint } from './junctionPlan';
+import type { ProbeBox } from './sceneProbe';
+import { createTrackPoint, routeDistance, sampleTrack } from './routeSample';
 import { formatGrade, hash01, valueNoise } from './sceneMath';
 import type { GradeSign } from './routeSample';
 import { GATE_DRAW_M, type PowerUpSceneFrame, type RiderFx } from './powerUpScene';
@@ -33,6 +54,7 @@ import {
   cutAlong,
   type PlacedArm,
   type PlacedBuilding,
+  ROADSIDE_FAR_M,
   roofOf,
   SCENERY_LIMITS,
   SceneryFrame,
@@ -60,6 +82,14 @@ import {
 } from './rumbleFx';
 
 const TAU = Math.PI * 2;
+
+/** The layers of the ground, drawn in this order. */
+const GROUND = ['land', 'verge', 'asphalt', 'marks'] as const;
+type GroundPart = (typeof GROUND)[number];
+/** A turned road is drawn over the land up to this angle to the view as bands across it. */
+const BAND_LIMIT = 1.0;
+/** The rider's own figure, metres either side of the wheel and up. */
+const OWN = { halfM: 0.5, topM: 1.85 } as const;
 
 /** Rumble damage drawn on the local bike seen from behind: a flat rear tyre, the chain off. */
 interface Damage {
@@ -133,6 +163,10 @@ export interface RoadFrame {
   waveNote?: string | null;
   /** Chalk messages on the road ahead (ADR 0014), farthest first; absent = none. */
   chalk?: readonly RoadChalkDraw[];
+  /** Turns at junctions (roadTurns.ts); absent: the road as its track has it. */
+  shape?: RoadShape | null;
+  /** Height (px) that things over the canvas take up at the top right and top centre. */
+  inset?: { right: number; centre: number };
 }
 
 interface FogColours {
@@ -182,6 +216,20 @@ export function gradeWord(g: number): string {
   return formatGrade(Math.round(g)).replace('.0 %', ' %');
 }
 
+const gapAcross = (b: Box, x0: number, x1: number): number => Math.max(b.x0 - x1, x0 - b.x1);
+
+/** A band along a line of the plan, from `from` to `to` metres to the right of it. */
+function ribbon(line: readonly PlanPoint[], from: number, to: number): PlanPoint[] {
+  const offset = (m: number): PlanPoint[] =>
+    line.map((q, i) => {
+      const a = line[Math.max(0, i - 1)]!;
+      const b = line[Math.min(line.length - 1, i + 1)]!;
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { ...q, x: q.x + ((b.z - a.z) / len) * m, z: q.z - ((b.x - a.x) / len) * m };
+    });
+  return [...offset(from), ...offset(to).reverse()];
+}
+
 export class RoadRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly canvas: HTMLCanvasElement;
@@ -203,7 +251,20 @@ export class RoadRenderer {
   private signFont = '';
   private pillFont = '';
   private readonly strip = new RoadStrip();
-  private readonly labels: { x: number; y: number; text: string; stale: boolean }[] = [];
+  private readonly standing: Standing[] = [];
+  private readonly faces: Face[] = [];
+  private readonly names: (Face & { text: string; x: number; stale: boolean })[] = [];
+  private readonly sights = new SightLines();
+  /** Woods in front of others, for names that must not show over them. */
+  private readonly walls: { left: number; right: number; depth: number }[] = [];
+  private roadside: Roadside | null = null;
+  private roadsideFor: readonly unknown[] = [];
+  private readonly widths = new Map<string, number>();
+  private own: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  private readonly tp = createTrackPoint();
+  private readonly w0: WorldPoint = { X: 0, Y: 0, Z: 0 };
+  /** Set by a test: what the frame draws and where, in order. */
+  probe: ProbeBox[] | null = null;
   private readonly pose: Pose = createPose();
   private readonly a: ScreenPoint = createScreenPoint();
   private readonly b: ScreenPoint = createScreenPoint();
@@ -236,6 +297,17 @@ export class RoadRenderer {
 
   get roadStrip(): RoadStrip {
     return this.strip;
+  }
+
+  /** The turn whose arc the view is in (test hook data-turn), or ''. */
+  turning(f: RoadFrame): '' | 'corner' | 'ring' {
+    let kind: '' | 'corner' | 'ring' = '';
+    const d = f.camera.distanceM;
+    f.shape?.forEachIn(d - 12, d + 12, (t, shift) => {
+      if (d > t.knots[0]![0] + shift - 6 && d < t.knots[t.knots.length - 1]![0] + shift + 6)
+        kind = t.kind;
+    });
+    return kind;
   }
 
   get sceneryFrame(): SceneryFrame {
@@ -354,8 +426,9 @@ export class RoadRenderer {
     ctx.globalAlpha = 1;
 
     const strip = this.strip;
+    const shape = f.shape ?? null;
     anchorCamera(vp, f.camera, f.riderX);
-    strip.build(f.track, vp, f.camera);
+    strip.build(f.track, vp, f.camera, shape, f.riderX);
     const hy = horizonLine(vp, f.camera);
     this.drawnBuildings = 0;
     this.drawnTrees = 0;
@@ -363,38 +436,96 @@ export class RoadRenderer {
     this.drawnLights = 0;
     this.drawnSigns = 0;
     this.sceneryShown = !!f.scenery;
-    if (f.scenery) this.scene.update(f.scenery, strip, vp, f.camera, FOG_LEVELS);
+    if (f.scenery)
+      this.scene.update(f.scenery, strip, vp, f.camera, FOG_LEVELS, SCENERY_LIMITS, shape);
     else this.scene.clear();
+    if (this.probe) this.probe.length = 0;
 
+    // Sky, then the ground, then what lies on it: none of it ever covers what stands.
     this.sky(hy, p);
     this.silhouette(f.camera, hy, p);
     this.ground(hy, fog);
-
-    this.drawnChalk = 0;
-    for (let level = FOG_LEVELS - 1; level >= 0; level--) {
-      this.roadLevel(f, level, hy, fog);
-      if (f.chalk && f.chalk.length > 0) this.chalkLevel(f, level, p);
-      this.objectsLevel(f, level, fog);
+    if (strip.turned) {
+      // The road comes back beside itself: the land all round first, then all of the road.
+      for (const part of GROUND) {
+        for (let level = FOG_LEVELS - 1; level >= 0; level--)
+          this.roadLevel(f, level, hy, fog, part);
+        this.junctions(f, fog, part);
+      }
+    } else {
+      for (let level = FOG_LEVELS - 1; level >= 0; level--)
+        for (const part of GROUND) this.roadLevel(f, level, hy, fog, part);
     }
-
     const pu = f.powerUps;
-    if (pu) {
-      if (pu.rumble) this.roughAhead(f, pu, p);
-      if (pu.rumble) this.puddlesAhead(f, pu, p);
-      if (pu.feedBags) this.feedBagsAhead(f, pu, p);
-      else this.gatesAhead(f, pu, p);
-      this.downhillChevrons(f, pu, p);
-      if (pu.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, fog);
-    }
-    this.others(f, fog);
+    this.surface(f, p);
+
+    // Everything that stands, far to near.
+    this.standUp(f, fog);
+    for (const s of sortStanding(this.standing)) s.draw();
+    this.standing.length = 0;
+
     if (pu) this.auraBehind(f, pu, p);
     this.localRider(f);
     if (pu) this.auraFront(f, pu, p);
     if (pu?.rumble) this.rumbleLocal(f, pu, p);
+    this.drawNames(p);
     this.hud(f, p);
 
-    if (f.state === 'paused') this.pill('Paused', p, true);
-    else if (f.state === 'idle') this.pill('Ready', p, false);
+    if (f.state === 'paused') this.pill('Paused', p, true, f.inset?.centre ?? 0);
+    else if (f.state === 'idle') this.pill('Ready', p, false, f.inset?.centre ?? 0);
+  }
+
+  /** What lies on the road: chalk, rough stretches, puddles and tacks, the bands of gates. */
+  private surface(f: RoadFrame, p: ScenePalette): void {
+    this.drawnChalk = 0;
+    if (f.chalk && f.chalk.length > 0)
+      this.drawnChalk = drawChalkOnRoad(
+        this.ctx,
+        this.strip,
+        this.vp,
+        f.camera,
+        this.dpr,
+        f.chalk,
+        this.chalkTextures,
+        p.dark,
+        this.family,
+      );
+    const pu = f.powerUps;
+    if (!pu) return;
+    if (pu.rumble) this.roughAhead(f, pu, p);
+    if (pu.rumble) this.puddlesAhead(f, pu, p);
+    this.downhillChevrons(f, pu, p);
+  }
+
+  /** The fixed objects of the route at their places (worked out once per route and scenery). */
+  private roadsideOf(f: RoadFrame): Roadside {
+    const key = [f.track, f.signs, f.scenery ?? null, f.shape ?? null];
+    if (!this.roadside || key.some((k, i) => k !== this.roadsideFor[i])) {
+      const total = (f.track.count - 1) * f.track.stepM;
+      this.roadside = new Roadside(
+        total,
+        f.track.loop,
+        f.signs,
+        f.scenery ?? null,
+        f.shape ?? null,
+      );
+      this.roadsideFor = key;
+    }
+    return this.roadside;
+  }
+
+  private note(layer: string, kind: string, id: string, b: Box, depth: number, alpha = 1): void {
+    this.probe?.push({
+      layer,
+      kind,
+      id,
+      x0: b.x0,
+      y0: b.y0,
+      x1: b.x1,
+      y1: b.y1,
+      depth,
+      alpha,
+    });
   }
 
   // ─────────── sky and ground ───────────
@@ -466,6 +597,10 @@ export class RoadRenderer {
   private quad(f: RoadFrame, s0: number, s1: number, l0: number, l1: number): void {
     const { vp, a, b, c, d, strip } = this;
     const cam = f.camera;
+    if (strip.turned) {
+      this.stripPoly(cam, [s0, l0, s0, l1, s1, l1, s1, l0]);
+      return;
+    }
     if (
       strip.pointAt(vp, cam, s0, l0, 0, a) === 0 ||
       strip.pointAt(vp, cam, s0, l1, 0, b) === 0 ||
@@ -482,13 +617,84 @@ export class RoadRenderer {
     ctx.closePath();
   }
 
-  private roadLevel(f: RoadFrame, level: number, hy: number, fog: FogColours): void {
+  /** Adds a polygon given as pairs (route distance, lateral) to the path. */
+  private stripPoly(cam: Camera, poly: readonly number[]): void {
+    const pts: number[] = [];
+    const w = this.w0;
+    for (let i = 0; i < poly.length; i += 2) {
+      if (!this.strip.worldAt(poly[i]!, poly[i + 1]!, 0, w)) return;
+      pts.push(w.X, w.Y, w.Z);
+    }
+    this.poly3(cam, pts);
+  }
+
+  /** Adds a polygon in the rider frame (X, Y, Z per corner), cut at the near plane. */
+  private poly3(cam: Camera, pts: readonly number[]): void {
+    const { ctx, vp, a } = this;
+    const n = pts.length / 3;
+    const near = CAMERA.nearM;
+    let pen = false;
+    const to = (X: number, Y: number, Z: number): void => {
+      project(vp, cam, X, Y, Z, a);
+      if (pen) ctx.lineTo(a.x, a.y);
+      else ctx.moveTo(a.x, a.y);
+      pen = true;
+    };
+    let X0 = pts[3 * n - 3]!;
+    let Y0 = pts[3 * n - 2]!;
+    let Z0 = pts[3 * n - 1]!;
+    let d0 = rawDepth(cam, Y0, Z0) - near;
+    for (let i = 0; i < n; i++) {
+      const X = pts[3 * i]!;
+      const Y = pts[3 * i + 1]!;
+      const Z = pts[3 * i + 2]!;
+      const d = rawDepth(cam, Y, Z) - near;
+      if (d >= 0 !== d0 >= 0) {
+        const t = d0 / (d0 - d);
+        to(X0 + (X - X0) * t, Y0 + (Y - Y0) * t, Z0 + (Z - Z0) * t);
+      }
+      if (d >= 0) to(X, Y, Z);
+      X0 = X;
+      Y0 = Y;
+      Z0 = Z;
+      d0 = d;
+    }
+    if (pen) ctx.closePath();
+  }
+
+  /** The parts of [from, to] outside the junctions the route turns at. */
+  private clearOfTurns(from: number, to: number, fn: (from: number, to: number) => void): void {
+    let at = from;
+    for (const { t, shift } of this.scene.turns) {
+      const plan = junctionPlan(t);
+      const g0 = plan.fromM + shift;
+      const g1 = plan.toM + shift;
+      if (g1 <= at || g0 >= to) continue;
+      if (g0 > at) fn(at, g0);
+      at = Math.max(at, g1);
+    }
+    if (at < to) fn(at, to);
+  }
+
+  private roadLevel(
+    f: RoadFrame,
+    level: number,
+    hy: number,
+    fog: FogColours,
+    part: GroundPart,
+  ): void {
     const ctx = this.ctx;
     const strip = this.strip;
     const { s, Z, visible } = strip;
     const n = strip.count;
     const inLevel = (k: number): boolean =>
-      visible[k] === 1 && fogLevel(Z[k]! + CAMERA.backM, FOG_LEVELS) === level;
+      visible[k] === 1 &&
+      fogLevel(
+        strip.turned
+          ? Math.max(CAMERA.nearM, Math.min(Z[k]!, Z[k - 1]!) + CAMERA.backM)
+          : Z[k]! + CAMERA.backM,
+        FOG_LEVELS,
+      ) === level;
     let any = false;
     for (let k = 1; k < n; k++) if (inLevel(k)) any = true;
     if (!any) return;
@@ -502,54 +708,73 @@ export class RoadRenderer {
     const ex = CAMERA.elevationExaggeration;
     const shadeOf = (k: number): number =>
       slopeShade(((strip.Y[k]! - strip.Y[k - 1]!) / ex / Math.max(1e-6, s[k]! - s[k - 1]!)) * 100);
-    for (const shade of SHADES) {
-      ctx.beginPath();
-      let bands = false;
-      for (let k = 1; k < n; k++) {
-        if (!inLevel(k) || shadeOf(k) !== shade) continue;
-        const yFar = strip.sy[k]!;
-        if (yFar >= hy && shade === 0) continue;
-        if (strip.pointAt(this.vp, f.camera, this.nearEnd(k), 0, 0, this.a) === 0) continue;
-        const yNear = Math.max(this.a.y, yFar);
-        const bottom = shade === 0 ? Math.min(yNear, hy + 2) : yNear;
-        ctx.rect(0, yFar - 0.5, this.w, bottom - yFar + 1);
-        bands = true;
+    if (part === 'land') {
+      for (const shade of SHADES) {
+        ctx.beginPath();
+        let bands = false;
+        for (let k = 1; k < n; k++) {
+          if (!inLevel(k) || shadeOf(k) !== shade) continue;
+          const yFar = strip.sy[k]!;
+          if (yFar >= hy && shade === 0) continue;
+          if (strip.turned && Math.abs(strip.turn[k]!) > BAND_LIMIT) {
+            // Running across the view: the slope beside the road only.
+            for (const side of [-1, 1] as const) {
+              const out = Math.min(60, this.reach(s[k]!, side), this.reach(s[k - 1]!, side));
+              if (out > vergeOut) this.quad(f, s[k - 1]!, s[k]!, side * hw, side * out);
+            }
+            bands = true;
+            continue;
+          }
+          if (strip.pointAt(this.vp, f.camera, this.nearEnd(k), 0, 0, this.a) === 0) continue;
+          const yNear = Math.max(this.a.y, yFar);
+          const bottom = shade === 0 ? Math.min(yNear, hy + 2) : yNear;
+          ctx.rect(0, yFar - 0.5, this.w, bottom - yFar + 1);
+          bands = true;
+        }
+        if (bands) {
+          ctx.fillStyle = fog.fieldShade[shade + 1]![level]!;
+          ctx.fill();
+        }
       }
-      if (bands) {
-        ctx.fillStyle = fog.fieldShade[shade + 1]![level]!;
-        ctx.fill();
-      }
-    }
 
-    if (f.scenery) this.landLevel(f, level, inLevel, fog);
+      if (f.scenery) this.landLevel(f, level, inLevel, fog);
+      return;
+    }
 
     // Verges, shaded like the land.
-    for (const shade of SHADES) {
-      ctx.beginPath();
-      let any2 = false;
-      for (let k = 1; k < n; k++) {
-        if (!inLevel(k) || shadeOf(k) !== shade) continue;
-        const s0 = this.nearEnd(k);
-        this.quad(f, s0, s[k]!, -vergeOut, -hw + 0.01);
-        this.quad(f, s0, s[k]!, hw - 0.01, vergeOut);
-        any2 = true;
+    if (part === 'verge') {
+      for (const shade of SHADES) {
+        ctx.beginPath();
+        let any2 = false;
+        for (let k = 1; k < n; k++) {
+          if (!inLevel(k) || shadeOf(k) !== shade) continue;
+          this.clearOfTurns(this.nearEnd(k), s[k]!, (s0, s1) => {
+            this.quad(f, s0, s1, -vergeOut, -hw + 0.01);
+            this.quad(f, s0, s1, hw - 0.01, vergeOut);
+          });
+          any2 = true;
+        }
+        if (any2) {
+          ctx.fillStyle = fog.vergeShade[shade + 1]![level]!;
+          ctx.fill();
+        }
       }
-      if (any2) {
-        ctx.fillStyle = fog.vergeShade[shade + 1]![level]!;
-        ctx.fill();
-      }
-    }
 
-    if (f.scenery) this.sideRoads(f, inLevel, level, fog);
+      if (f.scenery) this.sideRoads(f, inLevel, level, fog);
+      return;
+    }
 
     // Asphalt.
-    ctx.beginPath();
-    for (let k = 1; k < n; k++) {
-      if (!inLevel(k)) continue;
-      this.quad(f, this.nearEnd(k), s[k]!, -hw, hw);
+    if (part === 'asphalt') {
+      ctx.beginPath();
+      for (let k = 1; k < n; k++) {
+        if (!inLevel(k)) continue;
+        this.quad(f, this.nearEnd(k), s[k]!, -hw, hw);
+      }
+      ctx.fillStyle = fog.road[level]!;
+      ctx.fill();
+      return;
     }
-    ctx.fillStyle = fog.road[level]!;
-    ctx.fill();
 
     // Edge lines.
     const e0 = hw - ROAD.edgeInsetM;
@@ -557,10 +782,11 @@ export class RoadRenderer {
     ctx.beginPath();
     for (let k = 1; k < n; k++) {
       if (!inLevel(k)) continue;
-      const s0 = this.nearEnd(k);
       // Broken where a side road joins.
-      this.scene.clearOfSideRoads(s0, s[k]!, -hw, 1.5, (a0, a1) => this.quad(f, a0, a1, -e0, -e1));
-      this.scene.clearOfSideRoads(s0, s[k]!, hw, 1.5, (a0, a1) => this.quad(f, a0, a1, e1, e0));
+      this.clearOfTurns(this.nearEnd(k), s[k]!, (s0, s1) => {
+        this.scene.clearOfSideRoads(s0, s1, -hw, 1.5, (a0, a1) => this.quad(f, a0, a1, -e0, -e1));
+        this.scene.clearOfSideRoads(s0, s1, hw, 1.5, (a0, a1) => this.quad(f, a0, a1, e1, e0));
+      });
     }
     ctx.fillStyle = fog.edge[level]!;
     ctx.fill();
@@ -579,7 +805,7 @@ export class RoadRenderer {
         const a0 = Math.max(s0, j * period);
         const a1 = Math.min(s1, j * period + ROAD.dashM);
         if (a1 <= a0) continue;
-        this.quad(f, a0, a1, -half, half);
+        this.clearOfTurns(a0, a1, (c0, c1) => this.quad(f, c0, c1, -half, half));
         dashes = true;
       }
     }
@@ -616,93 +842,303 @@ export class RoadRenderer {
     }
   }
 
-  /** Chalk messages lying on the asphalt of this fog level (by their near end). */
-  private chalkLevel(f: RoadFrame, level: number, p: ScenePalette): void {
-    const items = f.chalk!.filter(
-      (c) => fogLevel(Math.max(CAMERA.nearM, c.aheadM + CAMERA.backM), FOG_LEVELS) === level,
-    );
-    if (items.length === 0) return;
-    this.drawnChalk += drawChalkOnRoad(
-      this.ctx,
-      this.strip,
-      this.vp,
-      f.camera,
-      this.dpr,
-      items,
-      this.chalkTextures,
-      p.dark,
-      this.family,
-    );
+  // ─────────── junctions the route turns at (docs/rendering.md) ───────────
+
+  /** How far the land beside the road at `s` reaches before it is that beyond a turn. */
+  private reach(s: number, side: 1 | -1): number {
+    let out = Infinity;
+    for (const { t, shift } of this.scene.turns)
+      if (Math.abs(s - shift - t.atM) < 160) out = Math.min(out, insideReach(t, s - shift, side));
+    return out;
   }
 
-  // ─────────── roadside ───────────
+  /** The junctions the route turns at, as they are from above, laid out in the view. */
+  private junctions(f: RoadFrame, fog: FogColours, part: GroundPart): void {
+    const { strip, ctx, vp, b } = this;
+    const cam = f.camera;
+    const shape = f.shape;
+    if (!shape || part === 'land') return;
+    for (const { t, shift } of [...this.scene.turns].reverse()) {
+      const s0 = t.knots[0]![0] + shift;
+      if (s0 > strip.s[strip.count - 1]!) continue;
+      const plan = junctionPlan(t);
+      const o = strip.placeAt(cam, shape, s0);
+      const cos = Math.cos(o.angle);
+      const sin = Math.sin(o.angle);
+      const levelAt = (s: number): number =>
+        (sampleTrack(f.track, s, this.tp).elevationM - cam.elevationM) *
+        CAMERA.elevationExaggeration;
+      const mid = levelAt(t.atM + shift);
+      const end = t.knots[t.knots.length - 1]![0] + shift;
+      const Y = (q: PlanPoint): number => {
+        const own = q.leg >= 0 ? plan.legs[q.leg]!.arm.own : null;
+        if (own === 'in') return levelAt(s0 + t.pz - q.u);
+        if (own === 'out') return levelAt(end - t.pz + q.u);
+        return mid;
+      };
+      const X = (q: { x: number; z: number }): number => o.X + q.x * cos + q.z * sin;
+      const Z = (q: { x: number; z: number }): number => o.Z - q.x * sin + q.z * cos;
+      const centre = { x: t.px, z: t.pz };
+      const depth = Z(centre) + CAMERA.backM;
+      if (depth < -70) continue;
+      const at = strip.indexAt(t.atM + shift);
+      project(vp, cam, X(centre), mid, Z(centre), b);
+      if (depth > 8 && strip.hiddenAt(at, b.y, b.depth)) continue;
+      const level = fogLevel(Math.max(CAMERA.nearM, depth), FOG_LEVELS);
+      const area = (pts: readonly PlanPoint[]): void => {
+        const out: number[] = [];
+        for (const q of pts) out.push(X(q), Y(q), Z(q));
+        this.poly3(cam, out);
+      };
+      const along = (leg: number, u: number, across: number): PlanPoint => {
+        const a = plan.legs[leg]!.arm;
+        return {
+          x: t.px + Math.sin(a.angle) * u + Math.cos(a.angle) * across,
+          z: t.pz + Math.cos(a.angle) * u - Math.sin(a.angle) * across,
+          leg,
+          u,
+        };
+      };
+      /** A band along a road off the junction, fogging with distance. */
+      const band = (
+        leg: number,
+        from: number,
+        to: number,
+        a0: number,
+        a1: number,
+        colours: readonly string[],
+      ): void => {
+        for (let u = from; u < to - 0.01; u += 10) {
+          const v = Math.min(to, u + 10);
+          const far = Z(along(leg, u, 0)) + CAMERA.backM;
+          const quad = [along(leg, u, a0), along(leg, u, a1), along(leg, v, a1), along(leg, v, a0)];
+          ctx.beginPath();
+          area(quad);
+          ctx.fillStyle = colours[fogLevel(Math.max(CAMERA.nearM, far), FOG_LEVELS)]!;
+          ctx.fill();
+        }
+      };
+      // The roads not taken; and of the one behind the rider what the strip no longer has.
+      const roads = plan.legs.flatMap((l, i) => {
+        if (l.arm.own === 'out') return [];
+        if (l.arm.own === null) return [{ i, from: l.reachM, to: l.arm.lengthM, l }];
+        const covered = s0 + t.pz - strip.s[0]!;
+        return covered < 40 ? [{ i, from: Math.max(l.reachM, covered), to: 45, l }] : [];
+      });
+      if (part === 'verge') {
+        for (const { i, from, to, l } of roads)
+          band(i, from, to, -l.arm.halfM - ROAD.vergeM, l.arm.halfM + ROAD.vergeM, fog.verge);
+        ctx.fillStyle = fog.verge[level]!;
+        for (const pts of plan.verge) {
+          ctx.beginPath();
+          area(pts);
+          ctx.fill();
+        }
+        continue;
+      }
+      if (part === 'asphalt') {
+        for (const { i, from, to, l } of roads)
+          band(i, from - 0.1, to, -l.arm.halfM, l.arm.halfM, fog.road);
+        const fill = (areas: readonly PlanPoint[][], colour: string): void => {
+          ctx.fillStyle = colour;
+          for (const pts of areas) {
+            ctx.beginPath();
+            area(pts);
+            ctx.fill();
+          }
+        };
+        fill(plan.asphalt, fog.road[level]!);
+        if (plan.edge) {
+          fill(plan.edge[0], fog.edge[level]!);
+          fill(plan.edge[1], fog.road[level]!);
+        }
+        if (plan.island) {
+          ctx.beginPath();
+          area(plan.island);
+          ctx.fillStyle = fog.cover.meadow[level]!;
+          ctx.fill();
+        }
+        continue;
+      }
+      const e0 = ROAD.edgeInsetM;
+      const e1 = e0 + ROAD.edgeWidthM;
+      ctx.beginPath();
+      for (const line of plan.kerbs) area(ribbon(line, e0, e1));
+      ctx.fillStyle = fog.edge[level]!;
+      ctx.fill();
+      for (const { i, from, to, l } of roads) {
+        const h = l.arm.halfM;
+        band(i, from, to, h - e1, h - e0, fog.edge);
+        band(i, from, to, -h + e0, -h + e1, fog.edge);
+        if (depth > 130) continue;
+        const half = ROAD.dashWidthM / 2;
+        if (l.arm.major || l.arm.own)
+          for (let u = from + 2; u + 3 < Math.min(to, 50); u += 7)
+            band(i, u, u + 3, -half, half, fog.mark);
+        // Give way, on the lane towards the junction.
+        if (l.arm.own === null && !t.ring)
+          for (let v = 0.4; v + 0.5 < h; v += 0.95)
+            band(i, from - 0.9, from - 0.4, -v - 0.5, -v, fog.mark);
+      }
+    }
+  }
 
-  private objectsLevel(f: RoadFrame, level: number, fog: FogColours): void {
-    const strip = this.strip;
+  // ─────────── what stands ───────────
+
+  /** Adds something small that stands at (x, depth) on screen to the list of standing things. */
+  private stand(
+    x: number,
+    depth: number,
+    draw: () => void,
+    covers?: (box: OrderedBox, nearZ: number) => void,
+  ): void {
+    const slope = (x - this.vp.cx) / this.vp.focalPx;
+    this.standing.push({ key: this.sights.keyAt(slope, depth, covers), depth, draw });
+  }
+
+  /** Whether houses or woods in front hide everything below `topY` at that place. */
+  private covered(f: RoadFrame, x: number, depth: number, topY: number): boolean {
+    const slope = (x - this.vp.cx) / this.vp.focalPx;
+    for (const w of this.walls)
+      if (w.depth < depth - 2 && slope > w.left && slope < w.right) return true;
+    let hidden = false;
+    this.sights.keyAt(slope, depth, (box, nearZ) => {
+      if (hidden) return;
+      const pb = box as PlacedBuilding;
+      project(
+        this.vp,
+        f.camera,
+        f.camera.x + slope * nearZ,
+        pb.Y0 + pb.b.heightM,
+        nearZ - CAMERA.backM,
+        this.g,
+      );
+      if (this.g.y < topY) hidden = true;
+    });
+    return hidden;
+  }
+
+  /** Nothing the rider passes covers them: it fades where it would come in front of them. */
+  private clearOfRider(box: Box, depth: number): number {
+    const own = CAMERA.backM;
+    if (depth > own + 2) return 1;
+    const gap = Math.max(box.x0 - this.own.x1, this.own.x0 - box.x1);
+    return Math.max(ramp(depth, own + 0.3, own + 2), ramp(gap, 0, 12));
+  }
+
+  /** Collects everything that stands in this frame, and what of it shows. */
+  private standUp(f: RoadFrame, fog: FogColours): void {
+    const { strip, vp } = this;
+    this.standing.length = 0;
+    this.faces.length = 0;
+    this.names.length = 0;
+    this.walls.length = 0;
     if (strip.count < 2) return;
-    const d = f.camera.distanceM;
-    const sMin = d + 1.5;
+    // Where the rider's own figure is.
+    if (strip.pointAt(vp, f.camera, f.camera.distanceM, f.riderX, 0, this.c) !== 0) {
+      const ppm = vp.focalPx / this.c.depth;
+      this.own = {
+        x0: this.c.x - OWN.halfM * ppm,
+        x1: this.c.x + OWN.halfM * ppm,
+        y0: this.c.y - OWN.topM * ppm,
+        y1: this.c.y,
+      };
+    }
+    this.sights.set(this.scene.buildings, vp.width / 2 / vp.focalPx);
+    const slope = (this.c.x - vp.cx) / vp.focalPx;
+    for (const b of this.scene.buildings) {
+      if (strip.turned && b.depth < CAMERA.backM && slope > b.left && slope < b.right) continue;
+      this.standing.push({ key: b.key, depth: b.mid, draw: () => this.building(f, b, fog) });
+    }
+    const side = this.roadsideOf(f);
+    if (f.scenery) {
+      this.forest(f, side, fog);
+      this.structures(f, fog);
+    }
+    this.trees(f, side, fog);
+    side.forEachIn(f.camera.distanceM + 1, f.camera.distanceM + ROADSIDE_FAR_M, (o, at) =>
+      this.roadsideObject(f, o, at, fog),
+    );
+    const pu = f.powerUps;
+    const p = this.pal!;
+    if (pu) {
+      if (pu.feedBags) this.feedBagsAhead(f, pu, p, side);
+      else this.gatesAhead(f, pu, p);
+      if (pu.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, fog);
+      if (pu.rumble && pu.rumble.supply >= 0) this.teamCar(f, pu, p);
+    }
+    this.others(f, fog);
+    declutter(this.faces);
+  }
+
+  /** Trees of the plain roadside: slots every 13 m per side, about half of them used. */
+  private trees(f: RoadFrame, roadside: Roadside, fog: FogColours): void {
+    const strip = this.strip;
+    const sMin = f.camera.distanceM + 1.5;
     const sMax = strip.s[strip.count - 1]!;
     const hw = ROAD.halfWidthM;
-    const ctx = this.ctx;
-
-    // Trees: slots every 13 m per side, about half of them used, far to near.
     const slot = 13;
-    ctx.fillStyle = fog.trees[level]!;
     const last = Math.floor(sMax / slot);
-    const first = Math.floor(sMin / slot);
-    for (let i = last; i >= first; i--) {
+    for (let i = Math.floor(sMin / slot); i <= last; i++) {
       for (let side = -1; side <= 1; side += 2) {
         const seed = side < 0 ? 11 : 23;
         if (hash01(i, seed) < 0.5) continue;
         const s = i * slot + hash01(i, seed + 1) * (slot - 2);
         if (s < sMin || s > sMax) continue;
-        if (f.scenery && !this.scene.missingAt(s)) {
-          // With the route's own surroundings: the generic trees only in the open, fewer,
-          // and clear of houses, water and woods (which bring their own trees).
-          const sd = side < 0 ? -1 : 1;
-          const cover = this.scene.coverAt(s, sd);
-          if (cover && cover !== 'meadow' && cover !== 'farmland' && cover !== 'grass') continue;
-          if (this.scene.occupiedAt(s, sd) || hash01(i, seed + 5) < 0.6) continue;
-        }
-        const lat = side * (hw + ROAD.vergeM + 2.5 + hash01(i, seed + 2) * 18);
-        if (this.scene.onSideRoad(s, lat, 3) || this.scene.hidesSign(s, lat)) continue;
-        const k = strip.pointAt(this.vp, f.camera, s, lat, 0, this.a);
-        if (k === 0 || fogLevel(this.a.depth, FOG_LEVELS) !== level) continue;
         const size = 0.8 + hash01(i, seed + 3) * 0.6;
         const cypress = hash01(i, seed + 4) > 0.78;
-        this.tree(k, this.a, size, cypress, cypress ? fog.treesDark[level]! : fog.trees[level]!);
+        const lat = side * (hw + ROAD.vergeM + 2.5 + hash01(i, seed + 2) * 18);
+        if (f.scenery) {
+          if (!this.scene.missingAt(s)) {
+            // With the route's own surroundings: the generic trees only in the open, fewer,
+            // and clear of water and woods (which bring their own trees).
+            const sd = side < 0 ? -1 : 1;
+            const cover = this.scene.coverAt(s, sd);
+            if (cover && cover !== 'meadow' && cover !== 'farmland' && cover !== 'grass') continue;
+            if (this.scene.occupiedAt(s, sd) || hash01(i, seed + 5) < 0.6) continue;
+          }
+        }
+        const crown = (cypress ? 1.1 : 2.2) * size;
+        if (
+          !roadside.treeFits(
+            -(2 * i + (side > 0 ? 1 : 0)) - 1,
+            routeDistance(f.track, s),
+            lat,
+            crown,
+          )
+        )
+          continue;
+        this.treeAt(f, s, lat, size, cypress, fog);
       }
     }
+  }
 
-    // Marker posts every 50 m on both sides.
-    const every = 50;
-    ctx.fillStyle = fog.posts[level]!;
-    for (let i = Math.floor(sMax / every); i * every >= sMin; i--) {
-      for (let side = -1; side <= 1; side += 2) {
-        if (this.scene.onSideRoad(i * every, side * (hw + 0.55), 3)) continue;
-        const k = strip.pointAt(this.vp, f.camera, i * every, side * (hw + 0.55), 0, this.a);
-        if (k === 0 || fogLevel(this.a.depth, FOG_LEVELS) !== level) continue;
-        const ppm = this.vp.focalPx / this.a.depth;
-        const ph = 1.0 * ppm;
-        const pw = Math.max(1, 0.12 * ppm);
-        this.clipped(k, this.a.y, this.a.y - ph, () => {
-          ctx.fillStyle = fog.posts[level]!;
-          ctx.fillRect(this.a.x - pw / 2, this.a.y - ph, pw, ph);
-        });
-      }
-    }
-
-    // Gradient signs on the right verge.
-    for (const sign of f.signs) {
-      const at = this.wrapNear(f, sign.atM);
-      if (at < sMin || at > Math.min(sMax, d + 420)) continue;
-      const k = strip.pointAt(this.vp, f.camera, at, hw + 0.9, 0, this.a);
-      if (k === 0 || fogLevel(this.a.depth, FOG_LEVELS) !== level) continue;
-      this.sign(k, this.a, sign.gradePercent, fog, level);
-    }
-
-    if (f.scenery) this.sceneryObjects(f, level, fog);
+  private treeAt(
+    f: RoadFrame,
+    s: number,
+    lat: number,
+    size: number,
+    cypress: boolean,
+    fog: FogColours,
+  ): boolean {
+    const k = this.strip.pointAt(this.vp, f.camera, s, lat, 0, this.a);
+    if (k === 0) return false;
+    const { x, y, depth } = this.a;
+    const ppm = this.vp.focalPx / depth;
+    const half = (cypress ? 1.4 : 2.3) * size * ppm;
+    if (x + half < 0 || x - half > this.w) return false;
+    const height = (cypress ? 9 : 7) * size * ppm;
+    if (height < 1.5) return false;
+    const alpha = this.clearOfRider({ x0: x - half, x1: x + half, y0: y - height, y1: y }, depth);
+    if (alpha <= 0.02) return false;
+    const level = fogLevel(depth, FOG_LEVELS);
+    const colour = cypress ? fog.treesDark[level]! : fog.trees[level]!;
+    this.stand(x, depth, () => {
+      this.ctx.globalAlpha = alpha;
+      this.tree(k, { x, y, depth }, size, cypress, colour);
+      this.ctx.globalAlpha = 1;
+    });
+    return true;
   }
 
   // ─────────── scenery along the route (docs/routes.md) ───────────
@@ -726,7 +1162,14 @@ export class RoadRenderer {
         const s0 = Math.max(from, this.nearEnd(k));
         const s1 = Math.min(to, s[k]!);
         if (s1 <= s0) continue;
-        this.quad(f, s0, s1, l0, l1);
+        if (strip.turned) {
+          const side = l0 + l1 > 0 ? 1 : -1;
+          const out = Math.min(this.reach(s0, side), this.reach(s1, side));
+          const o0 = Math.max(-out, Math.min(out, l0));
+          const o1 = Math.max(-out, Math.min(out, l1));
+          if (o1 - o0 < 0.2) continue;
+          this.quad(f, s0, s1, o0, o1);
+        } else this.quad(f, s0, s1, l0, l1);
         any = true;
       }
       return any;
@@ -772,62 +1215,87 @@ export class RoadRenderer {
     ctx.fill();
   }
 
-  private sceneryObjects(f: RoadFrame, level: number, fog: FogColours): void {
-    this.forest(f, level, fog);
-    for (const b of this.scene.buildings) if (b.level === level) this.building(f, b, fog);
-    this.structures(f, level, fog);
-    this.streetNames(f, level, fog);
-    this.roadside(f, level, fog);
-    this.townSigns(f, level, fog);
-  }
-
   /** Woods: a dark canopy wall a few metres in, and a row of trees along its edge. */
-  private forest(f: RoadFrame, level: number, fog: FogColours): void {
-    const strip = this.strip;
+  private forest(f: RoadFrame, roadside: Roadside, fog: FogColours): void {
+    const { strip, vp, a, b } = this;
+    const cam = f.camera;
     const sc = this.scene;
     const ctx = this.ctx;
-    const d = f.camera.distanceM;
+    const d = cam.distanceM;
     const sMin = d + 1.5;
     const sMax = strip.s[strip.count - 1]!;
-    const { a, b, c, d: q } = this;
-    // Canopy wall, one quad per road segment of this level.
-    ctx.beginPath();
-    let walls = false;
+    // Canopy wall, one quad per road segment.
     for (const g of sc.ground) {
-      if (g.s.kind !== 'forest' && g.s.kind !== 'orchard') continue;
-      const orchard = g.s.kind === 'orchard';
-      if (orchard) continue;
+      if (g.s.kind !== 'forest') continue;
       const [l0, l1] = stretchBand(g.s);
-      const lat = g.s.side > 0 ? l0 + 7 : l1 - 7;
+      const side: 1 | -1 = g.s.side > 0 ? 1 : -1;
+      const lat = side > 0 ? l0 + 7 : l1 - 7;
       if (Math.abs(lat) > g.s.farM) continue;
+      // Lower towards its ends, where the wood thins out.
+      const tall = (s: number): number =>
+        (10 + hash01(Math.floor(s / 7), 91) * 6) *
+        (0.3 + 0.7 * ramp(Math.min(s - g.from, g.to - s), 0, 14));
       for (let k = 1; k < strip.count; k++) {
         if (strip.visible[k] !== 1) continue;
         const s0 = Math.max(g.from, sMin, this.nearEnd(k));
         const s1 = Math.min(g.to, strip.s[k]!);
         if (s1 <= s0) continue;
-        if (strip.pointAt(this.vp, f.camera, s0, lat, 0, a) === 0) continue;
-        if (fogLevel(a.depth, FOG_LEVELS) !== level) continue;
+        if (strip.turned && Math.abs(lat) > Math.min(this.reach(s0, side), this.reach(s1, side)))
+          continue;
         sc.clearOfSideRoads(s0, s1, lat, 3, (t0, t1) => {
-          const h0 = 10 + hash01(Math.floor(t0 / 7), 91) * 6;
-          const h1 = 10 + hash01(Math.floor(t1 / 7), 91) * 6;
-          strip.pointAt(this.vp, f.camera, t0, lat, 0, a);
-          strip.pointAt(this.vp, f.camera, t1, lat, 0, b);
-          strip.pointAt(this.vp, f.camera, t1, lat, h1, c);
-          strip.pointAt(this.vp, f.camera, t0, lat, h0, q);
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.lineTo(c.x, c.y);
-          ctx.lineTo(q.x, q.y);
-          ctx.closePath();
-          walls = true;
+          if (strip.turned && this.onTurn((t0 + t1) / 2, lat, 2)) return;
+          if (strip.pointAt(vp, cam, t0, lat, 0, a) === 0) return;
+          const x0 = a.x;
+          const y0 = a.y;
+          const near = a.depth;
+          if (strip.pointAt(vp, cam, t1, lat, 0, a) === 0) return;
+          const x1 = a.x;
+          const y1 = a.y;
+          const depth = Math.max(near, a.depth);
+          if (Math.max(x0, x1) < -20 || Math.min(x0, x1) > this.w + 20) return;
+          strip.pointAt(vp, cam, t0, lat, tall(t0), a);
+          strip.pointAt(vp, cam, t1, lat, tall(t1), b);
+          const top0 = a.y;
+          const top1 = b.y;
+          const crowns = Math.max(1, Math.min(5, Math.round((t1 - t0) / 5)));
+          const xa = Math.min(x0, x1);
+          const xb = Math.max(x0, x1);
+          this.walls.push({
+            left: (xa - vp.cx) / vp.focalPx,
+            right: (xb - vp.cx) / vp.focalPx,
+            depth,
+          });
+          this.stand((x0 + x1) / 2, depth, () => {
+            this.clipped(k, depth, Math.max(y0, y1), Math.min(top0, top1), () => {
+              ctx.beginPath();
+              // A hair wider, so that no seam shows between the pieces.
+              const o = x1 > x0 ? 0.4 : -0.4;
+              ctx.moveTo(x0 - o, y0);
+              ctx.lineTo(x1 + o, y1);
+              ctx.lineTo(x1 + o, top1);
+              // Crowns along the top.
+              for (let i = crowns; i > 0; i--) {
+                const u = (i - 1) / crowns;
+                const v = (i - 0.5) / crowns;
+                const h = (y0 - top0) * (1 - v) + (y1 - top1) * v;
+                ctx.quadraticCurveTo(
+                  x0 + (x1 - x0) * v,
+                  top0 + (top1 - top0) * v - h * (0.12 + 0.22 * hash01(Math.floor(t0) + i, 93)),
+                  i === 1 ? x0 - o : x0 + (x1 - x0) * u,
+                  top0 + (top1 - top0) * u,
+                );
+              }
+              ctx.closePath();
+              ctx.fillStyle = fog.treesDark[fogLevel(depth, FOG_LEVELS)]!;
+              ctx.fill();
+            });
+          });
         });
       }
     }
-    if (walls) {
-      ctx.fillStyle = fog.treesDark[level]!;
-      ctx.fill();
-    }
-    // Edge trees: denser near, sparser far (level of detail).
+    // Edge trees: every one near, every second further out, every fourth far; the ones that
+    // drop out shrink into the wall first.
+    const step = SCENERY_LIMITS.treeStepM;
     for (const g of sc.ground) {
       if (g.s.kind !== 'forest' && g.s.kind !== 'orchard') continue;
       const orchard = g.s.kind === 'orchard';
@@ -836,296 +1304,253 @@ export class RoadRenderer {
       const room = Math.min(7, Math.max(0, Math.abs(l1 - l0) - 1));
       const lo = Math.max(sMin, g.from);
       const hi = Math.min(sMax, g.to);
-      if (hi <= lo) continue;
-      const steps = SCENERY_LIMITS.treeStepM;
-      for (const [fromD, toD, step] of [
-        [0, 120, steps[0]],
-        [120, 280, steps[1]],
-        [280, Infinity, steps[2]],
-      ] as const) {
-        const start = Math.max(lo, d + fromD);
-        const end = Math.min(hi, d + toD);
-        for (let i = Math.floor(end / step); i * step >= start; i--) {
-          const at = i * step + hash01(i, 61) * step * 0.6;
-          if (at < start || at > end) continue;
-          const lat = g.s.side * (inner + 0.8 + hash01(i, 62 + g.s.side) * room);
-          if (sc.onSideRoad(at, lat, 2.5)) continue;
-          const k = strip.pointAt(this.vp, f.camera, at, lat, 0, a);
-          if (k === 0 || fogLevel(a.depth, FOG_LEVELS) !== level) continue;
-          const size = orchard ? 0.55 : 0.9 + hash01(i, 63) * 0.7;
-          const cypress = !orchard && hash01(i, 64) > 0.55;
-          this.tree(k, a, size, cypress, cypress ? fog.treesDark[level]! : fog.trees[level]!);
-          this.drawnTrees++;
-        }
+      for (let i = Math.ceil(lo / step); i * step <= hi; i++) {
+        const at = i * step + hash01(i, 61) * step * 0.6;
+        if (at < lo || at > hi) continue;
+        const until = i % 4 === 0 ? Infinity : i % 2 === 0 ? 280 : 120;
+        const grow = until === Infinity ? 1 : ramp(at - d, until, until - 40);
+        if (grow <= 0) continue;
+        const lat = g.s.side * (inner + 0.8 + hash01(i, 62 + g.s.side) * room);
+        const size = orchard ? 0.55 : 0.9 + hash01(i, 63) * 0.7;
+        const cypress = !orchard && hash01(i, 64) > 0.55;
+        const key = (2 * i + (g.s.side > 0 ? 1 : 0)) * 1000 + Math.min(999, Math.round(inner * 4));
+        if (!roadside.treeFits(key, routeDistance(f.track, at), lat, orchard ? 1.2 : 1.6)) continue;
+        if (this.treeAt(f, at, lat, size * (0.4 + 0.6 * grow), cypress, fog)) this.drawnTrees++;
       }
     }
   }
 
-  /** A building as a box beside the road: near wall, the wall facing the road, roof. */
+  private onTurn(s: number, lat: number, marginM: number): boolean {
+    return this.scene.turns.some(
+      ({ t, shift }: { t: Turn; shift: number }) =>
+        Math.abs(s - shift - t.atM) < 120 && onJunction(t, s - shift, lat, marginM),
+    );
+  }
+
+  /** A building as a box: the walls that face the camera, and the roof slope above them. */
   private building(f: RoadFrame, pb: PlacedBuilding, fog: FogColours): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
+    const { ctx, strip, vp, a } = this;
     const cam = f.camera;
-    const vp = this.vp;
-    const { a, b, c, d: q, e, g } = this;
-    const bd = pb.b;
+    const { X, Z } = pb;
     const level = pb.level;
-    const h = bd.heightM;
-    const roof = roofOf(bd);
-    const mid = (pb.li + pb.lo) / 2;
-    // Near wall corners: base inner/outer, top inner/outer.
-    if (strip.pointAt(vp, cam, pb.a0, pb.li, 0, a) === 0) return;
-    strip.pointAt(vp, cam, pb.a0, pb.lo, 0, b);
-    strip.pointAt(vp, cam, pb.a0, pb.lo, h, c);
-    strip.pointAt(vp, cam, pb.a0, pb.li, h, q);
-    const top = roof > 0 ? strip.pointAt(vp, cam, pb.a0, mid, h + roof, g) && g.y : q.y;
-    const topY = Math.min(top, c.y, q.y);
-    if (strip.hiddenAt(pb.k, a.y) && topY >= strip.clip[pb.k]!) return;
+    const h = pb.b.heightM;
+    const roof = roofOf(pb.b);
+    const Y = (i: number): number => (i < 2 ? pb.Y0 : pb.Y1);
+    /** On the wall from corner i to corner j, `t` of the way along, `up` metres up. */
+    const on = (i: number, j: number, t: number, up: number): [number, number, number] => [
+      X[i]! + (X[j]! - X[i]!) * t,
+      Y(i) + (Y(j) - Y(i)) * t + up,
+      Z[i]! + (Z[j]! - Z[i]!) * t,
+    ];
+    // Seen from the camera, is it on the outer side of the wall from i to j?
+    const cx = (X[0]! + X[2]!) / 2;
+    const cz = (Z[0]! + Z[2]!) / 2;
+    const faces = (i: number, j: number): boolean => {
+      const wx = X[j]! - X[i]!;
+      const wz = Z[j]! - Z[i]!;
+      const cam0 = wx * (-CAMERA.backM - Z[i]!) - wz * (cam.x - X[i]!);
+      const mid = wx * (cz - Z[i]!) - wz * (cx - X[i]!);
+      return cam0 > 0 !== mid > 0;
+    };
+    const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (let i = 0; i < 4; i++) {
+      if (rawDepth(cam, Y(i), Z[i]!) < CAMERA.nearM) {
+        box.x0 = Math.min(box.x0, X[i]! < cam.x ? 0 : this.w);
+        box.x1 = Math.max(box.x1, X[i]! < cam.x ? 0 : this.w);
+        box.y1 = this.h;
+        box.y0 = Math.min(box.y0, 0);
+        continue;
+      }
+      project(vp, cam, X[i]!, Y(i), Z[i]!, a);
+      box.y1 = Math.max(box.y1, a.y);
+      box.x0 = Math.min(box.x0, a.x);
+      box.x1 = Math.max(box.x1, a.x);
+      project(vp, cam, X[i]!, Y(i) + h + roof, Z[i]!, a);
+      box.y0 = Math.min(box.y0, a.y);
+    }
+    if (strip.hiddenAt(pb.k, box.y1, pb.depth) && box.y0 >= strip.crestAt(pb.k, pb.depth)) return;
     this.drawnBuildings++;
-    this.clipped(pb.k, a.y, topY, () => {
+    this.note('standing', 'building', `${pb.b.alongM}/${pb.b.offsetM}`, box, pb.key);
+    const fill = (colour: string, ...pts: [number, number, number][]): void => {
+      ctx.beginPath();
+      this.poly3(cam, pts.flat());
+      ctx.fillStyle = colour;
+      ctx.fill();
+    };
+    const line = (colour: string, width: number, ...pts: [number, number, number][]): void => {
+      if (pts.some((q) => rawDepth(cam, q[1], q[2]) < CAMERA.nearM)) return;
+      ctx.beginPath();
+      pts.forEach((q, i) => {
+        project(vp, cam, q[0], q[1], q[2], a);
+        if (i === 0) ctx.moveTo(a.x, a.y);
+        else ctx.lineTo(a.x, a.y);
+      });
+      ctx.lineWidth = Math.max(1, (width * vp.focalPx) / pb.depth);
+      ctx.strokeStyle = colour;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    };
+    this.clipped(pb.k, pb.depth, box.y1, box.y0, () => {
+      const ridge0 = on(0, 1, 0.5, h + roof);
+      const ridge1 = on(3, 2, 0.5, h + roof);
       if (pb.lod < 2) {
-        // The wall facing the road (seen at an angle), and the roof slope above it.
-        strip.pointAt(vp, cam, pb.a1, pb.li, 0, e);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(e.x, e.y);
-        strip.pointAt(vp, cam, pb.a1, pb.li, h, e);
-        ctx.lineTo(e.x, e.y);
-        ctx.lineTo(q.x, q.y);
-        ctx.closePath();
-        ctx.fillStyle = fog.wallSide[level]!;
-        ctx.fill();
-        if (roof > 0) {
-          ctx.beginPath();
-          ctx.moveTo(q.x, q.y);
-          ctx.lineTo(e.x, e.y);
-          strip.pointAt(vp, cam, pb.a1, mid, h + roof, e);
-          ctx.lineTo(e.x, e.y);
-          ctx.lineTo(g.x, g.y);
-          ctx.closePath();
-          ctx.fillStyle = fog.roofSide[level]!;
-          ctx.fill();
-        } else {
+        // The long walls: facing the road, or (behind a turn) away from it.
+        for (const [i, j] of [
+          [0, 3],
+          [1, 2],
+        ] as const) {
+          if (!faces(i, j)) continue;
+          fill(
+            fog.wallSide[level]!,
+            on(i, j, 0, 0),
+            on(i, j, 1, 0),
+            on(i, j, 1, h),
+            on(i, j, 0, h),
+          );
+          if (roof > 0) fill(fog.roofSide[level]!, on(i, j, 0, h), on(i, j, 1, h), ridge1, ridge0);
           // A flat roof seen from below the eaves: a thin dark edge.
-          strip.pointAt(vp, cam, pb.a1, pb.li, h, e);
-          ctx.beginPath();
-          ctx.moveTo(q.x, q.y);
-          ctx.lineTo(e.x, e.y);
-          ctx.lineWidth = Math.max(1, (0.25 * vp.focalPx) / pb.depth);
-          ctx.strokeStyle = fog.roofSide[level]!;
-          ctx.stroke();
+          else line(fog.roofSide[level]!, 0.25, on(i, j, 0, h), on(i, j, 1, h));
         }
       }
-      // Near wall with the gable.
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.lineTo(c.x, c.y);
-      if (roof > 0) ctx.lineTo(g.x, g.y);
-      ctx.lineTo(q.x, q.y);
-      ctx.closePath();
-      ctx.fillStyle = pb.lod === 2 ? fog.wallSide[level]! : fog.wall[level]!;
-      ctx.fill();
-      if (roof > 0 && pb.lod < 2) {
-        // The roof's edge over the gable.
+      // The end wall with the gable.
+      const near = faces(0, 1);
+      const [i, j] = near ? [0, 1] : [3, 2];
+      if (!near && !faces(3, 2)) return;
+      const top = near ? ridge0 : ridge1;
+      fill(
+        pb.lod === 2 ? fog.wallSide[level]! : fog.wall[level]!,
+        on(i, j, 0, 0),
+        on(i, j, 1, 0),
+        on(i, j, 1, h),
+        ...(roof > 0 ? [top] : []),
+        on(i, j, 0, h),
+      );
+      // The roof's edge over the gable.
+      if (roof > 0 && pb.lod < 2) line(fog.roof[level]!, 0.3, on(i, j, 0, h), top, on(i, j, 1, h));
+      if (pb.lod === 0) {
+        // Windows, fading in before they can be counted.
+        ctx.globalAlpha = ramp(pb.depth, SCENERY_LIMITS.windowsM, SCENERY_LIMITS.windowsM * 0.75);
         ctx.beginPath();
-        ctx.moveTo(q.x, q.y);
-        ctx.lineTo(g.x, g.y);
-        ctx.lineTo(c.x, c.y);
-        ctx.lineWidth = Math.max(1, (0.3 * vp.focalPx) / pb.depth);
-        ctx.strokeStyle = fog.roof[level]!;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
+        const width = Math.abs(pb.lo - pb.li);
+        const floors = Math.max(1, Math.min(8, Math.floor(h / 3)));
+        const cols = Math.max(1, Math.min(6, Math.floor(width / 3.5)));
+        for (let fl = 0; fl < floors; fl++)
+          for (let col = 0; col < cols; col++) {
+            const t0 = (col + 0.3) / cols;
+            const t1 = (col + 0.7) / cols;
+            const y0 = fl * 3 + 1.1;
+            this.poly3(cam, [
+              ...on(i, j, t0, y0),
+              ...on(i, j, t1, y0),
+              ...on(i, j, t1, y0 + 1.2),
+              ...on(i, j, t0, y0 + 1.2),
+            ]);
+          }
+        ctx.fillStyle = fog.window[level]!;
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
-      if (pb.lod === 0) this.windows(f, pb, fog);
-      if (bd.kind === 'church' && pb.lod < 2) this.tower(f, pb, fog);
+      if (pb.b.kind === 'church' && pb.lod < 2) {
+        // A tower at that end: a narrow box and a pointed roof.
+        const half =
+          Math.min(3, Math.abs(pb.lo - pb.li) / 3) / Math.max(1, Math.abs(pb.lo - pb.li));
+        const up = h * 2 + 4;
+        const t0 = 0.5 - half;
+        const t1 = 0.5 + half;
+        fill(
+          fog.wall[level]!,
+          on(i, j, t0, 0),
+          on(i, j, t1, 0),
+          on(i, j, t1, up),
+          on(i, j, t0, up),
+        );
+        fill(
+          fog.roofSide[level]!,
+          on(i, j, t0, up),
+          on(i, j, 0.5, up + 3 * half * Math.abs(pb.lo - pb.li)),
+          on(i, j, t1, up),
+        );
+      }
     });
   }
 
-  /** Window rows on the near wall (near buildings only). */
-  private windows(f: RoadFrame, pb: PlacedBuilding, fog: FogColours): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
-    const { e, g } = this;
-    const width = Math.abs(pb.lo - pb.li);
-    const floors = Math.max(1, Math.min(8, Math.floor(pb.b.heightM / 3)));
-    const cols = Math.max(1, Math.min(6, Math.floor(width / 3.5)));
-    ctx.beginPath();
-    for (let fl = 0; fl < floors; fl++) {
-      const y0 = fl * 3 + 1.1;
-      const y1 = y0 + 1.2;
-      for (let col = 0; col < cols; col++) {
-        const t0 = (col + 0.3) / cols;
-        const t1 = (col + 0.7) / cols;
-        const l0 = pb.li + (pb.lo - pb.li) * t0;
-        const l1 = pb.li + (pb.lo - pb.li) * t1;
-        strip.pointAt(this.vp, f.camera, pb.a0, l0, y0, e);
-        strip.pointAt(this.vp, f.camera, pb.a0, l1, y1, g);
-        ctx.rect(Math.min(e.x, g.x), Math.min(e.y, g.y), Math.abs(g.x - e.x), Math.abs(g.y - e.y));
-      }
-    }
-    ctx.fillStyle = fog.window[pb.level]!;
-    ctx.fill();
-  }
-
-  /** A church tower at the near end: a narrow box and a pointed roof. */
-  private tower(f: RoadFrame, pb: PlacedBuilding, fog: FogColours): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
-    const { e, g } = this;
-    const mid = (pb.li + pb.lo) / 2;
-    const half = Math.min(3, Math.abs(pb.lo - pb.li) / 3);
-    const top = pb.b.heightM * 2 + 4;
-    strip.pointAt(this.vp, f.camera, pb.a0, mid - half, 0, e);
-    strip.pointAt(this.vp, f.camera, pb.a0, mid + half, top, g);
-    ctx.fillStyle = fog.wall[pb.level]!;
-    ctx.fillRect(Math.min(e.x, g.x), g.y, Math.abs(g.x - e.x), e.y - g.y);
-    const x0 = Math.min(e.x, g.x);
-    const x1 = Math.max(e.x, g.x);
-    strip.pointAt(this.vp, f.camera, pb.a0, mid, top + half * 3, e);
-    ctx.beginPath();
-    ctx.moveTo(x0, g.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.lineTo(x1, g.y);
-    ctx.closePath();
-    ctx.fillStyle = fog.roofSide[pb.level]!;
-    ctx.fill();
-  }
-
   /** Bridge railings on both sides of the road; a portal where a tunnel begins. */
-  private structures(f: RoadFrame, level: number, fog: FogColours): void {
+  private structures(f: RoadFrame, fog: FogColours): void {
     const sc = f.scenery;
     if (!sc || sc.structures.length === 0) return;
-    const ctx = this.ctx;
-    const strip = this.strip;
-    const d = f.camera.distanceM;
+    const { ctx, strip, vp, a, b } = this;
+    const cam = f.camera;
+    const d = cam.distanceM;
     const sMax = strip.s[strip.count - 1]!;
     const hw = ROAD.halfWidthM;
-    const { a, b } = this;
     for (const st of sc.structures) {
       const from = this.wrapNear(f, st.fromM);
       const to = from + (st.toM - st.fromM);
       if (to < d || from > sMax) continue;
       if (st.kind === 'bridge') {
-        for (const side of [-1, 1]) {
-          const lat = side * (hw + 0.45);
-          ctx.beginPath();
-          let pen = false;
-          for (let s = Math.max(d + 1, from); s <= Math.min(to, sMax); s += 2.5) {
-            const k = strip.pointAt(this.vp, f.camera, s, lat, 0, a);
-            if (k === 0 || fogLevel(a.depth, FOG_LEVELS) !== level || strip.hiddenAt(k, a.y)) {
-              pen = false;
-              continue;
+        // In pieces of four posts, fixed to the bridge, so that things on it stand between them.
+        const lat = hw + 0.45;
+        const pitch = 2.5;
+        for (let s0 = from; s0 < Math.min(to, sMax); s0 += 4 * pitch)
+          for (const side of [-1, 1]) {
+            const posts: number[] = [];
+            let far = 0;
+            let seg = 0;
+            for (let s = s0; s <= Math.min(s0 + 4 * pitch, to) + 0.01; s += pitch) {
+              if (s < d + 1) continue;
+              const k = strip.pointAt(vp, cam, s, side * lat, 0, a);
+              if (k === 0 || strip.hiddenAt(k, a.y, a.depth)) continue;
+              strip.pointAt(vp, cam, s, side * lat, 1.1, b);
+              posts.push(a.x, a.y, b.x, b.y);
+              far = Math.max(far, a.depth);
+              seg = k;
             }
-            strip.pointAt(this.vp, f.camera, s, lat, 1.1, b);
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            if (pen) ctx.moveTo(b.x, b.y);
-            pen = true;
+            if (posts.length < 8 || seg === 0) continue;
+            const level = fogLevel(far, FOG_LEVELS);
+            const depth = far;
+            this.stand(posts[0]!, depth, () => {
+              ctx.beginPath();
+              for (let i = 0; i < posts.length; i += 4) {
+                ctx.moveTo(posts[i]!, posts[i + 1]!);
+                ctx.lineTo(posts[i + 2]!, posts[i + 3]!);
+              }
+              ctx.lineWidth = 1.5;
+              ctx.strokeStyle = fog.posts[level]!;
+              ctx.stroke();
+              ctx.beginPath();
+              for (let i = 0; i < posts.length; i += 4)
+                if (i === 0) ctx.moveTo(posts[2]!, posts[3]!);
+                else ctx.lineTo(posts[i + 2]!, posts[i + 3]!);
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            });
           }
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = fog.posts[level]!;
-          ctx.stroke();
-          // The top rail.
-          ctx.beginPath();
-          let first = true;
-          for (let s = Math.max(d + 1, from); s <= Math.min(to, sMax) + 0.01; s += 2.5) {
-            const k = strip.pointAt(this.vp, f.camera, s, lat, 1.1, b);
-            if (k === 0 || fogLevel(b.depth, FOG_LEVELS) !== level) {
-              first = true;
-              continue;
-            }
-            if (first) ctx.moveTo(b.x, b.y);
-            else ctx.lineTo(b.x, b.y);
-            first = false;
-          }
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
       } else if (from > d + 2) {
-        const k = strip.pointAt(this.vp, f.camera, from, -hw - 5, 0, a);
-        if (k === 0 || fogLevel(a.depth, FOG_LEVELS) !== level) continue;
-        strip.pointAt(this.vp, f.camera, from, hw + 5, 9, b);
-        const ppm = this.vp.focalPx / a.depth;
-        const cx = (a.x + b.x) / 2;
-        const rw = (hw + 0.6) * ppm;
-        const rh = 5.4 * ppm;
-        this.clipped(k, a.y, b.y, () => {
-          ctx.beginPath();
-          ctx.rect(Math.min(a.x, b.x), b.y, Math.abs(b.x - a.x), a.y - b.y);
-          ctx.moveTo(cx + rw, a.y);
-          ctx.lineTo(cx + rw, a.y - rh + rw * 0.6);
-          ctx.ellipse(cx, a.y - rh + rw * 0.6, rw, rw * 0.6, 0, 0, Math.PI, true);
-          ctx.lineTo(cx - rw, a.y);
-          ctx.closePath();
-          ctx.fillStyle = fog.wallSide[level]!;
-          ctx.fill('evenodd');
+        const k = strip.pointAt(vp, cam, from, -hw - 5, 0, a);
+        if (k === 0) continue;
+        const { x: ax, y: ay, depth } = a;
+        if (strip.pointAt(vp, cam, from, hw + 5, 9, b) === 0) continue;
+        const { x: bx, y: by } = b;
+        const level = fogLevel(depth, FOG_LEVELS);
+        const ppm = vp.focalPx / depth;
+        this.stand((ax + bx) / 2, depth, () => {
+          const mx = (ax + bx) / 2;
+          const rw = (hw + 0.6) * ppm;
+          const rh = 5.4 * ppm;
+          this.clipped(k, depth, ay, by, () => {
+            ctx.beginPath();
+            ctx.rect(Math.min(ax, bx), by, Math.abs(bx - ax), ay - by);
+            ctx.moveTo(mx + rw, ay);
+            ctx.lineTo(mx + rw, ay - rh + rw * 0.6);
+            ctx.ellipse(mx, ay - rh + rw * 0.6, rw, rw * 0.6, 0, 0, Math.PI, true);
+            ctx.lineTo(mx - rw, ay);
+            ctx.closePath();
+            ctx.fillStyle = fog.wallSide[level]!;
+            ctx.fill('evenodd');
+          });
         });
       }
     }
-  }
-
-  /** Town signs on the right verge: the name on entry, struck through on the way out. */
-  private townSigns(f: RoadFrame, level: number, fog: FogColours): void {
-    for (const { p: pl, at } of this.scene.places) {
-      if (at < f.camera.distanceM + 1.5) continue;
-      const k = this.strip.pointAt(this.vp, f.camera, at, ROAD.halfWidthM + 1.1, 0, this.a);
-      if (k === 0 || fogLevel(this.a.depth, FOG_LEVELS) !== level) continue;
-      this.townSign(k, this.a, pl.name, pl.exit === true, fog, level);
-      this.drawnSigns++;
-    }
-  }
-
-  private townSign(
-    k: number,
-    at: ScreenPoint,
-    name: string,
-    exit: boolean,
-    fog: FogColours,
-    level: number,
-  ): void {
-    const ctx = this.ctx;
-    const p = this.pal!;
-    const ppm = this.vp.focalPx / at.depth;
-    const postH = 1.7 * ppm;
-    const scale = Math.max(0.4, Math.min(1.4, ppm / 28));
-    ctx.font = this.signFont;
-    const tw = ctx.measureText(name).width;
-    const fs = Number.parseFloat(this.signFont.split(' ')[1] ?? '13');
-    const pw = (tw + fs * 1.4) * scale;
-    const ph = fs * 2 * scale;
-    const top = at.y - postH - ph;
-    this.clipped(k, at.y, top, () => {
-      const postW = Math.max(1, 0.08 * ppm);
-      ctx.fillStyle = fog.posts[level]!;
-      ctx.fillRect(at.x - pw * 0.3 - postW / 2, at.y - postH, postW, postH);
-      ctx.fillRect(at.x + pw * 0.3 - postW / 2, at.y - postH, postW, postH);
-      const ink = level > 2 ? fog.edge[level]! : exit ? p.ink : p.townSignInk;
-      ctx.fillStyle = exit ? fog.signEnd[level]! : fog.townSign[level]!;
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = Math.max(1, 1.6 * scale);
-      ctx.beginPath();
-      ctx.roundRect(at.x - pw / 2, top, pw, ph, ph * 0.12);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(at.x, top + ph / 2);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = ink;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(name, 0, 1);
-      ctx.restore();
-      if (exit) {
-        const m = ph * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(at.x - pw / 2 + m, top + ph - m);
-        ctx.lineTo(at.x + pw / 2 - m, top + m);
-        ctx.lineWidth = Math.max(1.5, 3 * scale);
-        ctx.strokeStyle = level <= 2 ? p.lampRed : ink;
-        ctx.stroke();
-      }
-    });
   }
 
   /**
@@ -1145,6 +1570,10 @@ export class RoadRenderer {
       if (!inLevel(k)) continue;
       const part = cutAlong(poly, this.nearEnd(k), strip.s[k]!);
       if (part.length < 6) continue;
+      if (strip.turned) {
+        this.stripPoly(f.camera, part);
+        continue;
+      }
       for (let i = 0; i < part.length; i += 2) {
         if (strip.pointAt(vp, f.camera, part[i]!, part[i + 1]!, 0, a) === 0) break;
         if (i === 0) ctx.moveTo(a.x, a.y);
@@ -1298,104 +1727,263 @@ export class RoadRenderer {
     ctx.fill();
   }
 
-  /** The name of a side road on a small plate at its corner; only near, only a few. */
-  private streetNames(f: RoadFrame, level: number, fog: FogColours): void {
-    const d = f.camera.distanceM;
-    let shown = 0;
-    for (const { p: j, at } of this.scene.junctions) {
-      if (at < d - 5 || at > d + 170) continue;
-      const arms = this.scene.arms.filter((m) => m.atM === at);
-      const arm = arms.find((m) => m.side > 0) ?? arms[0];
-      if (!arm) continue;
-      if (++shown > 3) return;
-      // Further out where a traffic light stands in front of it.
-      const lit = this.scene.features.some(
-        (x) => x.p.kind === 'signals' && Math.abs(x.at - at) < 20,
-      );
-      const away = ROAD.halfWidthM + (lit && arm.side > 0 ? 5.5 : 2.2);
-      const s = at + arm.slope * away + arm.halfM + 1.2;
-      const lat = arm.side * away;
-      if (s < d + 3) continue;
-      const k = this.strip.pointAt(this.vp, f.camera, s, lat, 0, this.a);
-      if (k === 0 || fogLevel(this.a.depth, FOG_LEVELS) !== level) continue;
-      this.drawnJunctions++;
-      if (j.name) this.namePlate(k, this.a, j.name, fog, level);
+  // ─────────── signs, lights and posts (their places: roadside.ts) ───────────
+
+  private roadsideObject(f: RoadFrame, o: RoadsideObject, at: number, fog: FogColours): void {
+    const k = this.strip.pointAt(this.vp, f.camera, at, o.lat, 0, this.a);
+    if (k === 0) return;
+    const foot: ScreenPoint = { ...this.a };
+    if (foot.x < -this.w * 0.4 || foot.x > this.w * 1.4) return;
+    const level = fogLevel(foot.depth, FOG_LEVELS);
+    // Comes up out of the haze instead of appearing.
+    const haze = ramp(at - f.camera.distanceM, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 50);
+    switch (o.kind) {
+      case 'post':
+        return this.post(k, foot, haze, fog, level);
+      case 'light':
+        return this.trafficLight(f, k, foot, f.lights?.get(at) ?? 'green', haze, fog, level);
+      case 'warning':
+        return this.warning(f, k, foot, o.warning, haze, fog, level);
+      case 'grade':
+        return this.plate(f, k, foot, o.lat, haze, {
+          kind: 'grade',
+          text: gradeWord(o.sign.gradePercent),
+          textM: TEXT_M.grade,
+          postM: 1.6,
+          posts: 1,
+          round: 0.22,
+          face: fog.sign[level]!,
+          line: fog.edge[level]!,
+          ink: level <= 2 ? this.pal!.ink : fog.edge[level]!,
+          fog,
+          level,
+        });
+      case 'street':
+        this.plate(f, k, foot, o.lat, haze, {
+          kind: 'street',
+          text: o.name,
+          textM: TEXT_M.street,
+          postM: 2.1,
+          posts: 1,
+          round: 0.1,
+          face: fog.sign[level]!,
+          line: fog.edge[level]!,
+          ink: level <= 2 ? this.pal!.ink2 : fog.edge[level]!,
+          fog,
+          level,
+        });
+        return;
+      case 'town':
+        return this.townSign(f, k, foot, o.lat, haze, o.place, fog, level);
     }
   }
 
-  private namePlate(k: number, at: ScreenPoint, name: string, fog: FogColours, lv: number): void {
-    const ctx = this.ctx;
+  private post(k: number, at: ScreenPoint, alpha: number, fog: FogColours, level: number): void {
     const ppm = this.vp.focalPx / at.depth;
-    const scale = Math.max(0.5, Math.min(1.1, ppm / 34));
-    ctx.font = this.nameFont;
-    const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
-    const pw = (ctx.measureText(name).width + fs) * scale;
-    const ph = fs * 1.5 * scale;
-    const postH = 2.3 * ppm;
-    const top = at.y - postH;
-    this.clipped(k, at.y, top, () => {
-      const postW = Math.max(1, 0.07 * ppm);
-      ctx.fillStyle = fog.posts[lv]!;
-      ctx.fillRect(at.x - postW / 2, top, postW, postH);
-      ctx.fillStyle = fog.sign[lv]!;
-      ctx.strokeStyle = fog.edge[lv]!;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(at.x - pw / 2, top, pw, ph, 1.5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(at.x, top + ph / 2);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = lv <= 2 ? this.pal!.ink2 : fog.edge[lv]!;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(name, 0, 0.5);
-      ctx.restore();
+    const h = 1.0 * ppm;
+    const w = Math.max(1, 0.12 * ppm);
+    const a =
+      alpha *
+      this.crestShare(k, at.depth, at.y, at.y - h) *
+      this.clearOfRider({ x0: at.x - w, x1: at.x + w, y0: at.y - h, y1: at.y }, at.depth);
+    if (a <= 0.02 || h < 1) return;
+    this.stand(at.x, at.depth, () => {
+      const ctx = this.ctx;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = fog.posts[level]!;
+      ctx.fillRect(at.x - w / 2, at.y - h, w, h);
+      ctx.globalAlpha = 1;
     });
   }
 
-  /** Traffic lights, and the signs for a level crossing and a roundabout, on the right verge. */
-  private roadside(f: RoadFrame, level: number, fog: FogColours): void {
-    const { strip, a } = this;
-    const list = this.scene.features;
-    // Far to near.
-    for (let i = list.length - 1; i >= 0; i--) {
-      const { p, at } = list[i]!;
-      if (p.kind === 'crossing' || at < f.camera.distanceM + 1.5) continue;
-      const k = strip.pointAt(this.vp, f.camera, at, ROAD.halfWidthM + 0.8, 0, a);
-      if (k === 0 || fogLevel(a.depth, FOG_LEVELS) !== level) continue;
-      if (p.kind === 'signals') {
-        this.trafficLight(k, a, f.lights?.get(at) ?? 'green', fog, level);
-        this.drawnLights++;
-      } else this.warning(k, a, p.kind, fog, level);
-    }
-  }
-
-  private trafficLight(
+  /**
+   * Something with a face: a sign or a light. It shows as a whole or not at all: behind a crest
+   * it fades (a lamp without its post reads as something else), another face takes its place
+   * before two of them overlap, and what a house hides claims no place.
+   */
+  private face(
+    f: RoadFrame,
+    kind: Exclude<RoadsideObject['kind'], 'post'>,
+    id: string,
     k: number,
     at: ScreenPoint,
-    phase: LightPhase,
+    box: Box,
+    alpha: number,
+    draw: () => void,
+  ): void {
+    if (box.x1 < 0 || box.x0 > this.w) return;
+    const a =
+      alpha *
+      this.crestShare(k, at.depth, at.y, box.y0) *
+      this.clearOfRider({ ...box, y1: at.y }, at.depth);
+    if (a <= 0.02) return;
+    const hidden = this.covered(f, at.x, at.depth, box.y0);
+    const face: Face = { ...box, priority: PRIORITY[kind], depth: at.depth, alpha: hidden ? 0 : a };
+    this.faces.push(face);
+    if (kind === 'light' && !hidden) this.drawnLights++;
+    if (kind === 'town' && !hidden) this.drawnSigns++;
+    if (kind === 'street' && !hidden) this.drawnJunctions++;
+    this.stand(at.x, at.depth, () => {
+      const show = hidden ? a : face.alpha;
+      if (show <= 0.02) return;
+      this.ctx.globalAlpha = show;
+      draw();
+      this.ctx.globalAlpha = 1;
+      if (!hidden) this.note('standing', kind, id, box, at.depth, show);
+      else this.note('hidden', kind, id, box, at.depth, show);
+    });
+  }
+
+  private textWidth(font: string, text: string): number {
+    const key = `${font}|${text}`;
+    let w = this.widths.get(key);
+    if (w === undefined) {
+      this.ctx.font = font;
+      w = this.ctx.measureText(text).width;
+      if (this.widths.size > 500) this.widths.clear();
+      this.widths.set(key, w);
+    }
+    return w;
+  }
+
+  /** A plate with a text on one or two posts: as large as it is, a little larger far away. */
+  private plate(
+    f: RoadFrame,
+    k: number,
+    at: ScreenPoint,
+    lat: number,
+    alpha: number,
+    o: {
+      kind: 'town' | 'grade' | 'street';
+      text: string;
+      textM: number;
+      postM: number;
+      posts: 1 | 2;
+      round: number;
+      face: string;
+      line: string;
+      ink: string;
+      fog: FogColours;
+      level: number;
+      strike?: string;
+    },
+  ): void {
+    const ppm = this.vp.focalPx / at.depth;
+    const real = o.textM * ppm;
+    const px = legible(real, 9, o.kind === 'town' ? 1.5 : 2);
+    const seen = ramp(px, 3, 4.4);
+    if (seen <= 0) return;
+    const fs = Number.parseFloat(this.signFont.split(' ')[1] ?? '13');
+    const scale = px / fs;
+    const half = (this.textWidth(this.signFont, o.text) * scale) / 2 + px * 0.6;
+    const h = px * 1.75;
+    // Drawn larger than it is, it grows away from the road.
+    const cx = at.x + Math.sign(lat) * Math.max(0, half - plateHalfM(o.text, o.textM) * ppm);
+    const top = at.y - o.postM * ppm - h;
+    const box: Box = { x0: cx - half, x1: cx + half, y0: top, y1: top + h };
+    this.face(f, o.kind, o.text, k, at, box, alpha * seen, () => {
+      const ctx = this.ctx;
+      const show = ctx.globalAlpha;
+      const w = Math.max(1, 0.08 * ppm);
+      ctx.fillStyle = o.fog.posts[o.level]!;
+      for (const x of o.posts === 2 ? [cx - half * 0.6, cx + half * 0.6] : [at.x])
+        ctx.fillRect(x - w / 2, top + h * 0.5, w, at.y - top - h * 0.5);
+      ctx.fillStyle = o.face;
+      ctx.strokeStyle = o.line;
+      ctx.lineWidth = Math.max(1, px * 0.12);
+      ctx.beginPath();
+      ctx.roundRect(box.x0, top, half * 2, h, h * o.round);
+      ctx.fill();
+      ctx.stroke();
+      const readable = ramp(px, 5, 6.5);
+      if (readable > 0) {
+        ctx.globalAlpha = show * readable;
+        ctx.save();
+        ctx.translate(cx, top + h / 2);
+        ctx.scale(scale, scale);
+        ctx.font = this.signFont;
+        ctx.fillStyle = o.ink;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(o.text, 0, 1);
+        ctx.restore();
+        ctx.globalAlpha = show;
+      }
+      if (o.strike) {
+        const m = h * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(box.x0 + m, top + h - m);
+        ctx.lineTo(box.x1 - m, top + m);
+        ctx.lineWidth = Math.max(1.25, px * 0.16);
+        ctx.strokeStyle = o.strike;
+        ctx.stroke();
+      }
+    });
+  }
+
+  /** Town signs on the right verge: the name on entry, struck through on the way out. */
+  private townSign(
+    f: RoadFrame,
+    k: number,
+    at: ScreenPoint,
+    lat: number,
+    alpha: number,
+    place: SceneryPlace,
     fog: FogColours,
     level: number,
   ): void {
-    const ctx = this.ctx;
+    const p = this.pal!;
+    const exit = place.exit === true;
+    const ink = level > 2 ? fog.edge[level]! : exit ? p.ink : p.townSignInk;
+    this.plate(f, k, at, lat, alpha, {
+      kind: 'town',
+      text: place.name,
+      textM: TEXT_M.town,
+      postM: 1.5,
+      posts: 2,
+      round: 0.12,
+      face: exit ? fog.signEnd[level]! : fog.townSign[level]!,
+      line: ink,
+      ink,
+      fog,
+      level,
+      ...(exit ? { strike: level <= 2 ? p.lampRed : ink } : {}),
+    });
+  }
+
+  private trafficLight(
+    f: RoadFrame,
+    k: number,
+    at: ScreenPoint,
+    phase: LightPhase,
+    alpha: number,
+    fog: FogColours,
+    level: number,
+  ): void {
     const p = this.pal!;
     const ppm = this.vp.focalPx / at.depth;
-    // A little larger than life, and never too small to tell red from green.
-    const r = Math.max(2.2, 0.17 * ppm);
+    // A little larger than life, and larger still far away to tell red from green.
+    const r = legible(0.17 * ppm, 2.2, 2.4);
     const hw = r * 1.55;
     const hh = r * 7.4;
-    const foot = Math.max(2.1 * ppm, r * 3);
+    const foot = 2.1 * ppm;
     const top = at.y - foot - hh;
-    this.clipped(k, at.y, top - r * 2, () => {
+    const box: Box = { x0: at.x - hw, x1: at.x + hw, y0: top, y1: top + hh };
+    this.face(f, 'light', phase, k, at, box, alpha * ramp(r, 0.45, 0.8), () => {
+      const ctx = this.ctx;
+      const show = ctx.globalAlpha;
       const postW = Math.max(1, 0.12 * ppm);
       ctx.fillStyle = fog.posts[level]!;
-      ctx.fillRect(at.x - postW / 2, at.y - foot, postW, foot);
+      ctx.fillRect(at.x - postW / 2, top + hh * 0.5, postW, at.y - top - hh * 0.5);
       ctx.fillStyle = fog.lamp[level]!;
       ctx.beginPath();
       ctx.roundRect(at.x - hw, top, hw * 2, hh, r * 0.7);
       ctx.fill();
+      if (p.dark) {
+        ctx.strokeStyle = fog.posts[level]!;
+        ctx.lineWidth = Math.max(0.75, r * 0.18);
+        ctx.stroke();
+      }
       const lamps: [string, boolean][] = [
         [p.lampRed, phase === 'red' || phase === 'red-amber'],
         [p.lampAmber, phase === 'amber' || phase === 'red-amber'],
@@ -1404,12 +1992,12 @@ export class RoadRenderer {
       lamps.forEach(([colour, on], i) => {
         const y = top + r * (1.35 + i * 2.35);
         if (on) {
-          ctx.globalAlpha = 0.22;
+          ctx.globalAlpha = 0.22 * show;
           ctx.fillStyle = colour;
           ctx.beginPath();
           ctx.arc(at.x, y, r * 2.1, 0, TAU);
           ctx.fill();
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = show;
         }
         ctx.fillStyle = on ? colour : fog.lampOff[level]!;
         ctx.beginPath();
@@ -1421,17 +2009,21 @@ export class RoadRenderer {
 
   /** A crossed-boards sign for rails, a round one with a ring for a roundabout. */
   private warning(
+    f: RoadFrame,
     k: number,
     at: ScreenPoint,
     kind: 'level_crossing' | 'roundabout',
+    alpha: number,
     fog: FogColours,
     level: number,
   ): void {
-    const ctx = this.ctx;
+    const dark = this.pal!.dark;
     const ppm = this.vp.focalPx / at.depth;
-    const r = Math.max(3.5, 0.48 * ppm);
-    const cy = at.y - Math.max(2 * ppm, r * 2);
-    this.clipped(k, at.y, cy - r, () => {
+    const r = legible(0.48 * ppm, 5, 2.2);
+    const cy = at.y - 1.7 * ppm - r;
+    const box: Box = { x0: at.x - r, x1: at.x + r, y0: cy - r, y1: cy + r };
+    this.face(f, 'warning', kind, k, at, box, alpha * ramp(r, 1.2, 2), () => {
+      const ctx = this.ctx;
       const postW = Math.max(1, 0.09 * ppm);
       ctx.fillStyle = fog.posts[level]!;
       ctx.fillRect(at.x - postW / 2, cy, postW, at.y - cy);
@@ -1439,9 +2031,13 @@ export class RoadRenderer {
       if (kind === 'roundabout') {
         ctx.beginPath();
         ctx.arc(at.x, cy, r, 0, TAU);
-        ctx.fillStyle = fog.lamp[level]!;
+        ctx.fillStyle = dark ? fog.sign[level]! : fog.lamp[level]!;
         ctx.fill();
-        ctx.strokeStyle = fog.sign[level]!;
+        ctx.strokeStyle = dark ? this.pal!.ink : fog.sign[level]!;
+        if (dark) {
+          ctx.lineWidth = Math.max(0.75, r * 0.1);
+          ctx.stroke();
+        }
         ctx.lineWidth = Math.max(1, r * 0.2);
         for (let i = 0; i < 3; i++) {
           ctx.beginPath();
@@ -1476,19 +2072,25 @@ export class RoadRenderer {
     return v;
   }
 
+  /** How much of something that must not be cut shows over the crest in front of it, 0 … 1. */
+  private crestShare(k: number, depth: number, footY: number, topY: number): number {
+    const crest = this.strip.crestAt(k, depth);
+    if (footY <= crest + 0.5) return 1;
+    return ramp((crest - topY) / Math.max(1, footY - topY), 0.6, 0.85);
+  }
+
   /** Runs `draw` clipped to above the crest line when the object's base is hidden. */
-  private clipped(k: number, baseY: number, topY: number, draw: () => void): void {
-    const strip = this.strip;
-    if (!strip.hiddenAt(k, baseY)) {
+  private clipped(k: number, depth: number, baseY: number, topY: number, draw: () => void): void {
+    const crest = this.strip.crestAt(k, depth);
+    if (baseY <= crest + 0.5) {
       draw();
       return;
     }
-    const clipY = strip.clip[k]!;
-    if (topY >= clipY) return; // entirely behind the crest
+    if (topY >= crest) return; // entirely behind the crest
     const ctx = this.ctx;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, this.w, clipY);
+    ctx.rect(0, 0, this.w, crest);
     ctx.clip();
     draw();
     ctx.restore();
@@ -1500,22 +2102,17 @@ export class RoadRenderer {
     const x = at.x;
     const y = at.y;
     const height = (cypress ? 9 : 7) * size * ppm;
-    if (height < 1.5) return;
-    this.clipped(k, y, y - height, () => {
+    this.clipped(k, at.depth, y, y - height, () => {
       ctx.fillStyle = colour;
       ctx.beginPath();
       if (cypress) {
         const half = 1.1 * size * ppm;
+        const tw = Math.max(1, 0.3 * size * ppm);
+        const foot = y - height * 0.07;
+        ctx.rect(x - tw / 2, foot - 1, tw, y - foot + 1);
         ctx.moveTo(x, y - height);
-        ctx.bezierCurveTo(x + half * 1.2, y - height * 0.62, x + half, y - height * 0.1, x, y);
-        ctx.bezierCurveTo(
-          x - half,
-          y - height * 0.1,
-          x - half * 1.2,
-          y - height * 0.62,
-          x,
-          y - height,
-        );
+        ctx.bezierCurveTo(x + half * 1.2, y - height * 0.62, x + half, foot, x, foot);
+        ctx.bezierCurveTo(x - half, foot, x - half * 1.2, y - height * 0.62, x, y - height);
       } else {
         const cr = 2.2 * size * ppm;
         const cy = y - height + cr;
@@ -1530,131 +2127,196 @@ export class RoadRenderer {
     });
   }
 
-  /** A roadside plate on a post: "+8 %", readable before it gets close. */
-  private sign(k: number, at: ScreenPoint, grade: number, fog: FogColours, level: number): void {
-    const ctx = this.ctx;
-    const p = this.pal!;
-    const ppm = this.vp.focalPx / at.depth;
-    const postH = 1.6 * ppm;
-    const text = gradeWord(grade);
-    // The plate grows with nearness but never below a readable size.
-    const scale = Math.max(0.45, Math.min(1.3, ppm / 30));
-    ctx.font = this.signFont;
-    const tw = ctx.measureText(text).width;
-    const fs = Number.parseFloat(this.signFont.split(' ')[1] ?? '13');
-    const pw = (tw + fs * 0.9) * scale;
-    const ph = fs * 1.5 * scale;
-    const top = at.y - postH - ph;
-    this.clipped(k, at.y, top, () => {
-      ctx.fillStyle = fog.posts[level]!;
-      ctx.fillRect(
-        at.x - Math.max(1, 0.08 * ppm) / 2,
-        at.y - postH,
-        Math.max(1, 0.08 * ppm),
-        postH,
-      );
-      ctx.fillStyle = fog.sign[level]!;
-      ctx.strokeStyle = fog.edge[level]!;
-      ctx.lineWidth = Math.max(1, 1.5 * scale);
-      ctx.beginPath();
-      ctx.roundRect(at.x - pw / 2, top, pw, ph, ph * 0.22);
-      ctx.fill();
-      ctx.stroke();
-      ctx.save();
-      ctx.translate(at.x, top + ph / 2);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = level <= 2 ? p.ink : fog.edge[level]!;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, 0, 1);
-      ctx.restore();
-    });
-  }
-
   // ─────────── riders ───────────
 
   private others(f: RoadFrame, fog: FogColours): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
+    const { strip, ctx } = this;
     const d = f.camera.distanceM;
     const p = this.pal!;
-    // Farthest first.
-    for (let i = f.others.length - 1; i >= 0; i--) {
-      const o = f.others[i]!;
-      if (!(o.gapM > 1.5) || o.gapM > 420) continue;
+    const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
+    for (const o of f.others) {
+      if (!(o.gapM > 1.5) || o.gapM > ROADSIDE_FAR_M) continue;
       const k = strip.pointAt(this.vp, f.camera, d + o.gapM, otherLateralM(o.id), 0, this.a);
       if (k === 0) continue;
-      const ppm = this.vp.focalPx / this.a.depth;
-      const level = fogLevel(this.a.depth, FOG_LEVELS);
-      const headY = this.a.y - 1.62 * ppm;
-      if (strip.hiddenAt(k, headY)) continue;
+      const { x, y, depth } = this.a;
+      const ppm = this.vp.focalPx / depth;
+      const level = fogLevel(depth, FOG_LEVELS);
+      const headY = y - 1.62 * ppm;
+      if (strip.hiddenAt(k, headY, depth) || x < -ppm || x > this.w + ppm) continue;
+      const g = fog.ghost[level]!;
       const colours: RiderColours = {
-        ...this.ghost!,
-        tyre: fog.ghost[level]!,
-        frame: fog.ghost[level]!,
-        frameFar: fog.ghost[level]!,
-        shorts: fog.ghost[level]!,
-        skin: fog.ghost[level]!,
-        helmet: fog.ghost[level]!,
-        shoe: fog.ghost[level]!,
-        jersey: fog.ghostJersey[level]!,
-        jerseyShade: fog.ghost[level]!,
+        tyre: g,
+        frame: g,
+        frameFar: g,
+        shorts: g,
+        skin: g,
+        helmet: g,
+        shoe: g,
+        jersey: o.ghost ? p.accent : fog.ghostJersey[level]!,
+        jerseyShade: o.ghost ? p.accent : g,
       };
-      if (o.ghost) {
-        colours.jersey = p.accent;
-        colours.jerseyShade = p.accent;
-      }
-      ctx.globalAlpha = o.ghost ? GHOST_ALPHA : o.stale ? 0.45 : 1;
-      this.clipped(k, this.a.y, headY, () => {
-        this.riderFromBehind(this.a.x, this.a.y, ppm, 0, o.crank, 0, 0, colours, false);
+      const across = Math.sin(strip.rel[k]!);
+      const box: Box = { x0: x - 0.5 * ppm, x1: x + 0.5 * ppm, y0: headY, y1: y };
+      this.stand(x, depth, () => {
+        ctx.globalAlpha = o.ghost ? GHOST_ALPHA : o.stale ? 0.45 : 1;
+        this.clipped(k, depth, y, headY, () => {
+          // On a road that runs across the view (past a turn) one sees them from the side.
+          if (strip.turned && Math.abs(across) > 0.55)
+            this.riderFromSide(x, y, ppm, across, o.crank, colours);
+          else this.riderFromBehind(x, y, ppm, 0, o.crank, 0, 0, colours, false);
+        });
+        ctx.globalAlpha = 1;
+        this.note('standing', o.ghost ? 'ghost' : 'rider', o.id, box, depth);
+        if (o.fx)
+          drawRiderFx(
+            ctx,
+            p,
+            o.fx,
+            x,
+            y - 0.9 * ppm,
+            ppm * 0.8,
+            f.powerUps?.timeS ?? 0,
+            f.reducedMotion,
+            true,
+          );
       });
-      ctx.globalAlpha = 1;
-      if (o.fx) {
-        drawRiderFx(
-          ctx,
-          p,
-          o.fx,
-          this.a.x,
-          this.a.y - 0.9 * ppm,
-          ppm * 0.8,
-          f.powerUps?.timeS ?? 0,
-          f.reducedMotion,
-        );
-      }
-      const label = o.ghost
+      if (this.covered(f, x, depth, headY)) continue;
+      const text = o.ghost
         ? `${o.name} · ${Math.round(o.gapM)} m`
         : o.gapM >= 100
           ? `${o.name} · ${f.hideGaps ? '?' : `${Math.round(o.gapM)} m`}`
           : o.name;
-      this.labels.push({ x: this.a.x, y: headY - 4, text: label, stale: o.stale });
+      const half = this.textWidth(this.nameFont, text) / 2 + 3;
+      let bottom = headY - (o.fx ? Math.max(6, 0.45 * ppm) : 4);
+      // Close behind someone, the name rises over the rider's own head.
+      const over = ramp(Math.max(x - half - this.own.x1, this.own.x0 - x - half), 10, 0);
+      bottom -= over * Math.max(0, bottom - (this.own.y0 - 3));
+      // Over a light and over the names of nearer riders, as far as they are in its way.
+      // No higher than two names, or a pack would build a tower: then the nearest ones stay.
+      const top = bottom - 2.4 * (fs + 11);
+      for (const box of this.faces) {
+        if (box.priority > PRIORITY.light + 0.5 || box.alpha <= 0.02) continue;
+        const beside = ramp(gapAcross(box, x - half, x + half), 8, 0);
+        const level = ramp(box.y1 - (bottom - fs - 2), -8, 0) * ramp(bottom - box.y0, -8, 0);
+        const lift = beside * level * box.alpha * Math.max(0, bottom - (box.y0 - 8));
+        bottom = Math.max(top, bottom - lift);
+      }
+      const name = {
+        x0: x - half,
+        x1: x + half,
+        y0: bottom - fs - 2,
+        y1: bottom + 1,
+        priority: PRIORITY.light + 0.5,
+        depth,
+        alpha: 1,
+        text,
+        x,
+        stale: o.stale,
+      };
+      this.faces.push(name);
+      this.names.push(name);
     }
-    // Names above the heads, nearest first; a name that would overlap a nearer one is left out.
+  }
+
+  /** Names above the heads; one that would run into a nearer one, or a light, gives way. */
+  private drawNames(p: ScenePalette): void {
+    const ctx = this.ctx;
     ctx.font = this.nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
-    const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-    for (let i = this.labels.length - 1; i >= 0; i--) {
-      const l = this.labels[i]!;
-      const tw = ctx.measureText(l.text).width;
-      const box = { x0: l.x - tw / 2 - 3, x1: l.x + tw / 2 + 3, y0: l.y - fs - 2, y1: l.y + 2 };
-      if (placed.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1))
-        continue;
-      placed.push(box);
+    for (const l of this.names) {
+      if (l.alpha <= 0) continue;
+      ctx.globalAlpha = l.alpha;
       ctx.strokeStyle = p.surface;
-      ctx.strokeText(l.text, l.x, l.y);
+      ctx.strokeText(l.text, l.x, l.y1 - 1);
       ctx.fillStyle = l.stale ? p.ink3 : p.ink2;
-      ctx.fillText(l.text, l.x, l.y);
+      ctx.fillText(l.text, l.x, l.y1 - 1);
+      this.note('label', 'name', l.text, l, 0, l.alpha);
     }
-    this.labels.length = 0;
+    ctx.globalAlpha = 1;
+  }
+
+  /** The team car: overtakes on the left, hands the items up beside the rider, drops back. */
+  private teamCar(f: RoadFrame, pu: PowerUpSceneFrame, p: ScenePalette): void {
+    const c = pu.rumble!;
+    const t = c.supply;
+    const inT = f.reducedMotion ? 1 : clamp01(t / 0.2);
+    const outT = f.reducedMotion ? 0 : clamp01((t - 0.82) / 0.18);
+    // Always ahead of the rider's wheel, so that it stands behind them in the picture.
+    const ahead = 2.6 - 1.2 * (1 - inT) * (1 - inT) - 1.2 * outT * outT;
+    const d = f.camera.distanceM;
+    const lat = Math.min(-1.05, f.riderX - 2.3);
+    if (this.strip.pointAt(this.vp, f.camera, d + ahead, lat, 0, this.b) === 0) return;
+    const { x, y, depth } = this.b;
+    const w = (1.75 * this.vp.focalPx) / depth;
+    const alpha = Math.min(inT, 1 - outT);
+    this.stand(x, depth, () => {
+      this.ctx.globalAlpha = alpha;
+      drawTeamCarBehind(this.ctx, p, x, y, w, f.reducedMotion ? 0.5 : t, c.supplyKinds);
+      this.ctx.globalAlpha = 1;
+      const box = { x0: x - w / 2, x1: x + w / 2, y0: y - w, y1: y };
+      this.note('standing', 'car', 'team', box, depth, alpha);
+    });
+  }
+
+  /** Another rider on a road that runs across the view: from the side, `across` = sin(angle). */
+  private riderFromSide(
+    x: number,
+    y: number,
+    ppm: number,
+    across: number,
+    crank: number,
+    c: RiderColours,
+  ): void {
+    const ctx = this.ctx;
+    const pose = this.pose;
+    computePose(pose, crank, 0, 0, 0);
+    const k = ppm * this.dpr;
+    ctx.setTransform(k * across, 0, 0, -k, x * this.dpr, y * this.dpr);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const r = 0.336;
+    // Two wheels, the frame between them, and the rider of the side view in flat shapes.
+    ctx.strokeStyle = c.tyre;
+    ctx.lineWidth = 0.05;
+    for (const wx of [-0.5, 0.5]) {
+      ctx.beginPath();
+      ctx.arc(wx, r, r - 0.025, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = c.frame;
+    ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    ctx.moveTo(-0.5, r);
+    ctx.lineTo(pose.hip.x, pose.hip.y - 0.12);
+    ctx.lineTo(-0.06, 0.28);
+    ctx.lineTo(0.38, 0.82);
+    ctx.lineTo(0.5, r);
+    ctx.moveTo(-0.5, r);
+    ctx.lineTo(-0.06, 0.28);
+    ctx.stroke();
+    for (let i = 0; i < 2; i++) {
+      const knee = pose.knee[i]!;
+      const ankle = pose.ankle[i]!;
+      this.capsule(pose.hip.x, pose.hip.y, knee.x, knee.y, 0.085, 0.06, c.shorts);
+      this.capsule(knee.x, knee.y, ankle.x, ankle.y, 0.055, 0.04, c.skin);
+    }
+    this.capsule(pose.hip.x, pose.hip.y, pose.shoulder.x, pose.shoulder.y, 0.12, 0.13, c.jersey);
+    this.capsule(pose.shoulder.x, pose.shoulder.y, pose.hand.x, pose.hand.y, 0.05, 0.04, c.skin);
+    ctx.fillStyle = c.helmet;
+    ctx.beginPath();
+    ctx.ellipse(pose.head.x, pose.head.y + 0.02, 0.14, 0.11, 0, 0, TAU);
+    ctx.fill();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
   private localRider(f: RoadFrame): void {
     const k = this.strip.pointAt(this.vp, f.camera, f.camera.distanceM, f.riderX, 0, this.a);
     if (k === 0) return;
     const ppm = this.vp.focalPx / this.a.depth;
+    this.note('rider', 'rider', 'own', this.own, this.a.depth);
     // Shadow: a soft ellipse on the road, shifted towards the lean.
     const ctx = this.ctx;
     ctx.fillStyle = this.pal!.shadow;
@@ -1852,19 +2514,31 @@ export class RoadRenderer {
     ctx.ellipse(0, r, 0.03, r, 0, 0, TAU);
     ctx.fill();
     if (damage?.flat) {
+      // The tyre squashed wide where it meets the road, marked in the colour of a hit.
       ctx.beginPath();
-      ctx.ellipse(0, 0.05, 0.095, 0.06, 0, 0, TAU);
+      ctx.ellipse(0, 0.075, 0.17, 0.075, 0, 0, TAU);
       ctx.fill();
+      ctx.strokeStyle = this.pal!.attack;
+      ctx.lineWidth = 0.03;
+      ctx.stroke();
     }
     if (damage?.chain) {
       // The chain off the chainring, hanging loose on the right and flapping.
       const flap = damage.reduced ? 0.3 : Math.sin(damage.timeS * 6.5);
-      ctx.strokeStyle = c.frameFar;
-      ctx.lineWidth = 0.014;
       ctx.beginPath();
-      ctx.moveTo(0.06, r - 0.1);
-      ctx.quadraticCurveTo(0.12 + flap * 0.05, 0.1, 0.07 + flap * 0.03, 0.04);
+      ctx.moveTo(0.06, r + 0.05);
+      ctx.bezierCurveTo(0.34 + flap * 0.06, r + 0.02, 0.36 + flap * 0.1, 0.04, 0.16, 0.05);
+      ctx.quadraticCurveTo(0.08, 0.08, 0.06, r - 0.12);
+      ctx.strokeStyle = this.pal!.surface;
+      ctx.lineWidth = 0.062;
       ctx.stroke();
+      ctx.strokeStyle = this.pal!.attack;
+      ctx.lineWidth = 0.034;
+      ctx.lineCap = 'butt';
+      ctx.setLineDash([0.036, 0.014]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
     }
     // Seat stays and the saddle's tail.
     ctx.strokeStyle = c.frame;
@@ -1917,64 +2591,68 @@ export class RoadRenderer {
    * glow under it and a lit band across the asphalt, far to near, fading with distance.
    */
   private gatesAhead(f: RoadFrame, pu: PowerUpSceneFrame, p: ScenePalette): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
+    const { ctx, strip } = this;
     const d = f.camera.distanceM;
-    const hw = ROAD.halfWidthM;
     const inner = 0.2;
-    const outer = hw - 0.15;
-    for (let i = pu.gates.length - 1; i >= 0; i--) {
-      const g = pu.gates[i]!;
+    const outer = ROAD.halfWidthM - 0.15;
+    for (const g of pu.gates) {
       if (g < 0.5 || g > GATE_DRAW_M) continue;
       const s = d + g;
       const kL = strip.pointAt(this.vp, f.camera, s, inner, 0, this.a);
       const kR = strip.pointAt(this.vp, f.camera, s, outer, 0, this.b);
       if (kL === 0 || kR === 0) continue;
-      const ppm = this.vp.focalPx / this.a.depth;
+      const { x: ax, y: ay, depth } = this.a;
+      const { x: bx, y: by } = this.b;
+      const ppm = this.vp.focalPx / depth;
       const hgt = 3.1 * ppm;
       if (hgt < 2) continue;
-      const fade = Math.max(0.25, 1 - this.a.depth / (GATE_DRAW_M * 1.1));
-      const alpha = (pu.holding ? 0.45 : 1) * fade;
-      // quad() below reuses the scratch points: keep these.
-      const ax = this.a.x;
-      const bx = this.b.x;
-      const ay = this.a.y;
-      const by = this.b.y;
+      const fade =
+        Math.max(0.25, 1 - depth / (GATE_DRAW_M * 1.1)) * ramp(g, GATE_DRAW_M, GATE_DRAW_M - 25);
+      // The rider passes under it: it is gone before it could cover them.
+      const alpha = (pu.holding ? 0.45 : 1) * fade * ramp(g, 0.5, 2);
       const top = Math.min(ay, by) - hgt;
-      this.clipped(kL, ay, top, () => {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        // Band across the lane.
-        ctx.beginPath();
-        this.quad(f, s - 0.35, s + 0.35, inner, outer);
-        ctx.fillStyle = p.boostGlow;
-        ctx.fill();
-        // Glow under the arch.
-        const mx = (ax + bx) / 2;
-        const archTop = Math.min(ay, by) - hgt * 1.18;
-        const grad = ctx.createLinearGradient(0, archTop, 0, Math.max(ay, by));
-        grad.addColorStop(0, p.boostGlow);
-        grad.addColorStop(1, p.boostFaint);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(ax, ay - hgt);
-        ctx.quadraticCurveTo(mx, archTop - hgt * 0.18, bx, by - hgt);
-        ctx.lineTo(bx, by);
-        ctx.closePath();
-        ctx.fill();
-        // Posts and arch.
-        ctx.strokeStyle = p.boost;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(1.25, 0.09 * ppm);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(ax, ay - hgt);
-        ctx.quadraticCurveTo(mx, archTop - hgt * 0.18, bx, by - hgt);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-        ctx.restore();
+      this.stand((ax + bx) / 2, depth, () => {
+        this.note(
+          'standing',
+          'gate',
+          String(Math.round(s)),
+          { x0: ax, x1: bx, y0: top, y1: ay },
+          depth,
+          alpha,
+        );
+        this.clipped(kL, depth, ay, top - hgt * 0.4, () => {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          // Band across the lane.
+          ctx.beginPath();
+          this.quad(f, s - 0.35, s + 0.35, inner, outer);
+          ctx.fillStyle = p.boostGlow;
+          ctx.fill();
+          // Glow under the arch.
+          const mx = (ax + bx) / 2;
+          const archTop = Math.min(ay, by) - hgt * 1.18;
+          const grad = ctx.createLinearGradient(0, archTop, 0, Math.max(ay, by));
+          grad.addColorStop(0, p.boostGlow);
+          grad.addColorStop(1, p.boostFaint);
+          const arch = (): void => {
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax, ay - hgt);
+            ctx.quadraticCurveTo(mx, archTop - hgt * 0.18, bx, by - hgt);
+            ctx.lineTo(bx, by);
+          };
+          ctx.fillStyle = grad;
+          arch();
+          ctx.fill();
+          // Posts and arch.
+          ctx.strokeStyle = p.boost;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = Math.max(1.25, 0.09 * ppm);
+          arch();
+          ctx.stroke();
+          ctx.restore();
+        });
       });
     }
   }
@@ -2023,24 +2701,14 @@ export class RoadRenderer {
   private slipstreamGhost(f: RoadFrame, fog: FogColours): void {
     const k = this.strip.pointAt(this.vp, f.camera, f.camera.distanceM + 4.2, f.riderX, 0, this.a);
     if (k === 0) return;
-    const ppm = this.vp.focalPx / this.a.depth;
-    const ctx = this.ctx;
-    ctx.globalAlpha = 0.3;
-    this.riderFromBehind(
-      this.a.x,
-      this.a.y,
-      ppm,
-      f.lean,
-      f.crank + 1.3,
-      0,
-      f.tuck,
-      {
-        ...this.ghost!,
-        jersey: fog.ghostJersey[0]!,
-      },
-      false,
-    );
-    ctx.globalAlpha = 1;
+    const { x, y, depth } = this.a;
+    const ppm = this.vp.focalPx / depth;
+    this.stand(x, depth, () => {
+      this.ctx.globalAlpha = 0.3;
+      const colours = { ...this.ghost!, jersey: fog.ghostJersey[0]! };
+      this.riderFromBehind(x, y, ppm, f.lean, f.crank + 1.3, 0, f.tuck, colours, false);
+      this.ctx.globalAlpha = 1;
+    });
   }
 
   /** The rider's contact point on screen and pixels per metre there (null if off-screen). */
@@ -2099,53 +2767,54 @@ export class RoadRenderer {
 
   /**
    * Freilauf Rumble's pick-ups: a feed bag held out over the rider's lane from a slim stand on
-   * the right verge, at shoulder height, fading with distance.
+   * the right verge (further out where something else stands), at shoulder height, fading with
+   * distance.
    */
-  private feedBagsAhead(f: RoadFrame, pu: PowerUpSceneFrame, p: ScenePalette): void {
-    const ctx = this.ctx;
-    const strip = this.strip;
+  private feedBagsAhead(
+    f: RoadFrame,
+    pu: PowerUpSceneFrame,
+    p: ScenePalette,
+    roadside: Roadside,
+  ): void {
+    const { ctx, strip } = this;
     const d = f.camera.distanceM;
-    const postL = ROAD.halfWidthM + 0.45;
     const hookL = ROAD.riderBaseM + 0.75;
-    for (let i = pu.gates.length - 1; i >= 0; i--) {
-      const g = pu.gates[i]!;
+    for (const g of pu.gates) {
       if (g < 0.5 || g > GATE_DRAW_M) continue;
       const s = d + g;
+      const postL = roadside.freeBeside(routeDistance(f.track, s), ROAD.halfWidthM + 0.45, 0.2);
       const kBase = strip.pointAt(this.vp, f.camera, s, postL, 0, this.a);
       const kTop = strip.pointAt(this.vp, f.camera, s, postL, 1.85, this.b);
       const kHook = strip.pointAt(this.vp, f.camera, s, hookL, 1.6, this.c);
       if (kBase === 0 || kTop === 0 || kHook === 0) continue;
-      const ppm = this.vp.focalPx / this.a.depth;
+      const { x: ax, y: ay, depth } = this.a;
+      const { x: bx, y: by } = this.b;
+      const { x: hx, y: hy } = this.c;
+      const ppm = this.vp.focalPx / depth;
       if (ppm * 1.85 < 3) continue;
-      const fade = Math.max(0.3, 1 - this.a.depth / (GATE_DRAW_M * 1.1));
-      const ax = this.a.x;
-      const ay = this.a.y;
-      const bx = this.b.x;
-      const by = this.b.y;
-      const hx = this.c.x;
-      const hy = this.c.y;
-      this.clipped(kBase, ay, by, () => {
-        ctx.save();
-        ctx.globalAlpha = (pu.holding ? 0.45 : 1) * fade;
-        ctx.strokeStyle = p.ink2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(1.2, 0.05 * ppm);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.lineTo(hx, hy - 0.1 * ppm);
-        ctx.lineTo(hx, hy);
-        ctx.stroke();
-        drawFeedBag(
-          ctx,
-          p,
-          hx,
-          hy,
-          0.48 * ppm,
-          f.reducedMotion ? 0 : Math.sin(pu.timeS * 1.6 + g) * 0.07,
-        );
-        ctx.restore();
+      const fade =
+        Math.max(0.3, 1 - depth / (GATE_DRAW_M * 1.1)) * ramp(g, GATE_DRAW_M, GATE_DRAW_M - 25);
+      const box: Box = { x0: hx - 0.25 * ppm, x1: ax, y0: by, y1: hy + 0.5 * ppm };
+      const alpha = (pu.holding ? 0.45 : 1) * fade * this.clearOfRider(box, depth);
+      this.stand(hx, depth, () => {
+        this.note('standing', 'bag', String(Math.round(s)), box, depth, alpha);
+        this.clipped(kBase, depth, ay, by, () => {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = p.ink2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = Math.max(1.2, 0.05 * ppm);
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.lineTo(hx, hy - 0.1 * ppm);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+          const swing = f.reducedMotion ? 0 : Math.sin(pu.timeS * 1.6 + g) * 0.07;
+          drawFeedBag(ctx, p, hx, hy, 0.48 * ppm, swing);
+          ctx.restore();
+        });
       });
     }
   }
@@ -2161,7 +2830,7 @@ export class RoadRenderer {
       const kC = strip.pointAt(this.vp, f.camera, s, lane, 0, this.a);
       const kL = strip.pointAt(this.vp, f.camera, s, lane - 1.0, 0, this.b);
       const kF = strip.pointAt(this.vp, f.camera, s + 0.7, lane, 0, this.c);
-      if (kC === 0 || kL === 0 || kF === 0 || strip.hiddenAt(kC, this.a.y)) continue;
+      if (kC === 0 || kL === 0 || kF === 0 || strip.hiddenAt(kC, this.a.y, this.a.depth)) continue;
       const rx = Math.abs(this.a.x - this.b.x);
       const ry = Math.max(0.8, Math.abs(this.a.y - this.c.y));
       const fade = Math.max(0.35, 1 - this.a.depth / (GATE_DRAW_M * 1.1));
@@ -2200,7 +2869,7 @@ export class RoadRenderer {
         const k0b = strip.pointAt(this.vp, f.camera, d + m0, half, 0, this.b);
         const k1 = strip.pointAt(this.vp, f.camera, d + m1, half, 0, this.c);
         if (k0 === 0 || k0b === 0 || k1 === 0) continue;
-        if (strip.hiddenAt(k1, this.c.y)) continue;
+        if (strip.hiddenAt(k1, this.c.y, this.c.depth)) continue;
         p0.x = this.a.x;
         p0.y = this.a.y;
         p1.x = this.b.x;
@@ -2263,27 +2932,6 @@ export class RoadRenderer {
       const swing = reduced ? 0 : Math.sin(pu.timeS * 9) * 0.6;
       drawWrench(ctx, p, x + 0.28 * ppm, wy + 0.02 * ppm, 0.38 * ppm, swing);
     }
-    if (c.supply >= 0) {
-      // The team car comes up from behind on the left, hands the items up, drops back.
-      const t = c.supply;
-      const inT = Math.min(1, t / 0.25);
-      const outT = Math.max(0, (t - 0.8) / 0.2);
-      const off = reduced ? 0.4 : -7 * (1 - inT) + 0.4 - 9 * outT;
-      const d = f.camera.distanceM;
-      const k = this.strip.pointAt(this.vp, f.camera, d + off, f.riderX - 2.1, 0, this.b);
-      if (k !== 0) {
-        const cppm = this.vp.focalPx / this.b.depth;
-        drawTeamCarBehind(
-          ctx,
-          p,
-          this.b.x,
-          this.b.y,
-          1.75 * cppm,
-          reduced ? 0.5 : t,
-          c.supplyKinds,
-        );
-      }
-    }
     const inc = c.incoming;
     if (inc) {
       // From behind the camera: up from the bottom edge, onto the rider.
@@ -2316,7 +2964,10 @@ export class RoadRenderer {
     let visible = false;
     if (o && o.gapM > 1.5 && o.gapM <= 420) {
       const k = this.strip.pointAt(this.vp, f.camera, d + o.gapM, otherLateralM(o.id), 0, this.a);
-      if (k !== 0 && !this.strip.hiddenAt(k, this.a.y - 1.6 * (this.vp.focalPx / this.a.depth))) {
+      if (
+        k !== 0 &&
+        !this.strip.hiddenAt(k, this.a.y - 1.6 * (this.vp.focalPx / this.a.depth), this.a.depth)
+      ) {
         tppm = this.vp.focalPx / this.a.depth;
         tx = this.a.x;
         ty = this.a.y - 0.9 * tppm;
@@ -2376,6 +3027,7 @@ export class RoadRenderer {
   private hud(f: RoadFrame, p: ScenePalette): void {
     const ctx = this.ctx;
     const pad = Math.max(8, this.h * 0.03);
+    const top = Math.max(pad, f.inset?.right ?? 0);
     ctx.font = this.labelFont;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
@@ -2383,14 +3035,14 @@ export class RoadRenderer {
     ctx.lineWidth = 4;
     ctx.strokeStyle = p.surface;
     const now = formatGrade(f.gradeLabel);
-    ctx.strokeText(now, this.w - pad, pad);
+    ctx.strokeText(now, this.w - pad, top);
     ctx.fillStyle = p.ink;
-    ctx.fillText(now, this.w - pad, pad);
+    ctx.fillText(now, this.w - pad, top);
     if (f.next && f.next.inM >= 50) {
       const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
       ctx.font = this.nameFont;
       const text = `${gradeWord(f.next.gradePercent)} in ${Math.round(f.next.inM / 50) * 50} m`;
-      const y = pad + fs * 1.9;
+      const y = top + fs * 1.9;
       ctx.lineWidth = 3;
       ctx.strokeText(text, this.w - pad, y);
       ctx.fillStyle = p.ink2;
@@ -2399,7 +3051,7 @@ export class RoadRenderer {
     if (f.waveNote) {
       const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
       ctx.font = this.nameFont;
-      const y = pad + fs * 3.5;
+      const y = top + fs * 3.5;
       ctx.lineWidth = 3;
       ctx.strokeText(f.waveNote, this.w - pad, y);
       ctx.fillStyle = p.accent;
@@ -2407,7 +3059,7 @@ export class RoadRenderer {
     }
   }
 
-  private pill(text: string, p: ScenePalette, wash: boolean): void {
+  private pill(text: string, p: ScenePalette, wash: boolean, inset: number): void {
     const ctx = this.ctx;
     if (wash) {
       ctx.fillStyle = p.wash;
@@ -2419,7 +3071,7 @@ export class RoadRenderer {
     const ph = fs * 1.9;
     const pw = tw + fs * 1.8;
     const x = (this.w - pw) / 2;
-    const y = Math.max(8, this.h * 0.06);
+    const y = Math.max(8, this.h * 0.06, inset);
     ctx.fillStyle = p.surface;
     ctx.beginPath();
     ctx.roundRect(x, y, pw, ph, ph / 2);

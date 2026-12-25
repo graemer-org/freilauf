@@ -8,6 +8,7 @@ import { unwrappedDistance } from './RoadScene';
 import { chalkRouteId } from '@freilauf/p2p';
 import { chalkInView } from '../../../core/chalk';
 import { buildPalette } from './palette';
+import { sceneNow, sceneProbe } from './sceneProbe';
 import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
 import {
@@ -264,7 +265,7 @@ function startScene(
     const prevGroup = live?.group?.riders;
     live = next;
     if (!next) return;
-    boost.setLive(next.powerUps, odometer.distanceM, performance.now());
+    boost.setLive(next.powerUps, odometer.distanceM, sceneNow());
     history.add(next.ride.distanceM, next.ride.gradePercent);
     const riders = next.group?.riders;
     if (riders !== prevGroup)
@@ -288,6 +289,8 @@ function startScene(
     const routeM = track ? unwrappedDistance(track, s.live?.route ?? null) : null;
     routeOffset = routeM === null ? null : routeM - odometer.distanceM;
   };
+  const opened = sceneProbe();
+  if (opened) opened.store = app.store;
   onLive(app.store.getState().live);
   const unsubscribe = app.store.subscribe((s) => {
     onLive(s.live);
@@ -367,10 +370,13 @@ function startScene(
   let label = root.getAttribute('aria-label') ?? '';
   let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '' };
 
-  const tick = (t: number): void => {
+  const tick = (now: number): void => {
     raf = 0;
     if (!running) return;
     raf = requestAnimationFrame(tick);
+    const probe = sceneProbe();
+    const pose = probe?.pose;
+    const t = pose?.timeMs ?? now;
     const dt = lastT === 0 ? 0 : Math.min(0.1, (t - lastT) / 1000);
     lastT = t;
     if (window.devicePixelRatio !== dpr) sizeAll();
@@ -423,6 +429,12 @@ function startScene(
       speed,
       reducedMotion,
     );
+    if (pose) {
+      lat.pos = pose.lateral ?? lat.pos;
+      if (pose.distanceM !== undefined && routeOffset !== null)
+        frame.distanceM = pose.distanceM - routeOffset;
+      frame.crank = pose.crank ?? frame.crank;
+    }
     frame.lateral = lat.pos;
     frame.lateralVel = lat.vel;
     frame.scenery = scenery && routeOffset !== null ? scenery : null;
@@ -454,6 +466,7 @@ function startScene(
     if (changed) {
       const t0 = performance.now();
       view.draw(frame);
+      if (probe) probe.frames = (probe.frames ?? 0) + 1;
       if (profileDirty) {
         profile.draw({
           length: history.length,

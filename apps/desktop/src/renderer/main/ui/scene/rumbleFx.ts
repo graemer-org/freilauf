@@ -429,11 +429,22 @@ export function drawRiderFx(
   r: number,
   timeS: number,
   reduced: boolean,
+  /** Seen from behind: the rear wheel is in the middle, right below the rider. */
+  behind = false,
 ): void {
   if (fx.hit === 'bottle') drawDrips(ctx, p, x, y, r, timeS, reduced, 5);
   if (fx.hit === 'puddle') drawMudSpatter(ctx, p, x, y, r, 8);
   if (fx.hit === 'hornets') drawSwarm(ctx, p, x, y - r * 0.75, r * 0.5, timeS, reduced, 5);
-  if (fx.hit === 'tacks') drawFlatMark(ctx, p, x - r * 0.3, y + r * 0.82, r * 0.55, timeS, reduced);
+  if (fx.hit === 'tacks')
+    drawFlatMark(
+      ctx,
+      p,
+      behind ? x : x - r * 0.3,
+      y + r * (behind ? 1.08 : 0.82),
+      r * 0.55,
+      timeS,
+      reduced,
+    );
   if (fx.hit === 'chain') drawLooseChain(ctx, p, x, y + r * 0.3, r * 0.6, timeS, reduced);
   if (fx.repair)
     drawWrench(
@@ -563,7 +574,7 @@ export function drawFlatMark(
   const wob = reduced ? 0 : Math.sin(timeS * 7) * r * 0.04;
   ctx.save();
   ctx.strokeStyle = p.attack;
-  ctx.lineWidth = Math.max(1.4, r * 0.08);
+  ctx.lineWidth = Math.max(1.8, r * 0.13);
   ctx.beginPath();
   ctx.ellipse(x + wob, y, r * 0.62, r * 0.2, 0, 0, TAU);
   ctx.stroke();
@@ -585,13 +596,18 @@ export function drawLooseChain(
 ): void {
   const swing = reduced ? 0.3 : Math.sin(timeS * 6.5);
   ctx.save();
-  ctx.strokeStyle = p.ink2;
-  ctx.lineWidth = Math.max(1.2, len * 0.06);
-  ctx.setLineDash([Math.max(1.5, len * 0.07), Math.max(1, len * 0.04)]);
+  const width = Math.max(2, len * 0.09);
   ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(x - len * 0.5, y);
-  ctx.quadraticCurveTo(x + swing * len * 0.35, y + len * 0.75, x + len * 0.5, y + len * 0.05);
+  ctx.quadraticCurveTo(x + swing * len * 0.35, y + len * 0.95, x + len * 0.5, y + len * 0.05);
+  // A light edge, so that it stands out from the bike, then the links.
+  ctx.strokeStyle = p.surface;
+  ctx.lineWidth = width * 1.9;
+  ctx.stroke();
+  ctx.strokeStyle = p.attack;
+  ctx.lineWidth = width;
+  ctx.setLineDash([width * 1.1, width * 0.45]);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.restore();
@@ -807,7 +823,7 @@ export function drawTeamCarSide(
       ctx.arc(
         x0 + L * (0.72 + i * 0.12) * 1,
         top - H * (0.4 + hand * 0.6 + i * 0.15),
-        Math.max(2, L * 0.04),
+        Math.max(2, L * 0.022),
         0,
         TAU,
       );

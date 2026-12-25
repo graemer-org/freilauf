@@ -99,6 +99,10 @@ const ARM_MAX_M = 90;
 const ARM_OPEN_M = 50;
 /** Junction nodes closer than this along the route are one junction. */
 const JUNCTION_MERGE_M = 22;
+/** Least distance (m) between two junctions the route turns off at. */
+const TURN_GAP_M = 30;
+const turnsOff = (j: { kind: string; turnDeg: number }): boolean =>
+  j.kind !== 'roundabout' && Math.abs(j.turnDeg) >= 30;
 /** Spacing kept between drawn junctions: through roads win over streets. */
 const MAJOR_GAP_M = 45;
 const MINOR_GAP_M = 70;
@@ -1272,8 +1276,9 @@ export class SceneryBuilder {
     });
     return thin(
       [...all, ...rings],
-      (j) => (j.major ? MAJOR_GAP_M : MINOR_GAP_M),
-      (j) => j.rank,
+      // Where the route turns off, the junction stays, whatever is next to it.
+      (j) => (turnsOff(j) ? TURN_GAP_M : j.major ? MAJOR_GAP_M : MINOR_GAP_M),
+      (j) => (turnsOff(j) ? -1 : j.rank),
     )
       .map((j): SceneryJunction => {
         const { rank: _rank, ...junction } = j;

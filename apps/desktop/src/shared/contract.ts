@@ -300,6 +300,8 @@ export interface ScenerySettings {
   useFallbackServers: boolean;
   /** Traffic lights turn green for the rider (off: they just stay green). Never slows anyone. */
   greenWave: boolean;
+  /** The road view turns off at junctions as they are (off: a turn looks like a bend). */
+  turns: boolean;
 }
 
 export const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
@@ -424,6 +426,7 @@ export const DEFAULT_SETTINGS: Settings = {
     overpassUrl: DEFAULT_OVERPASS_URL,
     useFallbackServers: true,
     greenWave: true,
+    turns: true,
   },
   weather: { archiveUrl: DEFAULT_WEATHER_ARCHIVE_URL, rideWithWind: {} },
   episode: DEFAULT_EPISODE,

@@ -116,6 +116,23 @@ export const LAYERS = {
   road: 1,
 } as const;
 
+/** Which of three lines a name goes on, the first free one; one with no room is left out. */
+export function nameRows(names: readonly { x: number; w: number }[]): { i: number; row: number }[] {
+  const out: { i: number; row: number }[] = [];
+  names.forEach((n, i) => {
+    for (let row = 0; row < 3; row++) {
+      const free = out.every((o) => {
+        const m = names[o.i]!;
+        return o.row !== row || Math.abs(m.x - n.x) >= (m.w + n.w) / 2 + 6;
+      });
+      if (!free) continue;
+      out.push({ i, row });
+      return;
+    }
+  });
+  return out;
+}
+
 export class SceneRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private w = 0;
@@ -287,6 +304,7 @@ export class SceneRenderer {
     // Riders: those on the far side of the local rider first.
     const localLat = f.lateral;
     const otherLat = -0.62;
+    if (pu) this.teamCar(f, pu, slope, p);
     if (pu?.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, slope);
     if (localLat < otherLat) this.localRider(f, slope);
     this.others(f, slope, otherLat);
@@ -1112,16 +1130,6 @@ export class SceneRenderer {
       const swing = reduced ? 0 : Math.sin(pu.timeS * 9) * 0.6;
       drawWrench(ctx, p, wx + 0.12 * k, wy - 0.05 * k, 0.42 * k, swing);
     }
-    if (c.supply >= 0) {
-      // The team car pulls up on the near side, hands the items up, and drops back.
-      const t = c.supply;
-      const inT = Math.min(1, t / 0.25);
-      const outT = Math.max(0, (t - 0.8) / 0.2);
-      const at = reduced ? 0 : (1 - inT) * -this.riderX - outT * (this.riderX + 3 * k);
-      const carX = this.riderX - 0.4 * k + at;
-      const carY = this.roadY(carX, slope) + this.halfDepth * 0.95;
-      drawTeamCarSide(ctx, p, carX, carY, 4.2 * k, reduced ? 0.5 : t, c.supplyKinds);
-    }
     const inc = c.incoming;
     if (inc) {
       // From behind: in from the left edge.
@@ -1165,6 +1173,25 @@ export class SceneRenderer {
         );
       }
     }
+  }
+
+  /**
+   * The team car comes up on the far lane, hands the items up beside the rider and drops back:
+   * drawn before all riders, so it never covers them.
+   */
+  private teamCar(f: SceneFrame, pu: PowerUpSceneFrame, slope: number, p: ScenePalette): void {
+    const c = pu.rumble;
+    if (!c || c.supply < 0) return;
+    const k = this.px;
+    const t = c.supply;
+    const inT = Math.min(1, t / 0.25);
+    const outT = Math.max(0, (t - 0.8) / 0.2);
+    const len = 3.7 * k;
+    const beside = this.riderX + 1.75 * k;
+    const away = beside + len;
+    const at = f.reducedMotion ? 0 : -(1 - inT) * away - outT * away;
+    const y = this.roadY(beside + at, slope) - this.halfDepth * 0.7;
+    drawTeamCarSide(this.ctx, p, beside + at, y, len, f.reducedMotion ? 0.5 : t, c.supplyKinds);
   }
 
   /** How high a thrown bottle arcs: about a metre, but its top stays inside the scene. */
@@ -1237,6 +1264,7 @@ export class SceneRenderer {
     const p = this.pal!;
     const ahead = this.w - this.riderX - this.px * 0.9;
     const behind = this.riderX - this.px * 0.9;
+    const names: { x: number; y: number; text: string }[] = [];
     for (const o of f.others) {
       if (!o.onRoad) continue;
       const x = this.riderX + o.offset * (o.offset >= 0 ? ahead : behind);
@@ -1270,13 +1298,22 @@ export class SceneRenderer {
           f.reducedMotion,
         );
       }
-      // Name above the head.
-      ctx.font = this.nameFont;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillStyle = p.ink2;
       const headY = this.tmp.y - 1.78 * this.px * scale;
-      ctx.fillText(o.name, this.tmp.x, headY);
+      names.push({ x: this.tmp.x, y: headY, text: o.name });
+    }
+    // Names above the heads, on up to three lines where they would run into each other.
+    ctx.font = this.nameFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = p.surface;
+    ctx.fillStyle = p.ink2;
+    const line = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12') * 1.2;
+    for (const n of nameRows(names.map((q) => ({ x: q.x, w: ctx.measureText(q.text).width })))) {
+      const q = names[n.i]!;
+      ctx.strokeText(q.text, q.x, q.y - n.row * line);
+      ctx.fillText(q.text, q.x, q.y - n.row * line);
     }
   }
 

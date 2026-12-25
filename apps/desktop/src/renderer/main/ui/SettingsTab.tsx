@@ -464,6 +464,13 @@ function ScenerySettings() {
         hint="Traffic lights along the road change, and turn green just in time for you. Off: they stay green. They never slow you down either way."
         onChange={(greenWave) => void app.updateSettings({ scenery: { greenWave } })}
       />
+      <Toggle
+        label="Turn off at junctions"
+        testId="settings-scenery-turns"
+        checked={scenery.turns}
+        hint="In the road view, ride up to a junction, see the roads that meet there and turn into yours. Off: a turn looks like a bend. Distance, speed and gradient are the same either way."
+        onChange={(turns) => void app.updateSettings({ scenery: { turns } })}
+      />
       <TextField
         label="Map server for surroundings"
         testId="settings-scenery-server"
