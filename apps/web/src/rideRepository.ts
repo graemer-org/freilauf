@@ -5,7 +5,7 @@
  * export is a file download instead of a "Save as…" dialog.
  */
 import type { RecordedRide } from '@freilauf/session';
-import { encodeFit, rideRouteInfo, rideSummary } from '@freilauf/session';
+import { encodeFit, rideRouteInfo, rideSummary, validRideDrafting } from '@freilauf/session';
 import { isRecordedRide } from '../../desktop/src/main/validate';
 import type { RideListItem } from '../../desktop/src/shared/contract';
 
@@ -134,8 +134,14 @@ export class MemoryRideRecordStore implements RideRecordStore {
   }
 }
 
-/** The route a ride followed and what it offers as a ghost (docs/ghost.md); {} without one. */
-function routeOf(ride: RecordedRide): Pick<RideListItem, 'route'> {
+/**
+ * The route a ride followed and what it offers as a ghost (docs/ghost.md), and whether it was
+ * ridden with drafting (docs/drafting.md); {} for a free ride alone.
+ */
+function routeOf(ride: RecordedRide): Pick<RideListItem, 'route' | 'drafting'> {
   const route = rideRouteInfo(ride);
-  return route ? { route } : {};
+  return {
+    ...(route ? { route } : {}),
+    ...(validRideDrafting(ride.drafting) ? { drafting: true } : {}),
+  };
 }

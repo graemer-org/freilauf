@@ -15,6 +15,7 @@ import {
 } from '@freilauf/routes';
 import { css, mix, parseColor, type ScenePalette } from './palette';
 import { churchShape, churchTip, drawSight } from './detailDraw';
+import { type GroupSceneFrame, sidePlaces } from './groupScene';
 import { roofOf } from './roadScenery';
 import type { ProbeBox } from './sceneProbe';
 import { AMOUNT, type LifeOptions, type LifePlan, type SightBuilding } from './sceneLife';
@@ -66,6 +67,10 @@ export interface SceneFrame {
   tuck: number;
   reducedMotion: boolean;
   others: readonly PlacedRider[];
+  /** A simulated group (docs/drafting.md); absent or null = none. */
+  group?: GroupSceneFrame | null;
+  /** The card over the canvas tells of it already. */
+  groupCard?: boolean;
   /** Wheel/crank angles of other riders, by id. */
   otherAngles: ReadonlyMap<string, { wheel: number; crank: number }>;
   /** Power-up gates ahead and the effect in progress (absent: none). */
@@ -187,6 +192,9 @@ export class SceneRenderer {
   sceneryShown = false;
   /** Test hook (sceneProbe.ts): what was drawn and where. */
   probe: ProbeBox[] | null = null;
+
+  /** Labels of the simulated group, drawn with the names of the others. */
+  private readonly groupNames: { x: number; y: number; text: string }[] = [];
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -338,6 +346,7 @@ export class SceneRenderer {
     if (pu) this.teamCar(f, pu, slope, p);
     if (pu?.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, slope);
     if (localLat < otherLat) this.localRider(f, slope);
+    if (f.group) this.passingGroup(f, f.group, slope, otherLat);
     this.others(f, slope, otherLat);
     if (pu) this.boostAura(f, pu, slope, p);
     if (localLat >= otherLat) this.localRider(f, slope);
@@ -1521,12 +1530,67 @@ export class SceneRenderer {
     }
   }
 
+  /** The riders of a simulated group: beside the own rider on the far side, else in line. */
+  private passingGroup(f: SceneFrame, g: GroupSceneFrame, slope: number, farLat: number): void {
+    const ctx = this.ctx;
+    const p = this.pal!;
+    const perM = this.px * 0.95;
+    const edge = (g.riders[0]?.gapM ?? 0) > 0 ? this.w - this.riderX : this.riderX;
+    const at = sidePlaces(g.riders, Math.max(1, (edge - this.px * 0.9) / perM));
+    let label: { x: number; y: number } | null = null;
+    // Far lane first, so that nobody in front is covered.
+    const order = g.riders
+      .map((r, i) => ({ r, x: this.riderX + at[i]! * perM }))
+      .sort((a, b) => Math.abs(b.r.sideM) - Math.abs(a.r.sideM));
+    for (const { r, x } of order) {
+      if (x < -this.px || x > this.w + this.px) continue;
+      const lat = farLat * Math.min(1, Math.abs(r.sideM));
+      const scale = this.place(x, lat, slope, this.tmp) * 0.96;
+      const body = p.bodies[r.jersey]!;
+      computePose(this.ghostPose, r.crank, 0, 0, Math.atan(slope));
+      ctx.globalAlpha = 0.95 * g.alpha;
+      this.rider(
+        this.tmp.x,
+        this.tmp.y,
+        scale,
+        slope,
+        0,
+        this.ghostPose,
+        r.wheel,
+        {
+          ...this.ghost!,
+          jersey: body,
+          jerseyFar: body,
+          helmet: body,
+        },
+        false,
+      );
+      ctx.globalAlpha = 1;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const headY = this.tmp.y - 1.78 * this.px * scale;
+      this.note('standing', 'group', g.kind, {
+        x0: x - 0.8 * this.px,
+        x1: x + 0.8 * this.px,
+        y0: headY,
+        y1: this.tmp.y,
+      });
+      const inside = x > 0 && x < this.w;
+      if (inside && (!label || x > label.x)) label = { x, y: headY };
+    }
+    // The card over the scene says the same: one of them is enough.
+    if (!label || g.alpha <= 0.5 || f.groupCard) return;
+    ctx.font = this.nameFont;
+    const half = ctx.measureText(g.label).width / 2 + 6;
+    const x = Math.max(half, Math.min(this.w - half, label.x));
+    this.groupNames.push({ x, y: label.y, text: g.label });
+  }
+
   private others(f: SceneFrame, slope: number, lat: number): void {
     const ctx = this.ctx;
     const p = this.pal!;
     const ahead = this.w - this.riderX - this.px * 0.9;
     const behind = this.riderX - this.px * 0.9;
-    const names: { x: number; y: number; text: string }[] = [];
+    const names = this.groupNames.splice(0);
     for (const o of f.others) {
       if (!o.onRoad) continue;
       const x = this.riderX + o.offset * (o.offset >= 0 ? ahead : behind);

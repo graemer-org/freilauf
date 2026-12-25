@@ -110,6 +110,23 @@ shapes:
 
 In the side view there is only the card, at the top right.
 
+## Simulated groups
+
+The riders of a [simulated group](drafting.md) stand like all others (`passingGroup` in
+`roadRender.ts`), each at its own depth; `groupScene.ts` says where they are between two samples. Rules
+of their own:
+
+- **One label for the whole group**, over its front rider and clear of the heads behind. It always says
+  "(simulated)" and gives way like a name. In the side view the card replaces it while it shows.
+- Whoever is within 2 m of the rider's place rides beside them (`PassingGroups` moves them out of line),
+  and whoever is behind in the same line is not drawn. They fade in as they come level.
+- Oncoming traffic fades while the group is on the other lane.
+- Slower riders are overtaken as on a real road: they keep right within the edge line, and the rider
+  swings out until 1.35 m are between them, wherever they steer (`drawnSideM`, `swingOutM`). Only the
+  picture moves; the draft goes by the real distance.
+- In the side view everyone beside the rider is on the far lane. Close by it is true to scale; a group
+  further off waits at the edge (`sidePlaces`).
+
 ## Adding something
 
 - **Lies on the road:** draw it in `surface()`.

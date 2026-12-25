@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 import type { ProbeBox } from '../src/renderer/main/ui/scene/sceneProbe';
 import { RIDE_EVENT_KINDS } from '../src/shared/rideEvents';
 import { eventLive } from './eventLive';
+import { GROUP_PICTURES, groupLive } from './groupLive';
 import { openStage, type Stage } from './sceneStage';
 
 let stage: Stage;
@@ -309,6 +310,64 @@ test('quick events: in the order of depth, never on the rider, no names behind t
   expect(stage.errors).toEqual([]);
 });
 
+test('simulated groups: beside or in line, never through the rider or each other, one label', async () => {
+  test.setTimeout(180_000);
+  const wrong: string[] = [];
+  const labelled = new Set<string>();
+  const last = Math.max(...Object.values(stage.places).map((p) => p.toM));
+  for (const [at, lateral] of [
+    [stage.places.meadows!.fromM + 60, 0],
+    [stage.places.village!.toM - 30, 0],
+    [stage.places.climb!.fromM + 60, 0.4],
+    [Math.min(last - 100, stage.places.descent!.fromM + 40), -0.2],
+  ] as const)
+    for (const kind of ['touring', 'pair', 'strongRider'] as const)
+      for (const picture of GROUP_PICTURES) {
+        const where = `${kind} ${picture} at ${Math.round(at)} m`;
+        await stage.show({
+          at,
+          lateral,
+          live: { ...group(rider('b', 'Ben', 30)), ...groupLive(kind, picture) },
+        });
+        const boxes = await stage.boxes();
+        const own = boxes.findIndex((b) => b.layer === 'rider');
+        const riders = boxes.filter((b) => b.kind === 'group');
+        boxes.forEach((b, i) => {
+          if (b.kind !== 'group') return;
+          if (i > own) wrong.push(`${where}: over the own rider`);
+          // Level with the rider means beside them.
+          if (Math.abs(b.depth - boxes[own]!.depth) < 1.2 && overlap(b, boxes[own]!, 4))
+            wrong.push(`${where}: runs into the rider`);
+        });
+        for (const [i, a] of riders.entries())
+          for (const b of riders.slice(i + 1)) {
+            if (Math.abs(a.depth - b.depth) < 1.5 && overlap(a, b, 4))
+              wrong.push(`${where}: two riders in one place`);
+            if (b.depth > a.depth + 0.5) wrong.push(`${where}: the farther one drawn later`);
+          }
+        const labels = boxes.filter(
+          (b) => b.layer === 'label' && b.alpha > 0.5 && /simulated/.test(b.id),
+        );
+        if (labels.length > 1) wrong.push(`${where}: ${labels.length} labels`);
+        if (labels.length === 1) labelled.add(picture);
+        for (const l of labels)
+          for (const b of boxes)
+            if (
+              b !== l &&
+              b.layer === 'label' &&
+              b.alpha > 0.5 &&
+              FACES.has(b.kind) &&
+              overlap(b, l)
+            )
+              wrong.push(`${where}: ${name(b)} on the label`);
+        for (const l of labels) if (overlap(l, boxes[own]!)) wrong.push(`${where}: label on rider`);
+      }
+  expect(wrong).toEqual([]);
+  for (const picture of ['passing', 'in', 'dropped', 'far', 'catching'])
+    expect(labelled, picture).toContain(picture);
+  expect(stage.errors).toEqual([]);
+});
+
 test('the overlays leave the rider and each other alone', async () => {
   const timer = { remainingS: 9, durationS: 20 };
   await stage.show({
@@ -317,6 +376,7 @@ test('the overlays leave the rider and each other alone', async () => {
       ...group(rider('b', 'Ben', 18)),
       braking: 0.6,
       ...eventLive('pothole', 'announce'),
+      draft: groupLive('touring', 'in').draft,
       powerUps: {
         blocked: null,
         held: null,
@@ -351,7 +411,7 @@ test('the overlays leave the rider and each other alone', async () => {
     const root = document.querySelector('[data-testid="ride-scene"]')!;
     const o = root.querySelector('canvas')!.getBoundingClientRect();
     const pick =
-      '.ev-card, .scene-brake, .scene-switch, .rb-chip, .rb-item, .scene-attribution, .brake-cue';
+      '.ev-card, .draft-chip, .scene-brake, .scene-switch, .rb-chip, .rb-item, .scene-attribution, .brake-cue';
     return [...root.querySelectorAll<HTMLElement>(pick)].map((e) => {
       const r = e.getBoundingClientRect();
       const cut = [...e.querySelectorAll<HTMLElement>('*')].some(
@@ -367,7 +427,7 @@ test('the overlays leave the rider and each other alone', async () => {
       };
     });
   });
-  expect(found.length).toBeGreaterThanOrEqual(6);
+  expect(found.length).toBeGreaterThanOrEqual(7);
   for (const [i, a] of found.entries()) {
     const hit = (b: { x0: number; x1: number; y0: number; y1: number }): boolean =>
       Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 &&

@@ -8405,6 +8405,101 @@ div.server-note {
   margin: 0;
 }
 
+/* ───────── drafting and simulated groups (docs/drafting.md): the events' card, own tones ───────── */
+
+.grp-card {
+  --tone: var(--accent);
+}
+
+.grp-card.is-act {
+  --tone: var(--warn);
+}
+
+.grp-card.is-good {
+  --tone: var(--ok);
+}
+
+.grp-card.is-quiet {
+  --tone: var(--off);
+}
+
+.grp-card .grp-jersey {
+  fill: var(--tone);
+}
+
+.grp-answers {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
+.ev-dodge.grp-no {
+  background: var(--fill);
+  color: var(--text);
+}
+
+/* What the wheel ahead is worth: top centre, under the wind if there is any. */
+.draft-chip {
+  position: absolute;
+  top: var(--s-3);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.draft-chip svg {
+  color: var(--ok);
+}
+
+.draft-chip.is-beside {
+  color: var(--text-2);
+}
+
+.draft-watts {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.scene-view:has(.wind-chip) .draft-chip {
+  top: calc(var(--s-3) + 2.25rem);
+}
+
+/* The side view has the cards at the top right: the chip goes to the left. */
+.scene[data-view='side'] .draft-chip {
+  left: var(--s-3);
+  transform: none;
+}
+
+.scene[data-view='side']:has(.rb-layer) .draft-chip,
+.scene[data-view='side']:has(.scene-brake:not([hidden])) .draft-chip {
+  top: calc(var(--s-3) + 2.5rem);
+}
+
+.scene[data-view='side']:has(.rb-layer):has(.scene-brake:not([hidden])) .draft-chip {
+  top: calc(var(--s-3) + 4.75rem);
+}
+
+@container scene-view (max-width: 560px) {
+  .draft-watts {
+    display: none;
+  }
+}
+
+.scene[data-view='side']:has(.ghost-chip) .grp-answers .ev-dodge {
+  display: inline-block;
+}
+
 @keyframes ev-in {
   from {
     opacity: 0;

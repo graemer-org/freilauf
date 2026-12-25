@@ -64,6 +64,9 @@ None comes in the first 4 minutes, while paused, in the last 800 metres before t
 when you hardly move, or while an effort challenge, a hit, a rough section or a countdown needs your
 attention. If you pause, or a workout step begins, the event of the moment goes without counting.
 
+A [simulated group](drafting.md) and an event keep out of each other's way: none comes while a group is
+with you, nor in the 20 seconds after.
+
 ## Switching them off
 
 1. **For good**: **Settings → Quick events → How often → Off**.

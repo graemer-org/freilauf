@@ -11,6 +11,7 @@ import {
   PLACEHOLDER_LIVE,
   computeResizeBounds,
   deviceWarnings,
+  draftingPills,
   eventPill,
   groupRows,
   routeStrip,
@@ -34,6 +35,33 @@ describe('the quick event of the moment', () => {
     });
     expect(eventPill(live('made'))[0]!.detail).toBe('+12 points · 2 in a row');
     expect(eventPill(live('missed'))[0]).toMatchObject({ active: false });
+  });
+});
+
+describe('drafting and simulated groups', () => {
+  const draft = { saving: 0.24, savedW: 31, behind: 'group', timeS: 5, distanceM: 40 };
+  const active = {
+    kind: 'pair',
+    from: 'behind',
+    phase: 'coming',
+    ageS: 1,
+    riders: [
+      { gapM: -10, sideM: -1.6 },
+      { gapM: -12.5, sideM: -1.6 },
+    ],
+    turn: null,
+    end: null,
+  };
+  const state = (over: object) => over as unknown as LiveState;
+  it('says who comes (simulated) and what the draft is worth; nothing without', () => {
+    expect(draftingPills(null)).toEqual([]);
+    expect(draftingPills(state({}))).toEqual([]);
+    expect(draftingPills(state({ draft: { ...draft, saving: 0.03 } }))).toEqual([]);
+    const both = draftingPills(state({ draft, passing: { active } }));
+    expect(both.map((p) => [p.key, p.text, p.detail])).toEqual([
+      ['group', 'Group coming – 2 riders', 'Two riders, simulated'],
+      ['draft', 'Draft −24 %', '31 W saved'],
+    ]);
   });
 });
 

@@ -7,7 +7,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordedRide } from '@freilauf/session';
-import { encodeFit, rideRouteInfo, rideSummary } from '@freilauf/session';
+import { encodeFit, rideRouteInfo, rideSummary, validRideDrafting } from '@freilauf/session';
 import type { RideListItem } from '../shared/contract';
 import { writeFileAtomic } from './atomicWrite';
 import { isPlainObject } from './settings';
@@ -164,8 +164,14 @@ export class RideStore {
   }
 }
 
-/** The route a ride followed and what it offers as a ghost (docs/ghost.md); {} without one. */
-function routeOf(ride: RecordedRide): Pick<RideListItem, 'route'> {
+/**
+ * The route a ride followed and what it offers as a ghost (docs/ghost.md), and whether it was
+ * ridden with drafting (docs/drafting.md); {} for a free ride alone.
+ */
+function routeOf(ride: RecordedRide): Pick<RideListItem, 'route' | 'drafting'> {
   const route = rideRouteInfo(ride);
-  return route ? { route } : {};
+  return {
+    ...(route ? { route } : {}),
+    ...(validRideDrafting(ride.drafting) ? { drafting: true } : {}),
+  };
 }

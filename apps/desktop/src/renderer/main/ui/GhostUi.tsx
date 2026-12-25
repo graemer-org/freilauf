@@ -219,7 +219,7 @@ export function GhostSettingsToggle() {
       label="Ghost rider"
       testId="settings-ghost-enabled"
       checked={enabled}
-      hint="On a route, race an earlier ride of it: your best time, your last ride, any ride you pick, or a ride file. Only the screen shows it; nothing about your ride changes."
+      hint="On a route, race an earlier ride of it: your best time, your last ride, any ride you pick, or a ride file. Only the screen shows it; nothing about your ride changes (unless you allow drafting behind it, see Drafting)."
       onChange={(on) => void app.setGhostEnabled(on)}
     />
   );

@@ -14,6 +14,8 @@ import type { RoutePosition } from '@freilauf/routes';
 import type { RecordedRide, RideRouteInfo, RideSnapshot } from '@freilauf/session';
 import type { EpisodeEffort, EpisodePattern } from '@freilauf/workouts';
 import type { GroupMode, PowerUpLive } from './powerUps';
+import type { DraftLive, DraftingSettings, PassingLive } from './drafting';
+import { DEFAULT_DRAFTING } from './drafting';
 import type { EventSettings, RideEventsLive } from './rideEvents';
 import { DEFAULT_EVENTS } from './rideEvents';
 
@@ -102,6 +104,7 @@ export type ControllerAction =
   | 'steerRight'
   | 'usePowerUp'
   | 'hardNow'
+  | 'groupTurn'
   | 'none';
 
 /** @deprecated use ControllerAction */
@@ -122,6 +125,7 @@ export const CONTROLLER_ACTION_LABELS: Record<ControllerAction, string> = {
   steerRight: 'Steer right (hold)',
   usePowerUp: 'Use power-up',
   hardNow: 'Episode workout: hard now',
+  groupTurn: 'Simulated group: take your turn',
 };
 
 /**
@@ -218,6 +222,8 @@ export interface Settings {
   powerUps: { enabled: boolean; challenges: boolean };
   /** Quick events on the road (docs/events.md): how often, and per workout whether at all. */
   events: EventSettings;
+  /** Drafting and the simulated groups that come by (docs/drafting.md). */
+  drafting: DraftingSettings;
   /** Riding: the countdown before a ride starts or resumes (docs/getting-started.md). */
   ride: {
     /** Seconds counted down after Start / Resume before time and recording begin; 0 = off. */
@@ -443,6 +449,7 @@ export const DEFAULT_SETTINGS: Settings = {
   route: { difficulty: 100 },
   powerUps: { enabled: true, challenges: true },
   events: DEFAULT_EVENTS,
+  drafting: DEFAULT_DRAFTING,
   ride: { countdownS: 3, powerSmoothingS: 3 },
   watchRelay: DEFAULT_WATCH_RELAY,
   ghost: { enabled: true, sources: {} },
@@ -533,6 +540,13 @@ export interface LiveState {
   powerUps?: PowerUpLive | null;
   /** Quick events of the current ride (docs/events.md); absent before the ride starts. */
   events?: RideEventsLive | null;
+  /** The draft the rider is in (docs/drafting.md); absent without any. */
+  draft?: DraftLive | null;
+  /**
+   * Simulated groups of the current ride (docs/drafting.md); absent before the ride starts. Only
+   * for the windows of this computer: never part of `group`, the group broadcast or the board.
+   */
+  passing?: PassingLive | null;
   /** Energy estimates of the current ride so far (docs/energy.md); absent before the ride. */
   energy?: LiveEnergy | null;
   /** Present while a countdown runs before the ride starts or resumes. */
@@ -733,6 +747,8 @@ export interface RideListItem {
    * offers as a ghost (docs/ghost.md).
    */
   route?: RideRouteInfo;
+  /** Ridden with the help of drafting (docs/drafting.md); absent = alone in the wind. */
+  drafting?: true;
 }
 
 /** Exposed by the preload script as `window.freilauf` in both windows. */

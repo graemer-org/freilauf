@@ -64,6 +64,8 @@ export interface RecapInput {
     bestStreak: number;
     kinds: Record<string, number>;
   } | null;
+  /** Drafting (docs/drafting.md): RideRecap.drafting as counted, or null. */
+  drafting?: RideRecap['drafting'] | null;
   tally: RecapTally | null;
   cheers: { named: number; anonymous: number; names: readonly string[] } | null;
   chalkPassed: number;
@@ -124,6 +126,24 @@ function cleanEvents(v: unknown): RideRecap['events'] | null {
   };
 }
 
+/** Drafting counters, or null when there was none. */
+function cleanDrafting(v: unknown): RideRecap['drafting'] | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const d = v as Record<string, unknown>;
+  const timeS = count(d.timeS);
+  if (timeS === 0) return null;
+  const groups = count(d.groups);
+  const pulls = count(d.pulls);
+  const longestS = count(d.longestS);
+  return {
+    timeS,
+    distanceM: count(d.distanceM),
+    ...(groups > 0 ? { groups } : {}),
+    ...(pulls > 0 ? { pulls } : {}),
+    ...(longestS > 0 ? { longestS } : {}),
+  };
+}
+
 /** The recap block of a finished ride: only what happened (zero counters are left out). */
 export function buildRecap(input: RecapInput): RideRecap {
   const recap: RideRecap = { v: RIDE_RECAP_VERSION };
@@ -158,6 +178,8 @@ export function buildRecap(input: RecapInput): RideRecap {
   }
   const events = cleanEvents(input.events);
   if (events) recap.events = events;
+  const drafting = cleanDrafting(input.drafting);
+  if (drafting) recap.drafting = drafting;
   const ch = input.cheers;
   if (ch && count(ch.named) + count(ch.anonymous) > 0) {
     const names = cleanNames(ch.names);
@@ -223,6 +245,8 @@ export function readRecap(raw: unknown): RideRecap | null {
   }
   const events = cleanEvents(r.events);
   if (events) out.events = events;
+  const drafting = cleanDrafting(r.drafting);
+  if (drafting) out.drafting = drafting;
   const ch = obj(r.cheers);
   if (ch) {
     const names = cleanNames(ch.names);

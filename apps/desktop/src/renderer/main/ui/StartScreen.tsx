@@ -4,6 +4,7 @@ import { isEpisodeWorkoutId, workoutStats } from '@freilauf/workouts';
 import { DEFAULT_SETTINGS } from '../../../shared/contract';
 import { EpisodeDialog } from './EpisodeUi';
 import { BoardSection } from './BoardUi';
+import { GroupsToggle } from './DraftingUi';
 import { EventsToggle } from './EventUi';
 import { FriendsSection } from './FriendsCircle';
 import { GhostPicker, NoRouteGhostNote } from './GhostUi';
@@ -335,6 +336,7 @@ function WhatSection({
           ftpTest={workout?.ftpTest === true}
           freeSection={workout?.freeSection !== false}
         />
+        <GroupsToggle disabled={locked} ftpTest={workout?.ftpTest === true} />
         {workout?.episode && !locked && (
           <p className="hint" data-testid="start-episode-note">
             Start the episode and the ride together; when you pause one, pause the other (Space or

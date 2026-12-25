@@ -10,6 +10,7 @@ import { chalkRouteId } from '@freilauf/p2p';
 import { chalkInView } from '../../../core/chalk';
 import { buildPalette } from './palette';
 import { sceneNow, sceneProbe } from './sceneProbe';
+import { GroupSceneState, groupKey } from './groupScene';
 import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
 import {
@@ -259,6 +260,7 @@ function startScene(
   let placed: readonly PlacedRider[] = EMPTY_RIDERS;
   let profileDirty = true;
   const boost = new PowerUpSceneState();
+  const passing = new GroupSceneState();
   // The frame (and its odometer) is set up below; gates are placed relative to it.
   let odometer: { distanceM: number } = { distanceM: 0 };
   const onLive = (next: LiveState | null): void => {
@@ -272,6 +274,7 @@ function startScene(
     if (riders !== prevGroup)
       group = riders && riders.length > 0 ? placeRiders(riders) : EMPTY_RIDERS;
     placed = withGhost(group, placeGhost(next.ghost));
+    passing.setLive(next.passing?.active, next.ride.speedMps, sceneNow());
     profileDirty = true;
   };
   // On a route with stored scenery: its silhouettes, placed by the route position.
@@ -383,7 +386,7 @@ function startScene(
   let lastAttr = 0;
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
-  let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '' };
+  let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '' };
 
   const tick = (now: number): void => {
     raf = 0;
@@ -458,6 +461,8 @@ function startScene(
     frame.timeS = t / 1000;
     frame.routeM = routeOffset !== null ? frame.distanceM + routeOffset : 0;
     frame.powerUps = boost.update(frame.distanceM, t);
+    frame.group = passing.update(t, dt, reducedMotion || !riding || !!pose);
+    frame.groupCard = !!frame.group && root.querySelector('.ev-card') !== null;
     // Chalk messages ahead on this road (ADR 0014): small marks on the road surface.
     const chalkRoute = app.store.getState().companion?.chalk?.route;
     const chalkItems =
@@ -480,7 +485,8 @@ function startScene(
       profileDirty ||
       lastDrawn.grade !== frame.grade ||
       lastDrawn.lat !== frame.lateral ||
-      lastDrawn.state !== state;
+      lastDrawn.state !== state ||
+      lastDrawn.group !== `${groupKey(frame.group)}${frame.groupCard}`;
     if (changed) {
       const t0 = performance.now();
       if (probe) view.probe = probe.boxes ??= [];
@@ -507,6 +513,7 @@ function startScene(
       lastDrawn.lat = frame.lateral;
       lastDrawn.state = state;
       lastDrawn.boost = boostKey;
+      lastDrawn.group = `${groupKey(frame.group)}${frame.groupCard}`;
     }
 
     if (t - lastAttr >= ATTR_MS) {
@@ -528,6 +535,7 @@ function startScene(
       root.dataset.roughAhead = pa.roughAhead;
       root.dataset.supply = pa.supply;
       root.dataset.flying = pa.flying;
+      root.dataset.group = frame.group ? `${frame.group.kind}:${frame.group.riders.length}` : '';
       root.dataset.scenery = view.sceneryShown ? 'on' : 'off';
       root.dataset.buildings = String(view.drawnBuildings);
       root.dataset.chalk = String(view.drawnChalk);
@@ -569,7 +577,7 @@ function startScene(
         })
       : null;
   io?.observe(root);
-  lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '' };
+  lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '' };
   wake();
 
   return () => {

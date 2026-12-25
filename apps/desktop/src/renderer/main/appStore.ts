@@ -51,7 +51,7 @@ import { DeviceMonitor } from '../core/deviceMonitor';
 import { describeError, describeUrl, maskCode } from '../core/logFormat';
 import { Logger } from '../core/logger';
 import type { ScopedLog } from '../core/logger';
-import { RideController } from '../core/rideController';
+import { RideController, groupsOnFor } from '../core/rideController';
 import type { ShiftSource } from '../core/rideController';
 import type { EpisodeOptions, EpisodePlan, Workout } from '@freilauf/workouts';
 import type { GroupLink } from '../core/rideController';
@@ -75,7 +75,13 @@ import {
 } from '@freilauf/routes';
 import { matchTrackToRoute, overpassServers, routeBaseId } from '@freilauf/routes';
 import type { GhostTrace, RecordedRide } from '@freilauf/session';
-import { decodeFitTrack, downsampleTrace, rideGhost, rideRouteInfo } from '@freilauf/session';
+import {
+  conditionsOf,
+  decodeFitTrack,
+  downsampleTrace,
+  rideGhost,
+  rideRouteInfo,
+} from '@freilauf/session';
 import type { GhostCandidate, GhostResult } from '../core/ghost';
 import {
   bestGhost,
@@ -186,6 +192,9 @@ export const POWER_UP_TUNING_KEY = 'freilauf.powerUps.tuning';
 /** The same for quick events: timing and kinds. */
 export const EVENT_TUNING_KEY = 'freilauf.events.tuning';
 
+/** The same for the simulated groups. */
+export const GROUPS_TUNING_KEY = 'freilauf.groups.tuning';
+
 export interface AppState {
   ready: boolean;
   simMode: boolean;
@@ -277,7 +286,22 @@ export interface AppState {
   soundMuted?: boolean;
   /** Quick events for the next or current ride: the rider's word, or null for the default. */
   eventsForRide?: boolean | null;
+  /** The same for simulated groups (docs/drafting.md). */
+  groupsForRide?: boolean | null;
 }
+
+/** Whether simulated groups could come at all: on in Settings and not in a real group ride. */
+export function groupsPossible(s: Pick<AppState, 'settings' | 'live'>): boolean {
+  const d = s.settings?.drafting;
+  const off = s.live?.passing?.off;
+  return !!d?.enabled && d.groups !== 'off' && !s.live?.group && off !== 'test';
+}
+
+/** Whether simulated groups are switched on for the next or current ride. */
+export const groupsOnIn = (
+  s: Pick<AppState, 'settings' | 'groupsForRide' | 'selectedWorkoutId'>,
+): boolean =>
+  groupsOnFor(s.settings?.drafting, s.groupsForRide ?? null, s.selectedWorkoutId !== null);
 
 /** Whether quick events are switched on for the next or current ride. */
 export function eventsOnFor(
@@ -769,6 +793,7 @@ export class App {
         this.#board.rideStarted();
         this.#controller?.setPowerUpTuning(this.#tuning(POWER_UP_TUNING_KEY));
         this.#controller?.setEventTuning(this.#tuning(EVENT_TUNING_KEY));
+        this.#controller?.setGroupsTuning(this.#tuning(GROUPS_TUNING_KEY));
         // Once per ride, at its start: a device that may not last the ride.
         const lowBattery = lowBatteryNotice(this.#devices);
         if (lowBattery) this.notify('warn', lowBattery);
@@ -1014,6 +1039,8 @@ export class App {
 
   #startSimulation(): void {
     const rig = createSimulatedRig({ trainer: { riderEffortW: this.store.getState().simEffortW } });
+    // Simulation only: end-to-end tests read what the simulated trainer was told.
+    (globalThis as { __freilaufSimTrainer?: unknown }).__freilaufSimTrainer = rig.trainer;
     this.#rig = rig;
     this.#bleLog.info('simulation mode: using simulated trainer, heart rate and controller');
     for (const device of [rig.trainer, rig.heartRate, rig.controller]) {
@@ -1142,6 +1169,9 @@ export class App {
         ghost: finished?.ghost ?? null,
         routeTime: routeTimeOf(finished?.ride ?? null, before.ghost?.candidates ?? []),
         windLabel: finished?.ride.route?.weather?.label ?? null,
+        drafting: finished?.ride.drafting
+          ? { ...finished.ride.drafting, ...(finished.groups ?? {}) }
+          : null,
         cheers: this.#companion.tally,
         publicCheers: this.#companion.publicCheerCount,
         chalk: this.#companion.chalkTally,
@@ -1160,6 +1190,7 @@ export class App {
       this.store.setState({
         selectedWorkoutId: null,
         eventsForRide: null,
+        groupsForRide: null,
         episodePlan: null,
         ftpOutcome: finished?.ftpTest ?? null,
         lastRide,
@@ -1280,6 +1311,30 @@ export class App {
     return this.#controller?.dodgeEvent(source) ?? false;
   }
 
+  // ───────────── drafting and simulated groups (docs/drafting.md) ─────────────
+
+  /** The switch on the start screen, and G or the switch in the ride view: for one ride only. */
+  setGroupsForRide(on: boolean | null): void {
+    this.#controller?.setGroupsForRide(on);
+    this.store.setState({ groupsForRide: on });
+  }
+
+  toggleGroups(): void {
+    const s = this.store.getState();
+    if (!groupsPossible(s)) return;
+    this.setGroupsForRide(!groupsOnIn(s));
+  }
+
+  /** "Your turn at the front?": T, the card, or a button of the controller. */
+  answerTurn(yes: boolean, source: ShiftSource = 'ui'): boolean {
+    return this.#controller?.answerTurn(yes, source) ?? false;
+  }
+
+  /** Where the rider steers in the scene (metres right of the usual line). */
+  setSide(sideM: number): void {
+    this.#controller?.setSide(sideM);
+  }
+
   // ───────────── workouts ─────────────
 
   /**
@@ -1299,6 +1354,7 @@ export class App {
     this.store.setState({ selectedWorkoutId: id, episodePlan: null });
     // What was said for the ride before this choice does not apply to it.
     this.#setEventsForRide(null);
+    this.setGroupsForRide(null);
     return true;
   }
 
@@ -1319,6 +1375,7 @@ export class App {
     this.#episodeRevision = 0;
     this.store.setState({ selectedWorkoutId: plan.workout.id, episodePlan: plan });
     this.#setEventsForRide(null);
+    this.setGroupsForRide(null);
     const saved = this.store.getState().settings?.episode;
     if (
       !saved ||
@@ -2708,11 +2765,11 @@ function routeTimeOf(
 ): { timeS: number; previousS: number | null } | null {
   const info = ride ? rideRouteInfo(ride) : null;
   if (!info || info.fullTimeS === null) return null;
-  // Only rides in the same conditions: with this day's wind, or without wind.
+  // Only rides in the same conditions: with this day's wind or without, with drafting or alone.
   const previous =
     bestGhost(
       earlier.filter((c) => c.rideId !== ride!.id),
-      info.weather?.key ?? null,
+      conditionsOf(info),
     )?.fullTimeS ?? null;
   return { timeS: info.fullTimeS, previousS: previous };
 }

@@ -9,6 +9,7 @@ import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
+import { GroupSceneState, groupKey, swingOutM } from './groupScene';
 import { EventSceneState, eventKey, eventLight, swerveM } from './eventScene';
 import { type LifeOptions, lifeKey, lifeOf } from './sceneLife';
 import { cameraFor, curveLean, ROAD, riderLateralM } from './roadMath';
@@ -83,7 +84,7 @@ function overlayInset(
   };
   return {
     right: below('.ghost-chip'),
-    centre: Math.max(below('.wind-chip'), below('.rb-notice')),
+    centre: Math.max(below('.wind-chip'), below('.draft-chip'), below('.rb-notice')),
     card: card
       ? {
           x0: card.left - left,
@@ -125,7 +126,7 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * turn over the next 100 m, + right), data-grade (what the trainer is told),
  * data-route-grade (from the track), data-lateral, data-frames, data-frame-ms, data-jumps
  * (jumps along the route seen; each one cuts to the new place, see CUT_MS), and for power-ups
- * data-event (the quick event, "dog:act", or ''),
+ * data-event (the quick event, "dog:act", or ''), data-group (a simulated group, "pair:2", or ''),
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
  * data-trees (drawn in the last frame), data-life (the details drawn, "tree:12 cow:3 …"), and for chalk messages data-chalk (texts drawn) and
@@ -235,6 +236,7 @@ function startRoadScene(
   let cutTimer: ReturnType<typeof setTimeout> | null = null;
   const boost = new PowerUpSceneState();
   const event = new EventSceneState();
+  const passing = new GroupSceneState();
   const onLive = (next: LiveState | null): void => {
     if (next === live) return;
     live = next;
@@ -254,6 +256,7 @@ function startRoadScene(
     // Gates are reported relative to the rider's route position at this sample.
     boost.setLive(next.powerUps, target ?? 0, targetAt);
     event.setLive(next.events, target ?? 0, targetAt, next.ride.state === 'riding');
+    passing.setLive(next.passing?.active, next.ride.speedMps, targetAt);
     const riders = next.group?.riders ?? [];
     const prev = new Map(others.map((o) => [o.id, o.crank]));
     others = riders
@@ -404,6 +407,7 @@ function startRoadScene(
     chalk: '',
     lights: '',
     event: '',
+    group: '',
   };
   const frame: RoadFrame = {
     track,
@@ -504,12 +508,17 @@ function startRoadScene(
     const ev = event.update(t);
     frame.event = ev;
     frame.state = state;
-    frame.riderX = riderLateralM(lat.pos) - swerveM(ev, distance, reducedMotion);
+    // Slower riders of a simulated group are overtaken on the left (docs/drafting.md).
+    const group = passing.update(t, dt, reducedMotion || !riding || !!pose);
+    frame.group = group;
+    const line = riderLateralM(lat.pos);
+    frame.riderX =
+      line - swerveM(ev, distance, reducedMotion) - swingOutM(group, line - riderLateralM(0));
     const over = turns ? pace.at(turns, distance, speed) : 0;
     frame.shape = turns;
     frame.camera = cameraFor(track, distance, frame.riderX, turns, over);
     if (probe) inset = overlayInset(root, canvas);
-    frame.eventCard = ev ? inset.card : null;
+    frame.eventCard = inset.card;
     frame.inset = inset;
     frame.lean = lean;
     frame.crank = crank;
@@ -590,7 +599,8 @@ function startRoadScene(
       drawn.state !== state ||
       drawn.chalk !== chalkKey ||
       drawn.lights !== lightsKey ||
-      drawn.event !== eventKey(ev);
+      drawn.event !== eventKey(ev) ||
+      drawn.group !== groupKey(group);
     if (changed) {
       if (probe) view.probe = probe.boxes ??= [];
       const t0 = performance.now();
@@ -611,6 +621,7 @@ function startRoadScene(
         chalk: chalkKey,
         lights: lightsKey,
         event: eventKey(ev),
+        group: groupKey(group),
       };
     }
 
@@ -621,6 +632,9 @@ function startRoadScene(
       ds.grade = grade.toFixed(1);
       ds.routeGrade = gradeAt(track, distance, 10).toFixed(1);
       ds.lateral = lat.pos.toFixed(2);
+      // Whoever steers beside the wheel ahead is in the wind (docs/drafting.md).
+      app.setSide(riderLateralM(lat.pos) - riderLateralM(0));
+      ds.group = group ? `${group.kind}:${group.riders.length}` : '';
       ds.distance = distance.toFixed(1);
       ds.heading = deg(headingAt(track, distance)).toFixed(1);
       ds.curve = deg(turnAhead(track, distance, 100)).toFixed(1);
@@ -705,6 +719,7 @@ function startRoadScene(
 
   return () => {
     sleep();
+    app.setSide(0);
     if (cutTimer) clearTimeout(cutTimer);
     unsubscribe();
     keys.stop();

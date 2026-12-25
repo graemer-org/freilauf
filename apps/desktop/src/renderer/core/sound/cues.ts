@@ -520,6 +520,85 @@ export const BUILTIN_CUES = {
       ),
     ],
   },
+  // ───────────── drafting and simulated groups (docs/drafting.md) ─────────────
+  'group-coming': {
+    label: 'Group coming',
+    meaning: 'A simulated group comes from behind, or you catch up with one.',
+    category: 'events',
+    ...ACTION,
+    // Two bells, one after the other: the second rider rings too.
+    voices: [
+      note(E6, 0, 0.12, 0.34, { wave: 'sine' }),
+      note(E6, 0.1, 0.22, 0.34, { wave: 'sine' }),
+      note(D6, 0.3, 0.1, 0.24, { wave: 'sine' }),
+      note(D6, 0.38, 0.2, 0.24, { wave: 'sine' }),
+    ],
+  },
+  'draft-on': {
+    label: 'In the draft',
+    meaning: 'You sit on a wheel, out of the wind.',
+    category: 'events',
+    ...INFO,
+    // The wind goes quiet.
+    voices: [
+      {
+        kind: 'noise',
+        filter: 'bandpass',
+        freq: 1500,
+        toFreq: 420,
+        q: 1.1,
+        at: 0,
+        dur: 0.34,
+        gain: 0.5,
+        attack: 0.03,
+      },
+      note(A5, 0.2, 0.22, 0.26, { wave: 'sine', attack: 0.02 }),
+    ],
+  },
+  'draft-off': {
+    label: 'Out of the draft',
+    meaning: 'The wheel ahead is too far away: back in the wind.',
+    category: 'events',
+    ...INFO,
+    // … and is back.
+    voices: [
+      {
+        kind: 'noise',
+        filter: 'bandpass',
+        freq: 420,
+        toFreq: 1500,
+        q: 1.1,
+        at: 0,
+        dur: 0.38,
+        gain: 0.5,
+        attack: 0.08,
+      },
+      note(D5, 0, 0.2, 0.24, { wave: 'sine', attack: 0.02 }),
+    ],
+  },
+  'group-turn': {
+    label: 'Your turn?',
+    meaning: 'The group asks whether you ride at the front for a while.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(D5, 0, 0.12, 0.4),
+      note(D5, 0.16, 0.12, 0.4),
+      note(A5, 0.32, 0.26, 0.42, { toFreq: B5 }),
+    ],
+  },
+  'group-turn-done': {
+    label: 'Turn done',
+    meaning: 'Enough at the front: ease off and drop back in line.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(A5, 0, 0.12, 0.38),
+      note(FS5, 0.11, 0.12, 0.38),
+      note(D5, 0.22, 0.32, 0.42),
+      note(A5, 0.22, 0.32, 0.18),
+    ],
+  },
 
   // ───────────── ghost ─────────────
   'ghost-overtakes': {

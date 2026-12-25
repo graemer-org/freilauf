@@ -30,6 +30,15 @@ function HistoryRow({ ride }: { ride: RideListItem }) {
               recovered
             </span>
           )}
+          {ride.drafting && (
+            <span
+              className="tag"
+              data-testid="history-drafting"
+              title="Ridden with the help of drafting; compared only with rides of the same kind"
+            >
+              with drafting
+            </span>
+          )}
         </div>
         <div className="ride-date">{formatDate(ride.startedAt)}</div>
       </td>

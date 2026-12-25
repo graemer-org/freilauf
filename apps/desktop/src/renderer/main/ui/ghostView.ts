@@ -147,7 +147,9 @@ export function ghostPill(
 }
 
 /** The summary's ghost lines; null without a ghost race. */
-export function ghostSummary(s: Pick<RideSummary, 'ghost' | 'routeTime' | 'windLabel'>): {
+export function ghostSummary(
+  s: Pick<RideSummary, 'ghost' | 'routeTime' | 'windLabel' | 'drafting'>,
+): {
   verdict: string | null;
   tone: 'ahead' | 'behind' | 'even';
   against: string | null;
@@ -156,8 +158,9 @@ export function ghostSummary(s: Pick<RideSummary, 'ghost' | 'routeTime' | 'windL
 } | null {
   const g = s.ghost ?? null;
   const rt = s.routeTime ?? null;
-  // With wind, the time is compared only with rides of the same day's wind.
-  const wind = s.windLabel ? ` with the wind of ${s.windLabel}` : '';
+  // With wind or drafting, the time is compared only with rides of the same kind.
+  const wind =
+    (s.windLabel ? ` with the wind of ${s.windLabel}` : '') + (s.drafting ? ' with drafting' : '');
   const best = rt
     ? rt.previousS === null
       ? `Your first time for the whole route${wind}: ${clockTime(rt.timeS)}`
@@ -170,7 +173,8 @@ export function ghostSummary(s: Pick<RideSummary, 'ghost' | 'routeTime' | 'windL
   return {
     verdict: verdict && g && !g.complete ? `${verdict} (as far as you both rode)` : verdict,
     tone: ghostTone(g?.gapS ?? null),
-    against: g ? g.label : null,
+    // The gap is as ridden: say when a draft had a part in it.
+    against: g ? `${g.label}${s.drafting ? ' · you with drafting' : ''}` : null,
     splits: g ? g.splits.map(formatSplit) : [],
     best,
   };

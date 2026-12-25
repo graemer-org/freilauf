@@ -203,6 +203,31 @@ describe('power-ups', () => {
   });
 });
 
+describe('drafting', () => {
+  it('is on by default, not behind the ghost, also for settings from before it', () => {
+    expect(DEFAULT_SETTINGS.drafting).toEqual({
+      enabled: true,
+      ghost: false,
+      groups: 'normal',
+      turns: true,
+    });
+    expect(sanitizeSettings({}).drafting).toEqual(DEFAULT_SETTINGS.drafting);
+  });
+
+  it('keeps what is valid and reports the rest', () => {
+    const problems: string[] = [];
+    const s = sanitizeSettings(
+      { drafting: { enabled: false, ghost: 'yes', groups: 'always', turns: false } },
+      DEFAULT_SETTINGS,
+      problems,
+    );
+    expect(s.drafting).toEqual({ enabled: false, ghost: false, groups: 'normal', turns: false });
+    expect(problems.some((p) => p.startsWith('drafting.ghost'))).toBe(true);
+    expect(problems.some((p) => p.startsWith('drafting.groups'))).toBe(true);
+    expect(sanitizeSettings({ drafting: { groups: 'often' } }).drafting.groups).toBe('often');
+  });
+});
+
 describe('events (quick events)', () => {
   it('normal for plain rides; a file from before them loads with the defaults', () => {
     expect(DEFAULT_SETTINGS.events).toEqual({ frequency: 'normal', workouts: {} });

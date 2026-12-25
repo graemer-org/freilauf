@@ -23,6 +23,8 @@
   fairness rule (only the race position changes, never the recording), settings
 - [events.md](events.md) — quick events: a dog, a barrier, a pothole; push, spin, ease off or press
   a button in time; when they come, switching them off (for good, for a ride, for a workout)
+- [drafting.md](drafting.md) — drafting: less air drag behind friends and behind simulated groups that
+  come past; hanging on, a turn at the front, how such rides are marked, switching it off
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
   of a route or a friend's ride file; the gap chip, splits, jumps and pauses, laps, the summary,
   what is (not) stored
@@ -70,6 +72,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0019](adr/0019-robust-surroundings-import.md)   | Surroundings import as a background queue, fallback servers, junctions, green wave     |
 | [0020](adr/0020-details-along-the-road.md)       | Trees, sights and street furniture from the map; made-up traffic and animals           |
 | [0021](adr/0021-quick-events.md)                 | Quick events: score only, four reactions, seeded, opt-in per structured workout        |
+| [0022](adr/0022-drafting-and-passing-groups.md)  | Drafting as physics with a mark; simulated groups stay local; no new messages          |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

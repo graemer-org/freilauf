@@ -16,6 +16,7 @@ import {
   type SceneryModel,
   type SceneryPlace,
 } from '@freilauf/routes';
+import { drawnSideM, type GroupSceneFrame } from './groupScene';
 import { css, mix, parseColor, type Rgb, type ScenePalette } from './palette';
 import { computePose, createPose, type Pose } from './riderPose';
 import {
@@ -232,6 +233,8 @@ export interface RoadFrame {
   event?: EventSceneFrame | null;
   /** The card over the canvas that tells of it: no names behind it. */
   eventCard?: Box | null;
+  /** A simulated group (docs/drafting.md); absent or null = none. */
+  group?: GroupSceneFrame | null;
 }
 
 interface FogColours {
@@ -1242,6 +1245,7 @@ export class RoadRenderer {
       if (pu.rumble && pu.rumble.supply >= 0) this.teamCar(f, pu, p);
     }
     if (f.event) this.eventStanding(f, f.event, p, fog);
+    if (f.group) this.passingGroup(f, f.group, fog);
     this.others(f, fog);
     declutter(this.faces, f.eventCard ? [f.eventCard] : []);
   }
@@ -2377,6 +2381,12 @@ export class RoadRenderer {
     // The team car comes up beside the rider on that lane: nobody comes the other way then.
     const supply = f.powerUps?.rumble?.supply ?? -1;
     const lane = supply < 0 ? 1 : 1 - Math.min(clamp01(supply / 0.2), clamp01((1 - supply) / 0.18));
+    // Nor while a simulated group passes there.
+    const passing = !f.group
+      ? 1
+      : 1 -
+        f.group.alpha *
+          Math.max(0, ...f.group.riders.map((r) => (r.gapM > -20 ? ramp(r.sideM, -0.4, -1) : 0)));
     // Nor while a dog, a cow or a car of a quick event needs that lane.
     const ev = f.event;
     const free = !ev
@@ -2391,7 +2401,7 @@ export class RoadRenderer {
       const alpha =
         m.alpha *
         ramp(m.atM - d, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 60) *
-        (m.atM - d < 70 ? Math.min(lane, free) : 1);
+        (m.atM - d < 70 ? Math.min(lane, free, passing) : 1);
       if (alpha <= 0.02) continue;
       if (m.kind === 'car') this.car(f, m.atM, m.lat, alpha, m.tone, true, m.id, fog);
       else if (m.atM > d - 3) this.person(f, m, alpha, timeS, fog);
@@ -2832,11 +2842,74 @@ export class RoadRenderer {
 
   // ─────────── riders ───────────
 
+  /**
+   * The riders of a simulated group, in coloured jerseys, each at its place in the order; one
+   * label for all of them. Nobody is drawn over the own rider: whoever is behind in the same
+   * line is not in the picture, and whoever comes up beside fades in.
+   */
+  private passingGroup(f: RoadFrame, g: GroupSceneFrame, fog: FogColours): void {
+    const { strip, ctx } = this;
+    const d = f.camera.distanceM;
+    let label: { x: number; headY: number; depth: number } | null = null;
+    let top = Infinity;
+    for (const r of g.riders) {
+      if (r.gapM > ROADSIDE_FAR_M || r.gapM < -3) continue;
+      const lat = ROAD.riderBaseM + drawnSideM(r.sideM);
+      const beside = Math.abs(lat - f.riderX);
+      if (r.gapM < 1.5 && beside < 0.8) continue;
+      const k = strip.pointAt(this.vp, f.camera, d + r.gapM, lat, 0, this.a);
+      if (k === 0) continue;
+      const { x, y, depth } = this.a;
+      const ppm = this.vp.focalPx / depth;
+      const headY = y - 1.62 * ppm;
+      if (x < -ppm || x > this.w + ppm || strip.hiddenAt(k, headY, depth)) continue;
+      const box: Box = { x0: x - 0.45 * ppm, x1: x + 0.45 * ppm, y0: headY, y1: y };
+      const alpha =
+        g.alpha *
+        ramp(r.gapM, -2.4, -1.2) *
+        (r.gapM < 1.5
+          ? this.clearOfRider({ ...box, x0: x - 0.32 * ppm, x1: x + 0.32 * ppm }, depth)
+          : 1);
+      if (alpha <= 0.02) continue;
+      const level = fogLevel(depth, FOG_LEVELS);
+      const grey = fog.ghost[level]!;
+      const coat = fog.bodies[r.jersey]!;
+      const colours: RiderColours = {
+        tyre: fog.live.tyre[level]!,
+        frame: grey,
+        frameFar: grey,
+        shorts: fog.live.tyre[level]!,
+        skin: fog.live.hide[level]!,
+        helmet: coat.shade[level]!,
+        shoe: grey,
+        jersey: coat.body[level]!,
+        jerseyShade: coat.shade[level]!,
+      };
+      const across = Math.sin(strip.rel[k]!);
+      this.stand(x, depth, () => {
+        ctx.globalAlpha = alpha;
+        this.clipped(k, depth, y, headY, () => {
+          if (strip.turned && Math.abs(across) > 0.55)
+            this.riderFromSide(x, y, ppm, across, r.crank, colours);
+          else this.riderFromBehind(x, y, ppm, 0, r.crank, 0, 0, colours, false);
+        });
+        ctx.globalAlpha = 1;
+        this.note('standing', 'group', g.kind, box, depth);
+      });
+      // Over the front rider, and clear of the heads behind them.
+      if (r.gapM > 2 && alpha > 0.5) {
+        if (!label && !this.covered(f, x, depth, headY)) label = { x, headY, depth };
+        if (label && Math.abs(x - label.x) < 1.2 * ppm) top = Math.min(top, headY);
+      }
+    }
+    if (label)
+      this.nameOver(label.x, Math.min(top, label.headY) - 4, label.depth, g.label, false, true);
+  }
+
   private others(f: RoadFrame, fog: FogColours): void {
     const { strip, ctx } = this;
     const d = f.camera.distanceM;
     const p = this.pal!;
-    const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
     for (const o of f.others) {
       if (!(o.gapM > 1.5) || o.gapM > ROADSIDE_FAR_M) continue;
       const k = strip.pointAt(this.vp, f.camera, d + o.gapM, otherLateralM(o.id), 0, this.a);
@@ -2889,8 +2962,23 @@ export class RoadRenderer {
         : o.gapM >= 100
           ? `${o.name} · ${f.hideGaps ? '?' : `${Math.round(o.gapM)} m`}`
           : o.name;
-      const half = this.textWidth(this.nameFont, text) / 2 + 3;
-      let bottom = headY - (o.fx ? Math.max(6, 0.45 * ppm) : 4);
+      this.nameOver(x, headY - (o.fx ? Math.max(6, 0.45 * ppm) : 4), depth, text, o.stale);
+    }
+  }
+
+  /** A name over someone's head; `inView`: moved in from the edges of the picture. */
+  private nameOver(
+    at: number,
+    bottom: number,
+    depth: number,
+    text: string,
+    stale: boolean,
+    inView = false,
+  ): void {
+    const fs = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12');
+    const half = this.textWidth(this.nameFont, text) / 2 + 3;
+    const x = inView ? Math.max(half + 6, Math.min(this.w - half - 6, at)) : at;
+    {
       // Close behind someone, the name rises over the rider's own head.
       const over = ramp(Math.max(x - half - this.own.x1, this.own.x0 - x - half), 10, 0);
       bottom -= over * Math.max(0, bottom - (this.own.y0 - 3));
@@ -2914,7 +3002,7 @@ export class RoadRenderer {
         alpha: 1,
         text,
         x,
-        stale: o.stale,
+        stale,
       };
       this.faces.push(name);
       this.names.push(name);

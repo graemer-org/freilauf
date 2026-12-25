@@ -278,6 +278,7 @@ export function SelectField<T extends string>({
   value,
   options,
   hint,
+  disabled = false,
   testId,
   onChange,
 }: {
@@ -285,6 +286,7 @@ export function SelectField<T extends string>({
   value: T;
   options: readonly { id: T; label: string }[];
   hint?: string;
+  disabled?: boolean;
   testId?: string;
   onChange: (v: T) => void;
 }) {
@@ -300,6 +302,7 @@ export function SelectField<T extends string>({
           id={id}
           data-testid={testId}
           value={value}
+          disabled={disabled}
           onChange={(e) => onChange(e.currentTarget.value as T)}
         >
           {options.map((o) => (

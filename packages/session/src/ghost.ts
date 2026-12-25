@@ -7,7 +7,7 @@
  * several continuous parts; only the longest one becomes the ghost, because across a jump the
  * ride's time says nothing about the road in between (ADR 0010).
  */
-import type { RecordedRide, RideRoute, RideWeather } from './types';
+import type { RecordedRide, RideDrafting, RideRoute, RideWeather } from './types';
 
 export interface GhostTrace {
   /** Moving time (s) since the ride started, non-decreasing. */
@@ -167,8 +167,33 @@ export function validRideWeather(w: unknown): RideWeather | null {
   return { key, label };
 }
 
-/** The conditions key of a ride's route info: its weather key, or null for no wind. */
-export const conditionsOf = (w: RideWeather | null | undefined): string | null => w?.key ?? null;
+/** The part of a conditions key that says a ride was ridden with drafting (docs/drafting.md). */
+export const DRAFT_CONDITION = 'draft';
+
+/**
+ * What a ride's time may be compared with, as one key: null for a ride alone and without wind,
+ * else its day's wind and "draft" for one helped by drafting, joined with "|". Best times only
+ * ever compare rides with the same key.
+ */
+export function conditionsOf(ride: {
+  weather?: RideWeather | null | undefined;
+  drafting?: boolean | undefined;
+}): string | null {
+  const parts = [
+    ...(ride.weather ? [ride.weather.key] : []),
+    ...(ride.drafting ? [DRAFT_CONDITION] : []),
+  ];
+  return parts.length > 0 ? parts.join('|') : null;
+}
+
+/** RecordedRide.drafting if well-formed and not nothing (stored files are untrusted). */
+export function validRideDrafting(d: unknown): RideDrafting | null {
+  if (typeof d !== 'object' || d === null) return null;
+  const { timeS, distanceM } = d as Record<string, unknown>;
+  if (typeof timeS !== 'number' || !Number.isFinite(timeS) || timeS <= 0) return null;
+  const far = typeof distanceM === 'number' && Number.isFinite(distanceM) && distanceM > 0;
+  return { timeS, distanceM: far ? distanceM : 0 };
+}
 
 /** One continuous part of a ride along its route, as raw points. */
 export function rideRouteParts(
@@ -263,6 +288,8 @@ export interface RideRouteInfo {
   ghost: boolean;
   /** Ridden with a day's wind (absent = no wind). */
   weather?: RideWeather;
+  /** Ridden with the help of drafting (docs/drafting.md); absent = alone in the wind. */
+  drafting?: true;
 }
 
 export function rideRouteInfo(ride: RecordedRide): RideRouteInfo | null {
@@ -277,5 +304,6 @@ export function rideRouteInfo(ride: RecordedRide): RideRouteInfo | null {
     continuous: route.offsetsM.length <= 1,
     ghost: g !== null,
     ...(route.weather ? { weather: route.weather } : {}),
+    ...(validRideDrafting(ride.drafting) ? { drafting: true } : {}),
   };
 }

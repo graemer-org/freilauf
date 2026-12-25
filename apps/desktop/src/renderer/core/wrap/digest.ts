@@ -50,6 +50,8 @@ export interface RideDigest {
     fullTimeS: number | null;
     /** Conditions key of the wind it was ridden with; null without wind. */
     windKey: string | null;
+    /** Ridden with drafting: its time is compared only with others of its kind. */
+    drafted?: true;
   } | null;
   recap: RideRecap | null;
 }
@@ -146,6 +148,7 @@ export function digestRide(ride: RecordedRide, ctx: DigestContext): RideDigest |
           lengthM: fin(ride.route?.lengthM) ? Math.round(ride.route.lengthM) : 0,
           fullTimeS: fin(info.fullTimeS) ? Math.round(info.fullTimeS) : null,
           windKey: info.weather?.key ?? null,
+          ...(info.drafting ? { drafted: true } : {}),
         }
       : null,
     recap,

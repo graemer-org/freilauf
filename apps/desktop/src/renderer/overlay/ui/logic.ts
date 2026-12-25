@@ -1,4 +1,5 @@
 /** Pure helpers for the overlay (no React, no DOM) — unit-tested directly. */
+import { DRAFT_SHOWN, draftText, groupCard } from '../../../shared/drafting';
 import type { ConnectionState, DeviceKind } from '@freilauf/devices';
 import type { RideSnapshot } from '@freilauf/session';
 import type { Bounds, LiveState } from '../../../shared/contract';
@@ -353,7 +354,18 @@ export function routeStrip(route: LiveState['route']): RouteStrip | null {
 
 /** One compact power-up line for the overlay: what is held, running or asked for. */
 export interface PowerUpPill {
-  key: 'event' | 'challenge' | 'effect' | 'held' | 'hit' | 'slots' | 'guard' | 'puddle' | 'terrain';
+  key:
+    | 'group'
+    | 'draft'
+    | 'event'
+    | 'challenge'
+    | 'effect'
+    | 'held'
+    | 'hit'
+    | 'slots'
+    | 'guard'
+    | 'puddle'
+    | 'terrain';
   kind: PowerUpKind | null;
   text: string;
   /** Quieter second part, e.g. "212 W now", "+38 m". */
@@ -498,6 +510,35 @@ export function eventPill(events: LiveState['events']): PowerUpPill[] {
       active: open || e.phase === 'made',
     },
   ];
+}
+
+/**
+ * A simulated group (what its card says) and the draft as pills; [] without either. While the
+ * draft lasts, it stands next to what the group is up to.
+ */
+export function draftingPills(live: LiveState | null | undefined): PowerUpPill[] {
+  const out: PowerUpPill[] = [];
+  const d = live?.draft;
+  const drafted = !!d && d.saving >= DRAFT_SHOWN;
+  const g = live?.passing?.active;
+  const card = g ? groupCard(g, drafted) : null;
+  if (card)
+    out.push({
+      key: 'group',
+      kind: null,
+      text: card.title,
+      detail: card.line,
+      active: card.tone !== 'quiet',
+    });
+  if (d && drafted)
+    out.push({
+      key: 'draft',
+      kind: null,
+      text: draftText(d),
+      detail: d.savedW > 0 ? `${d.savedW} W saved` : '',
+      active: false,
+    });
+  return out;
 }
 
 /** What the overlay shows about power-ups (at most two pills); [] without any. */

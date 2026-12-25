@@ -4,7 +4,7 @@
  * allowed but said.
  */
 import type { RecordedRide } from '@freilauf/session';
-import { rideRouteInfo, validRideRoute } from '@freilauf/session';
+import { conditionsOf, rideRouteInfo, validRideRoute } from '@freilauf/session';
 import { describe, expect, it } from 'vitest';
 import type { GhostState } from '../main/appStore';
 import { ghostOptions, ghostSummary } from '../main/ui/ghostView';
@@ -81,6 +81,27 @@ describe('best time and ghost: like with like', () => {
   });
 });
 
+describe('drafting is a condition of its own (docs/drafting.md)', () => {
+  const windy = { key: WIND, label: '14 June 2025' };
+  const mixed = [
+    c('drafted', 700, conditionsOf({ drafting: true }), 9),
+    c('drafted-wind', 600, conditionsOf({ weather: windy, drafting: true }), 8),
+    ...rides,
+  ];
+  it('a ride with drafting is only ever the best among its kind', () => {
+    expect(conditionsOf({})).toBeNull();
+    expect(bestGhost(mixed, null)?.rideId).toBe('calm');
+    expect(bestGhost(mixed, WIND)?.rideId).toBe('tail');
+    expect(bestGhost(mixed, conditionsOf({ drafting: true }))?.rideId).toBe('drafted');
+  });
+  it('racing one is allowed, and said', () => {
+    expect(conditionsNote(mixed[0]!, null)).toBe(' · with drafting');
+    expect(conditionsNote(mixed[1]!, null)).toBe(' · with wind of 14 June 2025 · with drafting');
+    expect(conditionsNote(mixed[1]!, WIND)).toBe(' · with drafting');
+    expect(conditionsNote(rides[1]!, conditionsOf({ drafting: true }))).toBe(' · without drafting');
+  });
+});
+
 describe('the ride’s conditions are recorded and shown', () => {
   const ride = (weather?: { key: string; label: string }): RecordedRide => ({
     id: 'ride-1',
@@ -139,5 +160,25 @@ describe('the ride’s conditions are recorded and shown', () => {
       routeName: 'North road',
     });
     expect(calm.windLabel).toBeUndefined();
+  });
+
+  it('the summary marks a ride with drafting and compares it with its like', () => {
+    const drafted = { ...ride(), drafting: { timeS: 60, distanceM: 480 } };
+    expect(rideRouteInfo(drafted)?.drafting).toBe(true);
+    expect(rideRouteInfo({ ...drafted, drafting: { timeS: 0, distanceM: 0 } })?.drafting).toBe(
+      undefined,
+    );
+    const s = summarizeRide({
+      live: null,
+      ride: drafted,
+      facts: null,
+      previous: [],
+      workoutName: null,
+      routeName: 'North road',
+      routeTime: { timeS: 125, previousS: 130 },
+      drafting: { ...drafted.drafting, joined: 1, pulls: 0, longestS: 55 },
+    });
+    expect(s.drafting).toMatchObject({ timeS: 60, joined: 1 });
+    expect(ghostSummary(s)?.best).toMatch(/with drafting/);
   });
 });

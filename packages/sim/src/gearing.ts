@@ -1,7 +1,8 @@
 import type { SimulationParams, Unsubscribe } from '@freilauf/devices';
 import { createEmitter } from '@freilauf/devices';
 import type { BikeParams } from './physics';
-import { MAX_HEADWIND_MPS, windResistanceKgM } from './physics';
+import { cleanSaving } from './draft';
+import { MAX_HEADWIND_MPS, draftedBike, windResistanceKgM } from './physics';
 
 /**
  * Virtual drivetrain: 24 sequential gears, expressed as development ratios
@@ -79,12 +80,16 @@ const MAX_WIND_RESISTANCE = 2.54;
  *
  * A head wind w (route weather, docs/adr/0012-historical-wind.md) acts on the air speed:
  * r · ½ρCdA · (r·v_t + w)² = r³ · ½ρCdA · (v_t + w/r)², so the trainer gets w / r.
+ *
+ * In someone's slip (draft.ts, docs/drafting.md) the share `saving` of the drag area is gone, so
+ * the aero coefficient shrinks with it: the trainer really gets lighter.
  */
 export function effectiveSimulation(
   virtualRatio: number,
   gradePercent: number,
   options: SoftwareShifterOptions,
   headwindMps = 0,
+  saving = 0,
 ): SimulationParams {
   const physicalRatio = options.physicalRatio ?? DEFAULT_PHYSICAL_RATIO;
   const trainerMass = options.trainerMassKg ?? options.bike.totalMassKg;
@@ -102,7 +107,10 @@ export function effectiveSimulation(
   return {
     gradePercent: Math.min(max, Math.max(min, grade)),
     crr,
-    windResistanceKgM: Math.min(MAX_WIND_RESISTANCE, windResistanceKgM(options.bike) * r ** 3),
+    windResistanceKgM: Math.min(
+      MAX_WIND_RESISTANCE,
+      windResistanceKgM(draftedBike(options.bike, saving)) * r ** 3,
+    ),
     windSpeedMps:
       Number.isFinite(headwindMps) && headwindMps !== 0 && r > 0
         ? Math.round(
@@ -124,6 +132,7 @@ export class SoftwareShifter implements Shifter {
   #gear: number;
   #gradePercent = 0;
   #headwindMps = 0;
+  #draft = 0;
 
   constructor(sink: SimulationSink, options: SoftwareShifterOptions) {
     this.#sink = sink;
@@ -184,6 +193,21 @@ export class SoftwareShifter implements Shifter {
     this.resync();
   }
 
+  get draft(): number {
+    return this.#draft;
+  }
+
+  /**
+   * The share of the air's drag the rider is spared in someone's slip (0 … 0.6; draft.ts). Like
+   * setGradient, a change is sent at once; the caller smooths and rate-limits.
+   */
+  setDraft(saving: number): void {
+    const s = cleanSaving(saving);
+    if (s === this.#draft) return;
+    this.#draft = s;
+    this.resync();
+  }
+
   onGear(listener: (gear: number) => void): Unsubscribe {
     return this.#gearEmitter.on(listener);
   }
@@ -199,6 +223,7 @@ export class SoftwareShifter implements Shifter {
       this.#gradePercent,
       this.#options,
       this.#headwindMps,
+      this.#draft,
     );
     this.#sink(params).catch((err: unknown) => this.#errorEmitter.emit(err));
   }

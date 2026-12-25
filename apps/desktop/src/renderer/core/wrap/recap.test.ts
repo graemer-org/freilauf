@@ -16,6 +16,21 @@ const none = {
   company: null,
 };
 
+describe('drafting in the recap', () => {
+  it('keeps the time, and groups, turns and the longest stay if there were any', () => {
+    const drafting = { timeS: 600, distanceM: 5200, groups: 2, pulls: 1, longestS: 410 };
+    expect(readRecap(buildRecap({ ...none, drafting }))?.drafting).toEqual(drafting);
+    const friends = { timeS: 90, distanceM: 700, groups: 0, pulls: 0, longestS: 0 };
+    expect(buildRecap({ ...none, drafting: friends }).drafting).toEqual({
+      timeS: 90,
+      distanceM: 700,
+    });
+    expect(buildRecap({ ...none, drafting: null }).drafting).toBeUndefined();
+    expect(readRecap({ v: 1, drafting: { timeS: -3 } })?.drafting).toBeUndefined();
+    expect(readRecap({ v: 1, drafting: [] })?.drafting).toBeUndefined();
+  });
+});
+
 describe('quick events in the recap', () => {
   const events = { seen: 5, made: 3, bestStreak: 2, kinds: { dog: 2, cow: 1 } };
   it('are kept and read back; none seen, nothing stored; damage is dropped', () => {

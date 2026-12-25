@@ -100,6 +100,15 @@ export interface WrapStats {
     bestStreak: number;
     favourite: { kind: string; made: number } | null;
   } | null;
+  /** Drafting (docs/drafting.md); absent in a Wrap cached before it existed. */
+  drafting?: {
+    rides: number;
+    timeS: number;
+    distanceM: number;
+    groups: number;
+    pulls: number;
+    longestS: number;
+  } | null;
   cheers: { named: number; anonymous: number; top: Named | null } | null;
   chalk: { passed: number; written: number } | null;
   company: { rides: number; top: Named | null } | null;
@@ -266,13 +275,13 @@ export function computeWrap(
     discoveredIds.add(r.route.id);
     if (r.route.name) discovered.push(r.route.name);
   }
-  // New best route times: chronologically over the whole history, same route and wind.
+  // New best route times: chronologically over the whole history, same route, wind and drafting or not.
   const bestTime = new Map<string, number>();
   let routeBests = 0;
   for (const r of all) {
     const t = r.route?.fullTimeS ?? null;
     if (!r.route || t === null || t <= 0) continue;
-    const key = `${r.route.id}|${r.route.windKey ?? ''}`;
+    const key = `${r.route.id}|${r.route.windKey ?? ''}|${r.route.drafted ? 'd' : ''}`;
     const prev = bestTime.get(key);
     if (prev === undefined || t < prev) {
       if (prev !== undefined && inPeriod(r.day, period)) routeBests++;
@@ -389,7 +398,8 @@ export function computeWrap(
   let lost = 0;
   let bestMarginS: number | null = null;
   for (const c of recaps) {
-    if (!c.ghost) continue;
+    // A duel ridden with drafting is neither won nor lost: the two are not alike.
+    if (!c.ghost || c.drafting) continue;
     if (c.ghost.won) {
       won++;
       if (bestMarginS === null || c.ghost.gapS > bestMarginS) bestMarginS = c.ghost.gapS;
@@ -440,6 +450,17 @@ export function computeWrap(
     }
     events = { rides: eventRecaps.length, ...sum, favourite };
   }
+  const drafts = recaps.map((c) => c.drafting).filter((x) => x !== undefined);
+  const drafting = drafts.length
+    ? {
+        rides: drafts.length,
+        timeS: drafts.reduce((a, x) => a + x.timeS, 0),
+        distanceM: drafts.reduce((a, x) => a + x.distanceM, 0),
+        groups: drafts.reduce((a, x) => a + (x.groups ?? 0), 0),
+        pulls: drafts.reduce((a, x) => a + (x.pulls ?? 0), 0),
+        longestS: Math.max(...drafts.map((x) => x.longestS ?? 0)),
+      }
+    : null;
   const cheerRecaps = recaps.filter((c) => c.cheers);
   const cheers = cheerRecaps.length
     ? {
@@ -522,6 +543,7 @@ export function computeWrap(
     rumble,
     powerUps,
     events,
+    drafting,
     cheers,
     chalk,
     company,
