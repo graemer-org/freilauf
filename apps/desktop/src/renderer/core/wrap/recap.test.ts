@@ -16,6 +16,18 @@ const none = {
   company: null,
 };
 
+describe('quick events in the recap', () => {
+  const events = { seen: 5, made: 3, bestStreak: 2, kinds: { dog: 2, cow: 1 } };
+  it('are kept and read back; none seen, nothing stored; damage is dropped', () => {
+    const recap = buildRecap({ ...none, events });
+    expect(recap.events).toEqual(events);
+    expect(readRecap(recap)?.events).toEqual(events);
+    expect(buildRecap({ ...none, events: { ...events, seen: 0 } }).events).toBeUndefined();
+    expect(readRecap({ v: 1, events: 'x' })?.events).toBeUndefined();
+    expect(readRecap({ v: 1 })?.events).toBeUndefined();
+  });
+});
+
 describe('buildRecap', () => {
   it('a plain ride: the version only (and its local offset)', () => {
     expect(buildRecap(none)).toEqual({ v: RIDE_RECAP_VERSION });

@@ -114,6 +114,9 @@ import type { ChalkWriteResult, CompanionNetwork, CompanionView } from './compan
 import { routeCatalogue, type ChalkRow } from '../core/chalk';
 import { companyNames } from '../core/wrap/recap';
 import { WrapService } from './wrapService';
+import { EventBests } from '../core/eventBests';
+import { eventWorkoutKey, eventsOnByDefault } from '../../shared/rideEvents';
+import { OptimisticSettings } from './optimisticSettings';
 import { SoundService } from './soundService';
 import type {
   ChalkStyle,
@@ -180,6 +183,8 @@ export interface Notice {
 
 /** Simulation mode: power-up spacing and challenge windows for tests (see `#powerUpTuning`). */
 export const POWER_UP_TUNING_KEY = 'freilauf.powerUps.tuning';
+/** The same for quick events: timing and kinds. */
+export const EVENT_TUNING_KEY = 'freilauf.events.tuning';
 
 export interface AppState {
   ready: boolean;
@@ -270,6 +275,17 @@ export interface AppState {
   board?: BoardView;
   /** The quick mute (M) is on; not stored (docs/sound.md). */
   soundMuted?: boolean;
+  /** Quick events for the next or current ride: the rider's word, or null for the default. */
+  eventsForRide?: boolean | null;
+}
+
+/** Whether quick events are switched on for the next or current ride. */
+export function eventsOnFor(
+  s: Pick<AppState, 'settings' | 'eventsForRide' | 'selectedWorkoutId'>,
+): boolean {
+  const settings = s.settings?.events;
+  if (!settings || settings.frequency === 'off') return false;
+  return s.eventsForRide ?? eventsOnByDefault(settings, s.selectedWorkoutId);
 }
 
 /** What the start screen offers and the next ride races as a ghost. */
@@ -566,6 +582,7 @@ export class App {
   readonly #api: FreilaufApi;
   readonly #groupConnector: GroupConnector | null;
   readonly #library: WorkoutLibrary;
+  readonly #eventBests: EventBests;
   /** The episode plan revision last taken from the live state. */
   #episodeRevision = 0;
   readonly #routes: RouteLibrary;
@@ -583,6 +600,8 @@ export class App {
   #groupCleanup: (() => void)[] = [];
   #timer: ReturnType<typeof setInterval> | null = null;
   #noticeId = 0;
+  /** What the settings screens show: changes appear at once, not after the round trip. */
+  readonly #settings = new OptimisticSettings();
   #cleanup: (() => void)[] = [];
   /** Diagnostic log (docs/diagnostics.md). */
   readonly #logger: Logger;
@@ -627,6 +646,7 @@ export class App {
       options.probeSignalling ??
       ((url) => probeSignallingServer(url, { online: () => globalThis.navigator?.onLine }));
     const storage = options.storage === undefined ? defaultStorage() : options.storage;
+    this.#eventBests = new EventBests(storage);
     this.#library = new WorkoutLibrary(storage);
     this.#routes = new RouteLibrary(storage);
     this.#community = new CommunityService({
@@ -708,6 +728,7 @@ export class App {
   async init(): Promise<void> {
     const settings = await this.#api.settings.get();
     const simMode = this.#api.simMode;
+    this.#settings.confirm(settings);
     this.store.setState({ settings, simMode });
     this.#logger.setSecrets({ riderName: settings.rider.name });
     this.#community.setDisplayName(settings.rider.name);
@@ -746,7 +767,8 @@ export class App {
         this.#rideCompany = new Map();
         this.#companion.rideStarted();
         this.#board.rideStarted();
-        this.#controller?.setPowerUpTuning(this.#powerUpTuning());
+        this.#controller?.setPowerUpTuning(this.#tuning(POWER_UP_TUNING_KEY));
+        this.#controller?.setEventTuning(this.#tuning(EVENT_TUNING_KEY));
         // Once per ride, at its start: a device that may not last the ride.
         const lowBattery = lowBatteryNotice(this.#devices);
         if (lowBattery) this.notify('warn', lowBattery);
@@ -754,12 +776,14 @@ export class App {
       saveRide: (ride, finished) => this.#api.rides.save(ride, finished),
       onError: (message) => this.notify('error', message),
       rideRecap: () => this.#recapExtras(),
+      eventBests: this.#eventBests,
     });
 
     this.#cleanup.push(
       this.#api.settings.onChange((next) => {
         this.#logger.setSecrets({ riderName: next.rider.name });
-        this.store.setState({ settings: next });
+        this.#settings.confirm(next);
+        this.store.setState({ settings: this.#settings.view });
         this.#community.setDisplayName(next.rider.name);
         this.#controller?.updateSettings(next);
         this.#scenery.serversChanged();
@@ -1121,6 +1145,7 @@ export class App {
         cheers: this.#companion.tally,
         publicCheers: this.#companion.publicCheerCount,
         chalk: this.#companion.chalkTally,
+        events: finished?.events ?? null,
         powerUpGainM: finished?.powerUps?.raceOffsetM ?? before.live?.powerUps?.raceOffsetM ?? 0,
         rumble:
           finished?.powerUps?.mode === 'rumble'
@@ -1134,6 +1159,7 @@ export class App {
       });
       this.store.setState({
         selectedWorkoutId: null,
+        eventsForRide: null,
         episodePlan: null,
         ftpOutcome: finished?.ftpTest ?? null,
         lastRide,
@@ -1206,17 +1232,52 @@ export class App {
   }
 
   /**
-   * Simulation mode only: shorter pick-up spacing and challenge windows from localStorage
-   * (`freilauf.powerUps.tuning`, JSON; used by the end-to-end tests). Null otherwise.
+   * Simulation mode only: other spacing and timing of power-ups or quick events from
+   * localStorage (JSON; used by the end-to-end tests). Null otherwise.
    */
-  #powerUpTuning(): unknown {
+  #tuning(key: string): unknown {
     if (!this.store.getState().simMode) return null;
     try {
-      const raw = globalThis.localStorage?.getItem(POWER_UP_TUNING_KEY);
+      const raw = globalThis.localStorage?.getItem(key);
       return raw ? (JSON.parse(raw) as unknown) : null;
     } catch {
       return null;
     }
+  }
+
+  // ───────────── quick events (docs/events.md) ─────────────
+
+  /**
+   * The switch on the start screen. With a workout the choice is remembered for that workout;
+   * without one it is for the next ride only.
+   */
+  setEventsForNextRide(on: boolean): void {
+    const s = this.store.getState();
+    if ((s.live?.ride.state ?? 'idle') !== 'idle') return;
+    if (s.selectedWorkoutId === null) {
+      this.#setEventsForRide(on);
+      return;
+    }
+    this.#setEventsForRide(null);
+    const key = eventWorkoutKey(s.selectedWorkoutId);
+    void this.updateSettings({ events: { workouts: { [key]: on } } });
+  }
+
+  /** E, or the switch in the ride view: for this ride only. */
+  toggleEvents(): void {
+    const s = this.store.getState();
+    if ((s.settings?.events?.frequency ?? 'off') === 'off') return;
+    this.#setEventsForRide(!eventsOnFor(s));
+  }
+
+  #setEventsForRide(on: boolean | null): void {
+    this.#controller?.setEventsForRide(on);
+    this.store.setState({ eventsForRide: on });
+  }
+
+  /** Gets out of the way of what lies on the road (X, the card on screen). */
+  dodgeEvent(source: ShiftSource = 'ui'): boolean {
+    return this.#controller?.dodgeEvent(source) ?? false;
   }
 
   // ───────────── workouts ─────────────
@@ -1236,6 +1297,8 @@ export class App {
       return false;
     }
     this.store.setState({ selectedWorkoutId: id, episodePlan: null });
+    // What was said for the ride before this choice does not apply to it.
+    this.#setEventsForRide(null);
     return true;
   }
 
@@ -1255,6 +1318,7 @@ export class App {
     }
     this.#episodeRevision = 0;
     this.store.setState({ selectedWorkoutId: plan.workout.id, episodePlan: plan });
+    this.#setEventsForRide(null);
     const saved = this.store.getState().settings?.episode;
     if (
       !saved ||
@@ -2290,11 +2354,18 @@ export class App {
   // ───────────── settings / misc ─────────────
 
   async updateSettings(patch: DeepPartial<Settings>): Promise<void> {
-    await this.#api.settings
-      .update(patch)
-      .catch((err: unknown) =>
-        this.notify('error', `Could not save settings: ${errorMessage(err)}`),
-      );
+    const settle = this.#settings.begin(patch);
+    const show = (): void => {
+      if (this.#settings.view) this.store.setState({ settings: this.#settings.view });
+    };
+    show();
+    try {
+      settle(await this.#api.settings.update(patch));
+    } catch (err) {
+      settle();
+      this.notify('error', `Could not save settings: ${errorMessage(err)}`);
+    }
+    show();
   }
 
   setOverlayEditMode(edit: boolean): void {

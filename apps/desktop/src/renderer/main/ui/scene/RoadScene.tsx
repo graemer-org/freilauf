@@ -9,6 +9,7 @@ import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
+import { EventSceneState, eventKey, eventLight, swerveM } from './eventScene';
 import { type LifeOptions, lifeKey, lifeOf } from './sceneLife';
 import { cameraFor, curveLean, ROAD, riderLateralM } from './roadMath';
 import { RoadShape, TurnPace } from './roadTurns';
@@ -18,6 +19,7 @@ import { sceneNow, sceneProbe } from './sceneProbe';
 import { chalkInView, type RoadChalk } from '../../../core/chalk';
 import type { RoadChalkDraw } from './chalkRoad';
 import { ROADSIDE_FAR_M } from './roadScenery';
+import type { Box } from './roadOrder';
 import {
   curvatureAt,
   gradeAt,
@@ -68,8 +70,12 @@ export function unwrappedDistance(track: RouteTrack, route: LiveState['route']):
 }
 
 /** How far down (px) the chips over the scene reach at its top right and top centre. */
-function overlayInset(root: HTMLElement, canvas: HTMLElement): { right: number; centre: number } {
-  const top = canvas.getBoundingClientRect().top;
+function overlayInset(
+  root: HTMLElement,
+  canvas: HTMLElement,
+): { right: number; centre: number; card: Box | null } {
+  const { top, left } = canvas.getBoundingClientRect();
+  const card = root.querySelector('.ev-card')?.getBoundingClientRect();
   const below = (selector: string): number => {
     const el = root.querySelector(selector);
     const r = el?.getBoundingClientRect();
@@ -78,6 +84,14 @@ function overlayInset(root: HTMLElement, canvas: HTMLElement): { right: number; 
   return {
     right: below('.ghost-chip'),
     centre: Math.max(below('.wind-chip'), below('.rb-notice')),
+    card: card
+      ? {
+          x0: card.left - left,
+          x1: card.right - left,
+          y0: card.top - top,
+          y1: card.bottom - top,
+        }
+      : null,
   };
 }
 
@@ -111,6 +125,7 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * turn over the next 100 m, + right), data-grade (what the trainer is told),
  * data-route-grade (from the track), data-lateral, data-frames, data-frame-ms, data-jumps
  * (jumps along the route seen; each one cuts to the new place, see CUT_MS), and for power-ups
+ * data-event (the quick event, "dog:act", or ''),
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
  * data-trees (drawn in the last frame), data-life (the details drawn, "tree:12 cow:3 …"), and for chalk messages data-chalk (texts drawn) and
@@ -219,6 +234,7 @@ function startRoadScene(
   let cut = false;
   let cutTimer: ReturnType<typeof setTimeout> | null = null;
   const boost = new PowerUpSceneState();
+  const event = new EventSceneState();
   const onLive = (next: LiveState | null): void => {
     if (next === live) return;
     live = next;
@@ -237,6 +253,7 @@ function startRoadScene(
     targetAt = sceneNow();
     // Gates are reported relative to the rider's route position at this sample.
     boost.setLive(next.powerUps, target ?? 0, targetAt);
+    event.setLive(next.events, target ?? 0, targetAt, next.ride.state === 'riding');
     const riders = next.group?.riders ?? [];
     const prev = new Map(others.map((o) => [o.id, o.crank]));
     others = riders
@@ -376,10 +393,18 @@ function startRoadScene(
   let frameMs = 0;
   let lastT = 0;
   let lastAttr = 0;
-  let inset = { right: 0, centre: 0 };
+  let inset: ReturnType<typeof overlayInset> = { right: 0, centre: 0, card: null };
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
-  let drawn = { d: Number.NaN, lat: Number.NaN, state: '', boost: '', chalk: '', lights: '' };
+  let drawn = {
+    d: Number.NaN,
+    lat: Number.NaN,
+    state: '',
+    boost: '',
+    chalk: '',
+    lights: '',
+    event: '',
+  };
   const frame: RoadFrame = {
     track,
     camera: cameraFor(track, distance, 0),
@@ -475,12 +500,16 @@ function startRoadScene(
 
     if (pose) lean = pose.lean ?? curveLean(speed, curve);
 
+    // A quick event (docs/events.md): the rider swings round what they dodge.
+    const ev = event.update(t);
+    frame.event = ev;
     frame.state = state;
-    frame.riderX = riderLateralM(lat.pos);
+    frame.riderX = riderLateralM(lat.pos) - swerveM(ev, distance, reducedMotion);
     const over = turns ? pace.at(turns, distance, speed) : 0;
     frame.shape = turns;
     frame.camera = cameraFor(track, distance, frame.riderX, turns, over);
     if (probe) inset = overlayInset(root, canvas);
+    frame.eventCard = ev ? inset.card : null;
     frame.inset = inset;
     frame.lean = lean;
     frame.crank = crank;
@@ -519,6 +548,18 @@ function startRoadScene(
       frame.waveNote = riding ? wave.note(timeS) : null;
       lightsKey = `${[...frame.lights.values()].join()}|${frame.waveNote ?? ''}`;
     }
+    if (ev?.kind === 'light' && ev.mapped && ev.atM !== null) {
+      // This light is the event's until it is over.
+      const lights = new Map(frame.lights);
+      let at = ev.atM;
+      for (const k of lights.keys()) if (Math.abs(k - ev.atM) < 3) at = k;
+      if (frame.lights === undefined && scenery)
+        forEachPointIn(scenery.roadFeatures, scenery, ev.atM - 3, ev.atM + 3, (q, s) => {
+          if (q.kind === 'signals') at = s;
+        });
+      lights.set(at, eventLight(ev));
+      frame.lights = lights;
+    }
     let chalkKey = '';
     if (chalk.length > 0) {
       const draws: RoadChalkDraw[] = chalkInView(chalk, distance, {
@@ -548,7 +589,8 @@ function startRoadScene(
       drawn.lat !== lat.pos ||
       drawn.state !== state ||
       drawn.chalk !== chalkKey ||
-      drawn.lights !== lightsKey;
+      drawn.lights !== lightsKey ||
+      drawn.event !== eventKey(ev);
     if (changed) {
       if (probe) view.probe = probe.boxes ??= [];
       const t0 = performance.now();
@@ -568,6 +610,7 @@ function startRoadScene(
         boost: boostKey,
         chalk: chalkKey,
         lights: lightsKey,
+        event: eventKey(ev),
       };
     }
 
@@ -595,6 +638,7 @@ function startRoadScene(
       ds.tacksAhead = pa.tacksAhead;
       ds.roughAhead = pa.roughAhead;
       ds.supply = pa.supply;
+      ds.event = ev ? `${ev.kind}:${ev.phase}` : '';
       ds.flying = pa.flying;
       ds.scenery = view.sceneryShown ? 'on' : 'off';
       ds.buildings = String(view.drawnBuildings);

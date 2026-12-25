@@ -80,6 +80,26 @@ function workout(t: number, over: Partial<WorkoutLive> = {}): WorkoutLive {
 const at = (t: number, over: Partial<WorkoutLive> = {}, more: Partial<CueInput> = {}): CueInput =>
   input(live('riding', { workout: workout(t, over) }), more);
 
+describe('quick events', () => {
+  const at = (seq: number, phase: string, reaction = 'sprint') =>
+    input(live('riding', { events: { active: { seq, phase, reaction } } as never }));
+  it('announced once, then made or missed, by what the rider does about it', () => {
+    const f = feeder();
+    f.feed(input(live('riding')));
+    expect(cues(f.feed(at(1, 'announce')))).toEqual(['event-sprint']);
+    expect(cues(f.feed(at(1, 'announce')))).toEqual([]);
+    expect(cues(f.feed(at(1, 'act')))).toEqual([]);
+    expect(cues(f.feed(at(1, 'made')))).toEqual(['event-sprint-made']);
+    expect(cues(f.feed(at(1, 'made')))).toEqual([]);
+    for (const r of ['cadence', 'ease', 'dodge']) {
+      const seq = r.length + 10;
+      expect(cues(f.feed(at(seq, 'announce', r)))).toEqual([`event-${r}`]);
+      expect(cues(f.feed(at(seq, 'missed', r)))).toEqual([`event-${r}-missed`]);
+    }
+    expect(cues(f.feed(input(live('riding', { events: { active: null } as never }))))).toEqual([]);
+  });
+});
+
 describe('ride and countdown', () => {
   it('books the last three ticks and the start tone once', () => {
     const f = feeder();

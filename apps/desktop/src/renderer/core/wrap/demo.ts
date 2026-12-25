@@ -22,6 +22,7 @@ const ROUTES = [
 ] as const;
 
 const FRIENDS = ['Anna', 'Ben', 'Chiara', 'Deniz'];
+const EVENTS = ['dog', 'townSprint', 'pothole', 'cow', 'tractor', 'gust'];
 const ITEMS = ['bottle', 'puddle', 'hornets', 'cape', 'tailwind', 'tacks'];
 
 /** The demo history: from 1 January of `fromYear` up to `nowMs`. */
@@ -109,6 +110,21 @@ export function demoHistory(fromYear: number, nowMs: number, utcOffsetMin = 60):
       if (recap.cheers.named + recap.cheers.anonymous === 0) delete recap.cheers;
     }
     if (route && rand() < 0.15) recap.chalk = { passed: 1 + Math.floor(rand() * 3) };
+    // From the day alone, so that the rest of the made-up year stays as it is.
+    if (!recap.workout && seen % 3 !== 0) {
+      const kinds: Record<string, number> = {};
+      for (let i = 0; i < 1 + (seen % 5); i++) {
+        const kind = EVENTS[(seen * (i + 2) + i * i) % EVENTS.length]!;
+        kinds[kind] = (kinds[kind] ?? 0) + 1;
+      }
+      const made = Object.values(kinds).reduce((a, b) => a + b, 0);
+      recap.events = {
+        seen: made + (seen % 4),
+        made,
+        bestStreak: Math.max(1, made - (seen % 2)),
+        kinds,
+      };
+    }
     const hasHr = rand() < 0.8;
     const zonesS = [0.12, 0.38, 0.22, 0.14, 0.08, 0.04, 0.02].map((f) =>
       Math.round(f * movingS * (0.8 + rand() * 0.4)),

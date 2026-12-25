@@ -8184,3 +8184,317 @@ div.server-note {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* ───────── quick events (docs/events.md) ───────── */
+
+/*
+ * One card at the top left of the scene, clear of the rider and of the road ahead. Opaque, with a
+ * big picture and big words: it is read from the saddle in half a second.
+ */
+.ev-card {
+  --tone: var(--warn);
+  position: absolute;
+  top: calc(var(--s-3) + 2.5rem);
+  left: var(--s-3);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  max-width: min(23rem, calc(100% - 2 * var(--s-3)));
+  padding: var(--s-2) var(--s-4) var(--s-3) var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow-raised),
+    inset 0 0 0 2px var(--tone);
+  color: var(--text);
+  animation: ev-in 220ms var(--ease);
+}
+
+/* Rumble: the scene switch is up here too, and the brake under it. */
+.scene-view:has(.rb-layer):has(.scene-brake:not([hidden])) .ev-card {
+  top: calc(var(--s-3) + 4.75rem);
+}
+
+/* What acts on the rider in a Rumble moves down for the moment. */
+.scene[data-view='road'] .scene-view:has(.ev-card) .rb-middle {
+  top: calc(var(--s-3) + 8.5rem);
+}
+
+.scene[data-view='road'] .scene-view:has(.ev-card):has(.scene-brake:not([hidden])) .rb-middle {
+  top: calc(var(--s-3) + 10.75rem);
+}
+
+/* The side view has its rider on the left: the card goes to the right, under the ghost's chip. */
+.scene[data-view='side'] .ev-card {
+  top: var(--s-3);
+  right: var(--s-3);
+  left: auto;
+}
+
+.scene[data-view='side']:has(.rb-layer) .ev-card {
+  top: calc(var(--s-3) + 2.5rem);
+}
+
+.scene[data-view='side']:has(.ghost-chip) .ev-card {
+  top: calc(var(--s-3) + 5.5rem);
+}
+
+.ev-card.is-made {
+  --tone: var(--ok);
+}
+
+.ev-card.is-missed {
+  --tone: var(--off);
+}
+
+.ev-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--tone) 16%, var(--surface));
+  color: var(--text);
+}
+
+.ev-icon {
+  width: 3rem;
+  height: 3rem;
+}
+
+.ev-icon .ev-cut {
+  fill: var(--surface);
+}
+
+.ev-icon .ev-quiet {
+  fill: var(--off);
+}
+
+.ev-icon .ev-ink {
+  fill: #1b1b1f;
+}
+
+.ev-icon .ev-dim {
+  fill: var(--off);
+}
+
+.ev-icon .ev-red {
+  fill: var(--rec);
+}
+
+.ev-icon .ev-amber {
+  fill: #f5b301;
+}
+
+.ev-icon .ev-green {
+  fill: #2fae5f;
+}
+
+.ev-icon .ev-pink {
+  fill: #e5a09a;
+}
+
+.ev-icon .ev-brown {
+  fill: #a57f5e;
+}
+
+.ev-icon .ev-bark {
+  fill: #5b4030;
+}
+
+.ev-icon .ev-cream {
+  fill: #f6efe7;
+}
+
+.ev-icon .ev-tongue {
+  fill: #e0736d;
+}
+
+.ev-icon .ev-ring {
+  fill: var(--off);
+  stroke: currentColor;
+  stroke-width: 4;
+}
+
+.ev-icon .ev-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.ev-icon .ev-thick {
+  stroke-width: 4.5;
+}
+
+.ev-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.ev-title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.ev-line {
+  color: var(--text-2);
+  font-size: var(--text-base);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ev-card.is-announce .ev-line,
+.ev-card.is-act .ev-line {
+  color: var(--text);
+}
+
+.ev-done {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.2rem;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+}
+
+.ev-done > span,
+.ev-time > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 240ms linear;
+}
+
+/* What is left of the time, along the lower edge. */
+.ev-time {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.3rem;
+}
+
+.ev-time > span {
+  background: var(--tone);
+}
+
+.ev-dodge {
+  appearance: none;
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ev-dodge:hover {
+  background: var(--accent-fill-hover);
+}
+
+.summary-events {
+  margin: 0;
+}
+
+@keyframes ev-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@container scene-view (max-width: 640px) {
+  .ev-card {
+    gap: var(--s-2);
+    max-width: 17rem;
+    padding: var(--s-1) var(--s-3) var(--s-2) var(--s-1);
+  }
+
+  .ev-badge {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .ev-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .ev-title {
+    font-size: var(--text-base);
+  }
+
+  .ev-line {
+    font-size: var(--text-sm);
+  }
+
+  .ev-dodge {
+    padding: 0 var(--s-3);
+  }
+
+  .scene[data-view='road'] .scene-view:has(.ev-card) .rb-middle {
+    top: calc(var(--s-3) + 6.75rem);
+  }
+
+  .scene[data-view='road'] .scene-view:has(.ev-card):has(.scene-brake:not([hidden])) .rb-middle {
+    top: calc(var(--s-3) + 9rem);
+  }
+}
+
+/* Beside the ghost's chip in the side view there is less room, too. */
+.scene[data-view='side']:has(.ghost-chip) {
+  .ev-card {
+    gap: var(--s-2);
+    padding: var(--s-1) var(--s-3) var(--s-2) var(--s-1);
+  }
+
+  .ev-badge {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .ev-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .ev-title {
+    font-size: var(--text-base);
+  }
+
+  .ev-line {
+    font-size: var(--text-sm);
+  }
+
+  .ev-dodge {
+    min-height: 2.25rem;
+    padding: 0 var(--s-3);
+  }
+}
+
+/* …and in a small one none for the button: a press on the controller or X does it. */
+@container scene-view (max-width: 640px) {
+  .scene[data-view='side']:has(.ghost-chip) .ev-dodge {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-card {
+    animation: none;
+  }
+
+  .ev-done > span,
+  .ev-time > span {
+    transition: none;
+  }
+}

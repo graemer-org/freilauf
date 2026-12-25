@@ -357,6 +357,170 @@ export const BUILTIN_CUES = {
     ],
   },
 
+  // ───────────── quick events ─────────────
+  // One family per reaction: what is coming, made, missed (the last one never serious).
+  'event-sprint': {
+    label: 'Push!',
+    meaning: 'A dog, a tractor, a barrier, a light or a town sign: push for a moment.',
+    category: 'events',
+    ...ACTION,
+    // A gallop that rises, three times.
+    voices: [
+      note(D5, 0, 0.07, 0.45, { wave: 'square', lowpass: 2600 }),
+      note(D5, 0.09, 0.07, 0.45, { wave: 'square', lowpass: 2600 }),
+      note(FS5, 0.18, 0.1, 0.48, { wave: 'square', lowpass: 2800 }),
+      note(FS5, 0.32, 0.07, 0.48, { wave: 'square', lowpass: 2800 }),
+      note(A5, 0.41, 0.19, 0.5, { wave: 'square', lowpass: 3000 }),
+    ],
+  },
+  'event-sprint-made': {
+    label: 'Push made it',
+    meaning: 'You were fast enough.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(A5, 0, 0.09, 0.42),
+      note(D6, 0.08, 0.09, 0.44),
+      note(FS6, 0.16, 0.34, 0.46),
+      note(D6, 0.16, 0.34, 0.2),
+    ],
+  },
+  'event-sprint-missed': {
+    label: 'Push came to nothing',
+    meaning: 'Too slow this time. Nothing is lost.',
+    category: 'events',
+    ...ACTION,
+    // The sad trombone, but a short one.
+    voices: [
+      note(FS4, 0, 0.18, 0.4, { wave: 'sawtooth', lowpass: 1300, attack: 0.02 }),
+      note(E4, 0.2, 0.18, 0.4, { wave: 'sawtooth', lowpass: 1200, attack: 0.02 }),
+      note(D4, 0.4, 0.5, 0.42, { toFreq: 247, wave: 'sawtooth', lowpass: 1000, attack: 0.02 }),
+    ],
+  },
+  'event-cadence': {
+    label: 'Spin up!',
+    meaning: 'A gust of wind: turn the legs faster for a moment.',
+    category: 'events',
+    ...ACTION,
+    // A wheel that turns ever faster over the wind.
+    voices: [
+      {
+        kind: 'noise',
+        filter: 'bandpass',
+        freq: 500,
+        toFreq: 1600,
+        q: 1.2,
+        at: 0,
+        dur: 0.6,
+        gain: 0.7,
+        attack: 0.25,
+      },
+      ...[0, 0.16, 0.29, 0.39, 0.47, 0.53].map((at, i) =>
+        note(i % 2 ? E6 : B5, at, 0.07, 0.36, { wave: 'sine' }),
+      ),
+    ],
+  },
+  'event-cadence-made': {
+    label: 'Spun through',
+    meaning: 'Your legs were quick enough for the wind.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(B5, 0, 0.2, 0.36, { toFreq: E6, wave: 'sine', attack: 0.02 }),
+      note(B5, 0.18, 0.08, 0.36),
+      note(FS6, 0.26, 0.3, 0.42),
+    ],
+  },
+  'event-cadence-missed': {
+    label: 'Blown about',
+    meaning: 'The gust took your cap.',
+    category: 'events',
+    ...ACTION,
+    // A slide whistle: up, over, and gone.
+    voices: [
+      note(A5, 0, 0.16, 0.36, { toFreq: E6, wave: 'sine', attack: 0.02 }),
+      note(E6, 0.17, 0.42, 0.36, { toFreq: D5, wave: 'sine', attack: 0.02 }),
+    ],
+  },
+  'event-ease': {
+    label: 'Ease off',
+    meaning: 'A cow on the road or a car behind you: take the pressure off for a moment.',
+    category: 'events',
+    ...ACTION,
+    // Slow and falling, the opposite of the push.
+    voices: [
+      note(A5, 0, 0.26, 0.42, { wave: 'sine', attack: 0.03 }),
+      note(E5, 0.22, 0.26, 0.44, { wave: 'sine', attack: 0.03 }),
+      note(B4, 0.44, 0.4, 0.48, { wave: 'sine', attack: 0.03 }),
+    ],
+  },
+  'event-ease-made': {
+    label: 'Eased off in time',
+    meaning: 'All calm on the road again.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(B4, 0, 0.16, 0.38, { wave: 'sine', attack: 0.01 }),
+      note(FS5, 0.13, 0.36, 0.42, { wave: 'sine', attack: 0.01 }),
+    ],
+  },
+  'event-ease-missed': {
+    label: 'Someone is offended',
+    meaning: 'You did not ease off, and the cow or the driver lets you know.',
+    category: 'events',
+    ...ACTION,
+    // Between a moo and a horn.
+    voices: [
+      note(165, 0, 0.6, 0.6, { toFreq: 131, wave: 'sawtooth', lowpass: 700, attack: 0.09 }),
+      note(167, 0, 0.6, 0.45, { toFreq: 128, wave: 'square', lowpass: 500, attack: 0.09 }),
+    ],
+  },
+  'event-dodge': {
+    label: 'Watch out!',
+    meaning: 'A pothole or a branch: press any button of the controller, or X.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      note(E6, 0, 0.08, 0.48, { wave: 'square', lowpass: 4200 }),
+      note(E6, 0.13, 0.08, 0.48, { wave: 'square', lowpass: 4200 }),
+      note(A5, 0.26, 0.16, 0.5, { wave: 'square', lowpass: 3600 }),
+    ],
+  },
+  'event-dodge-made': {
+    label: 'Dodged',
+    meaning: 'You swung round it.',
+    category: 'events',
+    ...ACTION,
+    voices: [
+      {
+        kind: 'noise',
+        filter: 'bandpass',
+        freq: 900,
+        toFreq: 3400,
+        q: 1.5,
+        at: 0,
+        dur: 0.2,
+        gain: 0.7,
+        attack: 0.06,
+      },
+      note(D6, 0.14, 0.3, 0.42),
+    ],
+  },
+  'event-dodge-missed': {
+    label: 'Clonk',
+    meaning: 'Right through the middle. Nothing is broken.',
+    category: 'events',
+    ...ACTION,
+    // The knock, then a spring.
+    voices: [
+      { kind: 'noise', filter: 'lowpass', freq: 320, at: 0, dur: 0.1, gain: 1, attack: 0.002 },
+      note(D4, 0, 0.12, 0.55, { wave: 'square', lowpass: 900 }),
+      ...[0.13, 0.24, 0.34, 0.43, 0.51].map((at, i) =>
+        note(D5, at, 0.09, 0.4 - i * 0.05, { toFreq: 740, wave: 'triangle' }),
+      ),
+    ],
+  },
+
   // ───────────── ghost ─────────────
   'ghost-overtakes': {
     label: 'The ghost passes you',

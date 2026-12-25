@@ -14,6 +14,8 @@ import type { RoutePosition } from '@freilauf/routes';
 import type { RecordedRide, RideRouteInfo, RideSnapshot } from '@freilauf/session';
 import type { EpisodeEffort, EpisodePattern } from '@freilauf/workouts';
 import type { GroupMode, PowerUpLive } from './powerUps';
+import type { EventSettings, RideEventsLive } from './rideEvents';
+import { DEFAULT_EVENTS } from './rideEvents';
 
 export type StatId =
   | 'power'
@@ -214,6 +216,8 @@ export interface Settings {
   };
   /** Power-ups (docs/power-ups.md): never change the recording, only the race position. */
   powerUps: { enabled: boolean; challenges: boolean };
+  /** Quick events on the road (docs/events.md): how often, and per workout whether at all. */
+  events: EventSettings;
   /** Riding: the countdown before a ride starts or resumes (docs/getting-started.md). */
   ride: {
     /** Seconds counted down after Start / Resume before time and recording begin; 0 = off. */
@@ -248,6 +252,7 @@ export interface SoundSettings {
   categories: {
     workout: boolean;
     powerUps: boolean;
+    events: boolean;
     ghost: boolean;
     social: boolean;
     devices: boolean;
@@ -261,7 +266,14 @@ export interface SoundSettings {
 export const DEFAULT_SOUND: SoundSettings = {
   enabled: true,
   volume: 0.6,
-  categories: { workout: true, powerUps: true, ghost: true, social: true, devices: true },
+  categories: {
+    workout: true,
+    powerUps: true,
+    events: true,
+    ghost: true,
+    social: true,
+    devices: true,
+  },
   speech: false,
   voice: null,
 };
@@ -430,6 +442,7 @@ export const DEFAULT_SETTINGS: Settings = {
   group: { useOwnServer: false, signallingUrl: '', relayUrls: [] },
   route: { difficulty: 100 },
   powerUps: { enabled: true, challenges: true },
+  events: DEFAULT_EVENTS,
   ride: { countdownS: 3, powerSmoothingS: 3 },
   watchRelay: DEFAULT_WATCH_RELAY,
   ghost: { enabled: true, sources: {} },
@@ -518,6 +531,8 @@ export interface LiveState {
   braking?: number;
   /** Power-ups of the current ride (docs/power-ups.md); absent before the ride starts. */
   powerUps?: PowerUpLive | null;
+  /** Quick events of the current ride (docs/events.md); absent before the ride starts. */
+  events?: RideEventsLive | null;
   /** Energy estimates of the current ride so far (docs/energy.md); absent before the ride. */
   energy?: LiveEnergy | null;
   /** Present while a countdown runs before the ride starts or resumes. */

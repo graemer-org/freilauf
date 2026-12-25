@@ -21,6 +21,8 @@
   what the relays, the push services and the page's server see
 - [power-ups.md](power-ups.md) — power-ups: collecting and earning them, what each one does, the
   fairness rule (only the race position changes, never the recording), settings
+- [events.md](events.md) — quick events: a dog, a barrier, a pothole; push, spin, ease off or press
+  a button in time; when they come, switching them off (for good, for a ride, for a workout)
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
   of a route or a friend's ride file; the gap chip, splits, jumps and pauses, laps, the summary,
   what is (not) stored
@@ -67,6 +69,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0018](adr/0018-sound-cues.md)                   | Sound cues: synthesised signals plus a small set of freely licensed samples            |
 | [0019](adr/0019-robust-surroundings-import.md)   | Surroundings import as a background queue, fallback servers, junctions, green wave     |
 | [0020](adr/0020-details-along-the-road.md)       | Trees, sights and street furniture from the map; made-up traffic and animals           |
+| [0021](adr/0021-quick-events.md)                 | Quick events: score only, four reactions, seeded, opt-in per structured workout        |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

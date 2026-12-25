@@ -92,6 +92,14 @@ export interface WrapStats {
     favouriteItem: { kind: string; uses: number } | null;
   } | null;
   powerUps: { rides: number; picked: number; used: number } | null;
+  /** Quick events (docs/events.md); absent in a Wrap cached before they existed. */
+  events?: {
+    rides: number;
+    seen: number;
+    made: number;
+    bestStreak: number;
+    favourite: { kind: string; made: number } | null;
+  } | null;
   cheers: { named: number; anonymous: number; top: Named | null } | null;
   chalk: { passed: number; written: number } | null;
   company: { rides: number; top: Named | null } | null;
@@ -414,6 +422,24 @@ export function computeWrap(
         used: puRecaps.reduce((a, c) => a + c.powerUps!.used, 0),
       }
     : null;
+  const eventRecaps = recaps.filter((c) => c.events);
+  let events: WrapStats['events'] = null;
+  if (eventRecaps.length > 0) {
+    const kinds = new Map<string, number>();
+    const sum = { seen: 0, made: 0, bestStreak: 0 };
+    for (const c of eventRecaps) {
+      const e = c.events!;
+      sum.seen += e.seen;
+      sum.made += e.made;
+      sum.bestStreak = Math.max(sum.bestStreak, e.bestStreak);
+      for (const [k, v] of Object.entries(e.kinds ?? {})) kinds.set(k, (kinds.get(k) ?? 0) + v);
+    }
+    let favourite: { kind: string; made: number } | null = null;
+    for (const [kind, made] of [...kinds].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+      if (!favourite || made > favourite.made) favourite = { kind, made };
+    }
+    events = { rides: eventRecaps.length, ...sum, favourite };
+  }
   const cheerRecaps = recaps.filter((c) => c.cheers);
   const cheers = cheerRecaps.length
     ? {
@@ -495,6 +521,7 @@ export function computeWrap(
     routeBests,
     rumble,
     powerUps,
+    events,
     cheers,
     chalk,
     company,

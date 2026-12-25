@@ -44,13 +44,14 @@ what you actually did.
 | Heart               | average and highest heart rate, for rides with a heart-rate sensor                                                           |
 | You vs. your ghost  | races won and lost, the best margin, new best times on routes                                                                |
 | Rumble              | Rumble rides, hits given and taken, the favourite item, feed bags                                                            |
+| Quick events        | events made of those that came, the best streak, the favourite event                                                         |
 | Your people         | cheers (from friends and anonymous), the top cheerer, chalk messages passed and written, group rides, who you rode with most |
 | How you trained     | workouts, episode workouts and their minutes, rides with a day's wind, power-ups used                                        |
 | Your rider type     | one of ten types, with a one-line reason                                                                                     |
 | Poster              | the key numbers and the rider type                                                                                           |
 
 With more than 16 possible cards, the least telling go first: heart, zones, months, workouts,
-energy, rhythm, longest, comparison.
+quick events, energy, rhythm, longest, comparison.
 
 **One to three rides** give a short, kind story: intro, totals, the longest ride (two or three
 rides) and the poster. **No rides** give one card saying so.
@@ -115,6 +116,7 @@ ride stores them in a small optional **recap** block of counters (ADR 0017). The
   "workout": { "kind": "episode", "minutes": 42 },
   "ghost": { "won": true, "gapS": 12.3, "complete": true },
   "powerUps": { "picked": 3, "used": 2 },
+  "events": { "seen": 6, "made": 4, "bestStreak": 3, "kinds": { "dog": 3, "cow": 1 } },
   "rumble": { "feedBags": 5, "used": 2, "hitsGiven": 1, "hitsTaken": 2, "items": { "bottle": 1 } },
   "cheers": { "named": 2, "anonymous": 1, "names": ["Anna"] },
   "chalk": { "passed": 3 },

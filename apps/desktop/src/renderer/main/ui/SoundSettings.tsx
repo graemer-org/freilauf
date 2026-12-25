@@ -19,6 +19,11 @@ const CATEGORIES: { id: SoundCategory; label: string; hint: string }[] = [
     label: 'Power-ups and Rumble',
     hint: 'Collecting, using, being hit, and when an effect is over.',
   },
+  {
+    id: 'events',
+    label: 'Quick events',
+    hint: 'What is coming and how to react, and whether you made it.',
+  },
   { id: 'ghost', label: 'Ghost rider', hint: 'Passing, being passed, and the finish.' },
   { id: 'social', label: 'Friends', hint: 'Cheers, chalk on the road, riders joining or leaving.' },
   {

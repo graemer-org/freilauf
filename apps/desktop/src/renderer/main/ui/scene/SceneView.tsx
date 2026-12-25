@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GhostHud } from '../GhostUi';
+import { EventHud } from '../EventUi';
 import { PowerUpHud } from '../PowerUpHud';
 import { useRouteTrack } from '../routesApi';
 import { WindHud } from '../WeatherUi';
@@ -36,7 +37,17 @@ function writeView(v: SceneViewMode): void {
 export function RideScene() {
   const track = useRouteTrack();
   const [mode, setMode] = useState<SceneViewMode>(readView);
-  if (!track) return <SideScene toolbar={<PowerUpHud />} />;
+  if (!track)
+    return (
+      <SideScene
+        toolbar={
+          <>
+            <PowerUpHud />
+            <EventHud />
+          </>
+        }
+      />
+    );
   const choose = (v: SceneViewMode): void => {
     setMode(v);
     writeView(v);
@@ -66,6 +77,7 @@ export function RideScene() {
       </div>
       <PowerUpHud />
       <GhostHud />
+      <EventHud />
     </>
   );
   return mode === 'road' ? (

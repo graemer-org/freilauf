@@ -13,6 +13,7 @@ import {
   gapsHidden,
   ROUGH_LABEL,
 } from '../../../shared/powerUps';
+import { eventAsk, eventResult, RIDE_EVENT_INFO } from '../../../shared/rideEvents';
 import { aheadCue, episodeProgress } from '../../main/ui/episodeView';
 import { formatGap } from '../../main/ui/format';
 import { ghostPill } from '../../main/ui/ghostView';
@@ -352,7 +353,7 @@ export function routeStrip(route: LiveState['route']): RouteStrip | null {
 
 /** One compact power-up line for the overlay: what is held, running or asked for. */
 export interface PowerUpPill {
-  key: 'challenge' | 'effect' | 'held' | 'hit' | 'slots' | 'guard' | 'puddle' | 'terrain';
+  key: 'event' | 'challenge' | 'effect' | 'held' | 'hit' | 'slots' | 'guard' | 'puddle' | 'terrain';
   kind: PowerUpKind | null;
   text: string;
   /** Quieter second part, e.g. "212 W now", "+38 m". */
@@ -480,6 +481,23 @@ export function rumblePills(pu: LiveState['powerUps']): PowerUpPill[] {
   }
   if (guard) out.push({ ...guard, detail: out.some((p) => p.detail === offset) ? '' : offset });
   return out.slice(0, 4);
+}
+
+/** The quick event of the moment (docs/events.md) as a pill; [] without one. */
+export function eventPill(events: LiveState['events']): PowerUpPill[] {
+  const e = events?.active;
+  if (!events || !e) return [];
+  const info = RIDE_EVENT_INFO[e.kind];
+  const open = e.phase === 'announce' || e.phase === 'act';
+  return [
+    {
+      key: 'event',
+      kind: null,
+      text: open ? info.title : e.phase === 'made' ? info.made : info.missed,
+      detail: open ? eventAsk(e) : eventResult(e, events.streak, events.missCostM),
+      active: open || e.phase === 'made',
+    },
+  ];
 }
 
 /** What the overlay shows about power-ups (at most two pills); [] without any. */

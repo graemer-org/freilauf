@@ -33,7 +33,7 @@ describe('sound cues', () => {
   it('labels are unique and every category has cues', () => {
     const labels = all.map(([, d]) => d.label);
     expect(new Set(labels).size).toBe(labels.length);
-    for (const c of ['workout', 'powerUps', 'ghost', 'social', 'devices'] as const)
+    for (const c of ['workout', 'powerUps', 'events', 'ghost', 'social', 'devices'] as const)
       expect(listCues(c).length).toBeGreaterThan(2);
   });
 

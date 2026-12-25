@@ -1,4 +1,6 @@
 import type { ConnectionState } from '@freilauf/devices';
+import type { Workout } from '@freilauf/workouts';
+import { SECTION_CLEAR_S, SECTION_SETTLE_S } from '../../core/rideEvents';
 import { formatKm, formatRouteKm } from './routeView';
 import { formatStepDuration } from './workoutView';
 
@@ -23,6 +25,13 @@ export function activeKinds(
 /** `Sweet spot 3×12 · 1 h 7 min` (an open-ended ramp test says so). */
 export function workoutLine(name: string, durationS: number, openEnded: boolean): string {
   return `${name} · ${openEnded ? 'open-ended' : formatStepDuration(durationS)}`;
+}
+
+/** Whether a workout has a free section long enough for a quick event (docs/events.md). */
+export function hasEventSection(workout: Workout): boolean {
+  return workout.steps.some(
+    (s) => s.kind === 'freeRide' && s.durationS >= SECTION_SETTLE_S + SECTION_CLEAR_S,
+  );
 }
 
 /** `Isar Ursprung · 97.6 km · starts at km 42.3`. */
