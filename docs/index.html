@@ -413,7 +413,8 @@
               On a real road you orient yourself by junctions, lights and signs. Routes with
               imported surroundings now show them: side roads with their name plates, traffic
               lights, zebra crossings, level crossings, roundabout signs, and town signs where you
-              enter a place and leave it again.
+              enter a place and leave it again. What stands behind a house stays hidden until the
+              road opens, and name plates and labels keep out of each other's way.
             </p>
             <figure class="hero-shot">
               <picture>
@@ -425,7 +426,7 @@
                   class="shot"
                   src="assets/site/landmarks-light.webp"
                   width="1280"
-                  height="638"
+                  height="671"
                   loading="lazy"
                   decoding="async"
                   alt="Riding through a village on an imported route: a green traffic light with a stop line just ahead, a side road leaving to the right with a small name plate ‘Mühlweg’, and simple shaded houses on both sides."
@@ -434,6 +435,36 @@
               <figcaption>
                 A junction with a traffic light and a side road. The village is made up, for
                 testing.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Turning off for real</h3>
+              <p>
+                Where your route turns off at a junction, the road runs straight up to it, turns,
+                and you lean into the corner; the road you did not take stays in sight. At a
+                roundabout you ride round to your exit. Only the picture turns: distance, gradient
+                and speed stay as they are. “Turn off at junctions” in Settings → Routes is on by
+                default; switched off, the corner is a rounded bend again.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/junction-turn-dark.webp"
+                />
+                <img
+                  class="shot"
+                  src="assets/site/junction-turn-light.webp"
+                  width="1280"
+                  height="423"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Three moments of a right turn: the rider heads straight for a junction with a green traffic light and the road sign ‘L 9’; leans into the corner in the middle of the junction; and comes out on a street lined with houses."
+                />
+              </picture>
+              <figcaption>
+                Straight up to the junction, round the corner, on down the street.
               </figcaption>
             </figure>
             <div class="feature-text">
@@ -489,15 +520,15 @@
                   height="512"
                   loading="lazy"
                   decoding="async"
-                  alt="Two views of the road: a yellow town sign ‘Kleinmoos’ ahead, with houses and a traffic light behind it, and later a white sign with the name Kleinmoos struck through in red."
+                  alt="Two views of the road: a yellow town sign ‘Kleinmoos’ ahead, with houses behind it, and later a white sign with the name Kleinmoos struck through in red."
                 />
               </picture>
             </div>
 
             <p class="note">
               <strong>Status:</strong> tested only with a made-up map and fake servers. Which
-              junctions are drawn and where a town sign stands has not been tried with real map data
-              yet.
+              junctions are drawn, where the road turns off and where a town sign stands has not
+              been tried with real map data yet.
             </p>
             <p class="links">
               <a
@@ -1092,9 +1123,9 @@
               local server; loading from the real public map server has not been tried yet.
             </li>
             <li class="open">
-              The background import, junctions, traffic lights and town signs: tested with a made-up
-              map and fake servers only. The two fallback map servers are unverified, and the rules
-              behind the landmarks have never seen real map data.
+              The background import, junctions and the turns at them, traffic lights and town signs:
+              tested with a made-up map and fake servers only. The two fallback map servers are
+              unverified, and the rules behind the landmarks have never seen real map data.
             </li>
             <li class="open">
               Sound cues: checked by measurement only — nobody has listened to them yet. Spoken
