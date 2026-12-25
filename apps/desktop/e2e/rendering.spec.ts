@@ -22,6 +22,12 @@ test.afterAll(async () => {
 
 const across = (a: ProbeBox, b: ProbeBox): number => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
 const down = (a: ProbeBox, b: ProbeBox): number => Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 const overlap = (a: ProbeBox, b: ProbeBox, px = 1): boolean => across(a, b) > px && down(a, b) > px;
 const name = (b: ProbeBox): string => `${b.kind} ${b.id}`;
 const FACES = new Set(['light', 'warning', 'town', 'grade', 'street', 'sight', 'name']);
@@ -335,6 +341,9 @@ test('simulated groups: beside or in line, never through the rider or each other
         boxes.forEach((b, i) => {
           if (b.kind !== 'group') return;
           if (i > own) wrong.push(`${where}: over the own rider`);
+          // Whoever is that close to the lens is gone.
+          if (b.y1 - b.y0 > 1.35 * (boxes[own]!.y1 - boxes[own]!.y0))
+            wrong.push(`${where}: a giant beside the rider`);
           // Level with the rider means beside them.
           if (Math.abs(b.depth - boxes[own]!.depth) < 1.2 && overlap(b, boxes[own]!, 4))
             wrong.push(`${where}: runs into the rider`);
@@ -365,6 +374,104 @@ test('simulated groups: beside or in line, never through the rider or each other
   expect(wrong).toEqual([]);
   for (const picture of ['passing', 'in', 'dropped', 'far', 'catching'])
     expect(labelled, picture).toContain(picture);
+  expect(stage.errors).toEqual([]);
+});
+
+test('simulated groups in the side view: opaque, behind the rider, no card or label on a head', async () => {
+  test.setTimeout(240_000);
+  await stage.main.getByTestId('scene-view-side').click();
+  await expect(scene()).toHaveAttribute('data-view', 'side');
+  const wrong: string[] = [];
+  const ghostLive = {
+    status: 'racing',
+    label: 'Last ride',
+    gapM: -9,
+    gapS: -1.1,
+    aheadM: 9,
+    speedMps: 8,
+    ghostDone: false,
+    note: null,
+    splits: [],
+  };
+  let shots = 0;
+  const normal = await stage.main.evaluate(() => [innerWidth, innerHeight]);
+  let time = 1_000_000;
+  try {
+    for (const size of [normal, [1500, 1000]]) {
+      await stage.size(size[0]!, size[1]!);
+      for (const gradePercent of [-8, -3, 0, 1.1, 1.6, 4, 9])
+        for (const withGhost of [false, true])
+          for (const picture of GROUP_PICTURES) {
+            if (picture === 'asked' && gradePercent >= 4) continue; // never asked there
+            const where = `${size[0]}: ${picture} at ${gradePercent} %${withGhost ? ' with ghost' : ''}`;
+            const shot = {
+              at: stage.places.meadows!.fromM + 60,
+              live: {
+                group: null,
+                ghost: withGhost ? ghostLive : null,
+                ride: { gradePercent },
+                ...groupLive('touring', picture),
+              },
+            };
+            await stage.show({ ...shot, timeMs: (time += 60_000) });
+            await expect(scene()).toHaveAttribute('data-grade', gradePercent.toFixed(1));
+            shots++;
+            const boxes = await stage.boxes();
+            const own = boxes.findIndex((b) => b.layer === 'rider');
+            const riders = boxes.filter((b) => b.kind === 'group');
+            if (boxes.some((b, i) => b.kind === 'group' && i > own))
+              wrong.push(`${where}: over the own rider`);
+            if (riders.some((r) => r.alpha < 1)) wrong.push(`${where}: see-through`);
+            const label = boxes.find((b) => b.kind === 'grade')!;
+            for (const r of [...riders, boxes[own]!])
+              if (overlap(r, label, 0)) wrong.push(`${where}: the gradient on a rider`);
+            const overlays = await stage.main.evaluate(() => {
+              const root = document.querySelector('[data-testid="ride-scene"]')!;
+              const o = root.querySelector('canvas')!.getBoundingClientRect();
+              const pick = '.grp-card, .draft-chip, .ghost-chip, .scene-switch, .scene-attribution';
+              return [...root.querySelectorAll<HTMLElement>(pick)].map((e) => {
+                const r = e.getBoundingClientRect();
+                return {
+                  id: e.className.split(' ').at(-2) ?? e.className,
+                  card: e.matches('.grp-card'),
+                  x0: r.x - o.x,
+                  x1: r.right - o.x,
+                  y0: r.y - o.y,
+                  y1: r.bottom - o.y,
+                };
+              });
+            });
+            const card = overlays.find((o) => o.card);
+            const hit = (a: Rect, b: Rect): boolean =>
+              Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2 &&
+              Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 2;
+            overlays.forEach((a, i) => {
+              if (hit(a, label)) wrong.push(`${where}: ${a.id} on the gradient`);
+              for (const b of overlays.slice(i + 1))
+                if (hit(a, b)) wrong.push(`${where}: ${a.id} on ${b.id}`);
+            });
+            if (!card) continue;
+            if (hit(card, boxes[own]!)) wrong.push(`${where}: the card on the own rider`);
+            for (const r of riders) {
+              const h = r.y1 - r.y0;
+              const mid = (r.x0 + r.x1) / 2;
+              // Head and shoulders, in front of the saddle.
+              const head = {
+                x0: mid - 0.05 * h,
+                x1: mid + 0.22 * h,
+                y0: r.y0,
+                y1: r.y0 + 0.25 * h,
+              };
+              if (hit(card, head)) wrong.push(`${where}: the card on a head`);
+            }
+          }
+    }
+  } finally {
+    await stage.size(normal[0]!, normal[1]!);
+    await stage.main.getByTestId('scene-view-road').click();
+  }
+  expect(wrong).toEqual([]);
+  expect(shots).toBeGreaterThan(200);
   expect(stage.errors).toEqual([]);
 });
 

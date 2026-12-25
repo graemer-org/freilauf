@@ -59,7 +59,15 @@ export function GroupCard({
         <GroupGlyph size={g.riders.length} />
       </span>
       <span className="ev-text">
-        <strong className="ev-title">{card.title}</strong>
+        <strong className="ev-title">
+          {asked ? (
+            <>
+              Your turn<span className="grp-long"> at the front</span>?
+            </>
+          ) : (
+            card.title
+          )}
+        </strong>
         <span className="ev-line">{card.line}</span>
         {asked && (
           <span className="grp-answers">

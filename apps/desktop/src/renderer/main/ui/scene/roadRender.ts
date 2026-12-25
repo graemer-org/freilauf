@@ -296,6 +296,7 @@ interface FogColours {
   coverLive: FogColours['cover'];
   crops: string[][];
   bodies: { body: string[]; shade: string[]; roof: string[] }[];
+  skins: string[][];
 }
 
 interface RiderColours {
@@ -315,6 +316,12 @@ export function gradeWord(g: number): string {
   if (Math.abs(g) < 1) return 'Flat';
   return formatGrade(Math.round(g)).replace('.0 %', ' %');
 }
+
+/**
+ * Riders of a simulated group come into the picture level with the own rider, and are gone (first)
+ * or all there (second) at these gaps (m): nobody grows larger than the rider next to them.
+ */
+const NEAR_GAP_M = [-0.7, -0.3] as const;
 
 /** Which crop a field bears: by where it begins, so that it stays the same. */
 const cropOf = (s: { fromM: number; side: number }, n: number): number =>
@@ -525,6 +532,7 @@ export class RoadRenderer {
         shade: level(css(mix(rgb(c), p.dark ? surface : ink, 0.22)), 0.75),
         roof: level(css(mix(rgb(c), p.dark ? ink : surface, 0.18)), 0.75),
       })),
+      skins: p.skins.map((c) => level(c, 0.7)),
       water: level(p.waterSurface),
       waterLine: level(p.waterLine),
       townSign: level(p.townSign, 0.5),
@@ -2853,7 +2861,7 @@ export class RoadRenderer {
     let label: { x: number; headY: number; depth: number } | null = null;
     let top = Infinity;
     for (const r of g.riders) {
-      if (r.gapM > ROADSIDE_FAR_M || r.gapM < -3) continue;
+      if (r.gapM > ROADSIDE_FAR_M || r.gapM <= NEAR_GAP_M[0]) continue;
       const lat = ROAD.riderBaseM + drawnSideM(r.sideM);
       const beside = Math.abs(lat - f.riderX);
       if (r.gapM < 1.5 && beside < 0.8) continue;
@@ -2861,12 +2869,13 @@ export class RoadRenderer {
       if (k === 0) continue;
       const { x, y, depth } = this.a;
       const ppm = this.vp.focalPx / depth;
-      const headY = y - 1.62 * ppm;
+      const tall = ppm * r.size;
+      const headY = y - 1.62 * tall;
       if (x < -ppm || x > this.w + ppm || strip.hiddenAt(k, headY, depth)) continue;
       const box: Box = { x0: x - 0.45 * ppm, x1: x + 0.45 * ppm, y0: headY, y1: y };
       const alpha =
         g.alpha *
-        ramp(r.gapM, -2.4, -1.2) *
+        ramp(r.gapM, NEAR_GAP_M[0], NEAR_GAP_M[1]) *
         (r.gapM < 1.5
           ? this.clearOfRider({ ...box, x0: x - 0.32 * ppm, x1: x + 0.32 * ppm }, depth)
           : 1);
@@ -2879,8 +2888,8 @@ export class RoadRenderer {
         frame: grey,
         frameFar: grey,
         shorts: fog.live.tyre[level]!,
-        skin: fog.live.hide[level]!,
-        helmet: coat.shade[level]!,
+        skin: fog.skins[r.skin]![level]!,
+        helmet: r.helmet === r.jersey ? coat.shade[level]! : fog.bodies[r.helmet]!.body[level]!,
         shoe: grey,
         jersey: coat.body[level]!,
         jerseyShade: coat.shade[level]!,
@@ -2890,11 +2899,11 @@ export class RoadRenderer {
         ctx.globalAlpha = alpha;
         this.clipped(k, depth, y, headY, () => {
           if (strip.turned && Math.abs(across) > 0.55)
-            this.riderFromSide(x, y, ppm, across, r.crank, colours);
-          else this.riderFromBehind(x, y, ppm, 0, r.crank, 0, 0, colours, false);
+            this.riderFromSide(x, y, tall, across, r.crank, colours);
+          else this.riderFromBehind(x, y, tall, 0, r.crank, 0, 0, colours, false);
         });
         ctx.globalAlpha = 1;
-        this.note('standing', 'group', g.kind, box, depth);
+        this.note('standing', 'group', g.kind, box, depth, alpha);
       });
       // Over the front rider, and clear of the heads behind them.
       if (r.gapM > 2 && alpha > 0.5) {

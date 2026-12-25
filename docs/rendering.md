@@ -124,8 +124,15 @@ of their own:
 - Slower riders are overtaken as on a real road: they keep right within the edge line, and the rider
   swings out until 1.35 m are between them, wherever they steer (`drawnSideM`, `swingOutM`). Only the
   picture moves; the draft goes by the real distance.
-- In the side view everyone beside the rider is on the far lane. Close by it is true to scale; a group
-  further off waits at the edge (`sidePlaces`).
+- **Never see-through beside the rider**: that is how the ghost looks. In the road view a rider comes up
+  within the last 0.7 m behind the own rider and is all there 0.3 m behind, so nobody close to the lens is
+  drawn (`NEAR_GAP_M`). In the side view they ride in and out of the picture instead (`rideOutM`).
+- A chain gang shares a club jersey; helmets, skins and heights differ (`looksOf`).
+- In the side view everyone beside the rider is on the far lane, and the own rider is drawn after all of
+  them. Close by it is true to scale; a group further off waits at the edge (`sidePlaces`).
+- The side view's card is one low row over the heads. Where the road climbs, the group ahead gets up
+  there, and the card goes under the road (`climbsInView`), unless a power-up is in that corner. The
+  gradient is on the near verge under the own rider, where nobody rides.
 
 ## Adding something
 

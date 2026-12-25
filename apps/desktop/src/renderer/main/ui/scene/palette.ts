@@ -164,6 +164,11 @@ export interface ScenePalette {
   rock: string;
   rockSide: string;
   bodies: [string, string, string, string];
+  /** The riders of simulated groups: skins, and in the side view their bikes and shorts. */
+  skins: [string, string, string];
+  groupBike: string;
+  groupBikeFar: string;
+  groupShorts: string;
   glass: string;
   beam: string;
   sheep: string;
@@ -342,6 +347,14 @@ function sceneryTones(surface: Rgb, ink: Rgb, water: Rgb, mud: Rgb, dark: boolea
       { r: 150, g: 154, b: 158, a: 1 },
       { r: 84, g: 116, b: 98, a: 1 },
     ].map((c) => css(mix(c, surface, dark ? 0.24 : 0.22))) as [string, string, string, string],
+    skins: [
+      css(mix(mix(surface, mud, dark ? 0.7 : 0.75), ink, 0.08)),
+      css(mix({ r: 214, g: 170, b: 138, a: 1 }, surface, dark ? 0.28 : 0.14)),
+      css(mix({ r: 104, g: 72, b: 52, a: 1 }, surface, dark ? 0.12 : 0.16)),
+    ] as [string, string, string],
+    groupBike: css(tone(dark ? 0.52 : 0.56)),
+    groupBikeFar: css(tone(dark ? 0.38 : 0.42)),
+    groupShorts: css(tone(dark ? 0.44 : 0.7)),
     glass: css(mix(tone(dark ? 0.12 : 0.62), water, dark ? 0.1 : 0.14)),
     beam: css({ r: 255, g: 238, b: 190, a: 1 }),
     sheep: css(dark ? tone(0.62) : mix(surface, mud, 0.09)),

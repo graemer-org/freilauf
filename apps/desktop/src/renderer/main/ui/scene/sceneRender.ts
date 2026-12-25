@@ -15,7 +15,7 @@ import {
 } from '@freilauf/routes';
 import { css, mix, parseColor, type ScenePalette } from './palette';
 import { churchShape, churchTip, drawSight } from './detailDraw';
-import { type GroupSceneFrame, sidePlaces } from './groupScene';
+import { type GroupSceneFrame, rideOutM, sidePlaces } from './groupScene';
 import { roofOf } from './roadScenery';
 import type { ProbeBox } from './sceneProbe';
 import { AMOUNT, type LifeOptions, type LifePlan, type SightBuilding } from './sceneLife';
@@ -148,6 +148,9 @@ export function nameRows(names: readonly { x: number; w: number }[]): { i: numbe
   return out;
 }
 
+/** Where a simulated group rides that is beside the own rider: the middle of the far lane. */
+const GROUP_LANE = -1.1;
+
 export class SceneRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private w = 0;
@@ -162,6 +165,8 @@ export class SceneRenderer {
   private pal: ScenePalette | null = null;
   private local: Colours | null = null;
   private ghost: Colours | null = null;
+  /** Riders of a simulated group; jersey, helmet and skin are their own. */
+  private kit: Colours | null = null;
   private labelFont = '';
   private nameFont = '';
   private pillFont = '';
@@ -281,6 +286,16 @@ export class SceneRenderer {
       helmet: p.ghost,
       shoe: p.ghost,
     };
+    this.kit = {
+      ...this.ghost,
+      frame: p.groupBike,
+      frameFar: p.groupBikeFar,
+      tyre: p.groupBike,
+      spokes: p.groupBikeFar,
+      shorts: p.groupShorts,
+      shortsFar: p.groupBikeFar,
+      shoe: p.groupShorts,
+    };
     this.family = fontFamily || 'system-ui, sans-serif';
     this.fonts();
   }
@@ -345,8 +360,9 @@ export class SceneRenderer {
     const otherLat = -0.62;
     if (pu) this.teamCar(f, pu, slope, p);
     if (pu?.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, slope);
+    // A simulated group is always behind the own rider: on the far lane, or in line.
+    if (f.group) this.passingGroup(f, f.group, slope);
     if (localLat < otherLat) this.localRider(f, slope);
-    if (f.group) this.passingGroup(f, f.group, slope, otherLat);
     this.others(f, slope, otherLat);
     if (pu) this.boostAura(f, pu, slope, p);
     if (localLat >= otherLat) this.localRider(f, slope);
@@ -937,15 +953,19 @@ export class SceneRenderer {
 
   private gradeLabel(grade: number, slope: number, p: ScenePalette): void {
     const ctx = this.ctx;
-    const x = this.riderX + Math.min(this.w * 0.36, this.px * 2.6);
-    const y = this.roadY(x, slope) - this.halfDepth * 1.85;
+    // On the near verge under the own rider: nobody rides there, whatever the slope.
+    const x = this.riderX;
+    const size = Number.parseFloat(this.labelFont.split(' ')[1] ?? '14');
+    const y = this.roadY0 + this.halfDepth + size * 1.15;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-Math.atan(slope));
     ctx.font = this.labelFont;
-    ctx.textAlign = 'left';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     const text = formatGrade(grade);
+    const half = ctx.measureText(text).width / 2;
+    this.note('label', 'grade', text, { x0: x - half, x1: x + half, y0: y - size * 0.75, y1: y });
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = p.surface;
@@ -1530,25 +1550,29 @@ export class SceneRenderer {
     }
   }
 
-  /** The riders of a simulated group: beside the own rider on the far side, else in line. */
-  private passingGroup(f: SceneFrame, g: GroupSceneFrame, slope: number, farLat: number): void {
+  /**
+   * The riders of a simulated group: on the far lane beside the own rider, else in line. Never
+   * see-through, which is how the ghost looks: they ride into the picture and out of it.
+   */
+  private passingGroup(f: SceneFrame, g: GroupSceneFrame, slope: number): void {
     const ctx = this.ctx;
     const p = this.pal!;
     const perM = this.px * 0.95;
     const edge = (g.riders[0]?.gapM ?? 0) > 0 ? this.w - this.riderX : this.riderX;
-    const at = sidePlaces(g.riders, Math.max(1, (edge - this.px * 0.9) / perM));
+    const edgeM = Math.max(1, (edge - this.px * 0.9) / perM);
+    const at = sidePlaces(g.riders, edgeM);
     let label: { x: number; y: number } | null = null;
     // Far lane first, so that nobody in front is covered.
     const order = g.riders
-      .map((r, i) => ({ r, x: this.riderX + at[i]! * perM }))
+      .map((r, i) => ({ r, x: this.riderX + (at[i]! + rideOutM(r.gapM, g.alpha, edgeM)) * perM }))
       .sort((a, b) => Math.abs(b.r.sideM) - Math.abs(a.r.sideM));
     for (const { r, x } of order) {
       if (x < -this.px || x > this.w + this.px) continue;
-      const lat = farLat * Math.min(1, Math.abs(r.sideM));
-      const scale = this.place(x, lat, slope, this.tmp) * 0.96;
+      const lat = GROUP_LANE * Math.min(1, Math.abs(r.sideM));
+      const scale = this.place(x, lat, slope, this.tmp) * 0.96 * r.size;
       const body = p.bodies[r.jersey]!;
+      const skin = p.skins[r.skin]!;
       computePose(this.ghostPose, r.crank, 0, 0, Math.atan(slope));
-      ctx.globalAlpha = 0.95 * g.alpha;
       this.rider(
         this.tmp.x,
         this.tmp.y,
@@ -1558,16 +1582,17 @@ export class SceneRenderer {
         this.ghostPose,
         r.wheel,
         {
-          ...this.ghost!,
+          ...this.kit!,
           jersey: body,
           jerseyFar: body,
-          helmet: body,
+          helmet: p.bodies[r.helmet]!,
+          skin,
+          skinFar: skin,
         },
         false,
       );
-      ctx.globalAlpha = 1;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      const headY = this.tmp.y - 1.78 * this.px * scale;
+      const headY = this.tmp.y - 1.62 * this.px * scale;
       this.note('standing', 'group', g.kind, {
         x0: x - 0.8 * this.px,
         x1: x + 0.8 * this.px,
@@ -1575,7 +1600,7 @@ export class SceneRenderer {
         y1: this.tmp.y,
       });
       const inside = x > 0 && x < this.w;
-      if (inside && (!label || x > label.x)) label = { x, y: headY };
+      if (inside && (!label || x > label.x)) label = { x, y: headY - 0.14 * this.px };
     }
     // The card over the scene says the same: one of them is enough.
     if (!label || g.alpha <= 0.5 || f.groupCard) return;

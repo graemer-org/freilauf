@@ -14,8 +14,12 @@ export interface GroupSceneRider {
   sideM: number;
   crank: number;
   wheel: number;
-  /** Which of the jersey colours. */
+  /** Which of the jersey colours; the same for the helmet, and which of the skins. */
   jersey: number;
+  helmet: number;
+  skin: number;
+  /** Taller or smaller than the drawn figure. */
+  size: number;
 }
 
 export interface GroupSceneFrame {
@@ -39,6 +43,28 @@ export function jerseyOf(kind: GroupKind, tone: number, i: number): number {
   const first = Math.floor(tone * JERSEYS.length);
   return JERSEYS[(first + (kind === 'chainGang' ? 0 : i)) % JERSEYS.length]!;
 }
+
+/**
+ * Who they are, so that nobody is another's double: a skin, a height, and in a chain gang, where
+ * the club's jersey is the same for all, a helmet of their own.
+ */
+export function looksOf(
+  kind: GroupKind,
+  tone: number,
+  i: number,
+): Pick<GroupSceneRider, 'jersey' | 'helmet' | 'skin' | 'size'> {
+  const jersey = jerseyOf(kind, tone, i);
+  const at = i + Math.floor(tone * 7);
+  return {
+    jersey,
+    helmet: kind === 'chainGang' ? HELMETS[at % HELMETS.length]! : jersey,
+    skin: SKINS[at % SKINS.length]!,
+    size: SIZES[at % SIZES.length]!,
+  };
+}
+const HELMETS = [2, 1, 0, 3] as const;
+const SKINS = [0, 1, 0, 2, 1] as const;
+const SIZES = [1, 0.94, 1.03, 0.97, 0.92, 1.01] as const;
 
 export const groupLabel = (kind: GroupKind): string => `${GROUP_LABEL[kind]} (simulated)`;
 
@@ -78,7 +104,7 @@ export class GroupSceneState {
           sideM: was ? was.sideM + (r.sideM - was.sideM) * share : r.sideM,
           crank: integrateAngle(was?.crank ?? i * 2.1, -crankRate(84 + ((i * 5) % 9)), step),
           wheel: integrateAngle(was?.wheel ?? 0, wheelRate(g.speedMps), step),
-          jersey: jerseyOf(g.kind, g.tone, i),
+          ...looksOf(g.kind, g.tone, i),
         };
       }),
     };
@@ -113,6 +139,19 @@ export function swingOutM(g: GroupSceneFrame | null, offsetM: number): number {
 /** What makes a frame of a group another picture when motion is reduced. */
 export const groupKey = (g: GroupSceneFrame | null): string =>
   g ? `${g.seq}|${g.alpha.toFixed(1)}|${g.riders.map((r) => r.gapM.toFixed(1)).join()}` : '';
+
+/** Side view: whoever fades rides out of the picture instead, metres further on; opaque all the way. */
+export function rideOutM(gapM: number, alpha: number, edgeM: number): number {
+  const out = 1 - Math.max(0, Math.min(1, alpha));
+  return (gapM < 0 ? -1 : 1) * out * out * (edgeM + 3);
+}
+
+/**
+ * The side view's road climbs to the right, so far that the group ahead gets to where the card is
+ * (then there is room under the road): from 1.2 %, until it is below 0.8 %.
+ */
+export const climbsInView = (gradePercent: number, was: boolean): boolean =>
+  gradePercent > (was ? 0.8 : 1.2);
 
 /**
  * Side view: metres right of the own rider (as drawn, at the rider's scale) for each rider of

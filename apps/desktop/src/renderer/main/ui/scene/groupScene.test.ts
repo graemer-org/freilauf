@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PassingGroupLive } from '../../../../shared/drafting';
 import {
+  climbsInView,
   drawnSideM,
   GroupSceneState,
   groupLabel,
   jerseyOf,
+  looksOf,
+  rideOutM,
   sidePlaces,
   swingOutM,
 } from './groupScene';
@@ -58,6 +61,37 @@ describe('a simulated group between two samples', () => {
     expect(groupLabel('pair')).toBe('Two riders (simulated)');
     expect(new Set([0, 1, 2, 3].map((i) => jerseyOf('chainGang', 0.5, i))).size).toBe(1);
     expect(new Set([0, 1, 2].map((i) => jerseyOf('touring', 0.99, i)))).toEqual(new Set([0, 1, 3]));
+  });
+});
+
+describe('who they are', () => {
+  it('a chain gang shares the jersey, but no two next to each other look the same', () => {
+    for (const kind of ['chainGang', 'touring', 'pair'] as const)
+      for (const tone of [0, 0.3, 0.7, 0.99]) {
+        const all = Array.from({ length: 7 }, (_, i) => looksOf(kind, tone, i));
+        if (kind === 'chainGang') expect(new Set(all.map((l) => l.jersey)).size).toBe(1);
+        all.slice(1).forEach((l, i) => {
+          expect(l.size).not.toBe(all[i]!.size);
+          expect(l.helmet).not.toBe(all[i]!.helmet);
+        });
+        expect(new Set(all.map((l) => l.skin)).size).toBeGreaterThan(1);
+        for (const l of all) expect(Math.abs(l.size - 1)).toBeLessThan(0.1);
+      }
+  });
+});
+
+describe('side view: in and out of the picture', () => {
+  it('whoever fades rides out ahead or behind; the others are where they are', () => {
+    expect(rideOutM(5, 1, 3)).toBeCloseTo(0, 9);
+    expect(rideOutM(5, 0, 3)).toBe(6);
+    expect(rideOutM(-5, 0, 3)).toBe(-6);
+  });
+  it('the card changes its place on a climb, and does not flicker between the two', () => {
+    expect(climbsInView(0, false)).toBe(false);
+    expect(climbsInView(1.3, false)).toBe(true);
+    expect(climbsInView(1, true)).toBe(true);
+    expect(climbsInView(1, false)).toBe(false);
+    expect(climbsInView(-6, true)).toBe(false);
   });
 });
 

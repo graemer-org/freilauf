@@ -334,6 +334,21 @@ export function tourShots(p: Stage['places']): Record<string, TourShot> {
         [`groups-side-${g}`, { at: open, view: 'side', live: groupLive('touring', g) }],
       ]),
     ),
+    'groups-side-climb': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: 6 }, ...groupLive('chainGang', 'passing') },
+    },
+    'groups-side-climb-asked': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: 2.5 }, ...groupLive('touring', 'asked') },
+    },
+    'groups-side-descent': {
+      at: open,
+      view: 'side',
+      live: { ride: { gradePercent: -5 }, ...groupLive('chainGang', 'in') },
+    },
     'groups-pair': { at: village, live: groupLive('pair', 'in') },
     'groups-strong': { at: village, live: groupLive('strongRider', 'passing') },
     'groups-chain': { at: open, live: groupLive('chainGang', 'passing') },
