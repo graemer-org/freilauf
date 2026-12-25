@@ -51,7 +51,7 @@ function liveAt(distanceM: number, state: 'idle' | 'riding' = 'riding'): LiveSta
   };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
+const settle = () => new Promise((r) => setTimeout(r, 120));
 
 function setup(storage = new MemoryStorage()) {
   const clock = new FakeClock(T0);

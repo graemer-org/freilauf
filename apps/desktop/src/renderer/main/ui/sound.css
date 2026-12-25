@@ -1,0 +1,74 @@
+/* ───────── sound cues (docs/sound.md) ───────── */
+
+.sound-cues {
+  padding: 0 var(--s-4) var(--s-3);
+}
+
+.sound-cues > summary {
+  width: fit-content;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.sound-cues > .btn {
+  margin-top: var(--s-3);
+}
+
+.sound-cue-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--s-1);
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sound-cue {
+  appearance: none;
+  display: flex;
+  gap: var(--s-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--s-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sound-cue:hover {
+  background: var(--fill);
+}
+
+.sound-cue.is-playing {
+  background: var(--accent-soft);
+}
+
+.sound-cue-mark {
+  color: var(--text-2);
+  font-size: 0.7em;
+  line-height: 2;
+}
+
+.sound-cue.is-playing .sound-cue-mark {
+  color: var(--accent);
+}
+
+.sound-cue strong,
+.sound-cue .hint {
+  display: block;
+}
+
+.sound-voice {
+  gap: var(--s-2);
+}
+
+.sound-voice > select {
+  flex: 1;
+  min-width: 0;
+}

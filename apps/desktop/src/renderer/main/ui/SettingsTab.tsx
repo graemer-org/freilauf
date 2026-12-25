@@ -12,6 +12,7 @@ import { RiderEnergyFields } from './EnergyUi';
 import { NumberField, RangeField, TextField, Toggle } from './fields';
 import { PowerUpSettings } from './PowerUpSettings';
 import { RideSettings } from './RideSettings';
+import { SoundSettings } from './SoundSettings';
 import { statLabel } from './format';
 import { useApp, useAppState } from './hooks';
 import { routeDifficultyOf, setRouteDifficulty } from './routesApi';
@@ -270,6 +271,8 @@ export function SettingsTab({ onOpenFtpTests }: { onOpenFtpTests?: () => void })
       </section>
 
       <RideSettings />
+
+      <SoundSettings />
 
       <section className="settings-section" aria-labelledby="set-overlay">
         <h2 id="set-overlay" className="section-title section-head">

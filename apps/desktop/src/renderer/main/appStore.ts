@@ -114,6 +114,7 @@ import type { ChalkWriteResult, CompanionNetwork, CompanionView } from './compan
 import { routeCatalogue, type ChalkRow } from '../core/chalk';
 import { companyNames } from '../core/wrap/recap';
 import { WrapService } from './wrapService';
+import { SoundService } from './soundService';
 import type {
   ChalkStyle,
   CheerKind,
@@ -267,6 +268,8 @@ export interface AppState {
   companion?: CompanionView;
   /** The public "Riding now" board (ADR 0016): switches, who rides now, this ride on it. */
   board?: BoardView;
+  /** The quick mute (M) is on; not stored (docs/sound.md). */
+  soundMuted?: boolean;
 }
 
 /** What the start screen offers and the next ride races as a ghost. */
@@ -514,6 +517,8 @@ export class App {
   readonly store: StoreApi<AppState>;
   readonly #companion: CompanionService;
   readonly #board: BoardService;
+  /** Sound cues (docs/sound.md); other features call `sound.playCue(name)`. */
+  readonly sound: SoundService;
   static #initialState = (
     community: CommunityView,
     companion: CompanionView,
@@ -656,6 +661,7 @@ export class App {
     this.store = createStore<AppState>(() =>
       App.#initialState(this.#community.view, this.#companion.view, this.#board.view),
     );
+    this.sound = new SoundService({ store: this.store, log: this.#logger.scope('sound') });
     this.#scenery = new SceneryService({
       api: api.scenery,
       log: this.#logger.scope('scenery'),
@@ -811,6 +817,7 @@ export class App {
     this.#community.dispose(); // withdraws its documents and writes pending changes
     this.#companion.dispose();
     this.#board.dispose();
+    this.sound.dispose();
     this.#group?.leave();
     this.#controller?.dispose();
     void this.#rig?.dispose();

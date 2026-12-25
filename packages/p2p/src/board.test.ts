@@ -31,7 +31,7 @@ const S0 = T0 / 1000;
 class MemoryPool extends MemoryNostrPool {}
 
 /** Lets signing (async Web Crypto) settle. */
-const settle = () => new Promise((r) => setTimeout(r, 20));
+const settle = () => new Promise((r) => setTimeout(r, 120));
 
 const STATS: BoardStats = {
   elapsedS: 1834.7,

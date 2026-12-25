@@ -169,7 +169,8 @@ it on, and pair the computer on the watch as a power meter, heart-rate sensor an
   distance, with the controls at the bottom. Pause and resume with the button or
   <kbd>Space</kbd>; shift with <kbd>↑</kbd> <kbd>↓</kbd> (or <kbd>+</kbd> <kbd>−</kbd>); change
   the gradient with <kbd>[</kbd> <kbd>]</kbd>; steer with <kbd>A</kbd> <kbd>D</kbd>; hold
-  <kbd>S</kbd> to brake. **Finish** saves the ride and shows the summary.
+  <kbd>S</kbd> to brake; <kbd>M</kbd> mutes the [sound cues](sound.md). **Finish** saves the ride
+  and shows the summary.
 - A quiet toolbar on top reaches what you need mid-ride without leaving it: the **device dots**
   (status and reconnect messages), **Group** (riders, invite, start together) and **Overlay**
   (its tiles and opacity). **‹ Start screen** goes back to the start screen while the ride keeps

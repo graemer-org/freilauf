@@ -235,7 +235,36 @@ export interface Settings {
   weather: WeatherSettings;
   /** "Fit to an episode" (docs/workouts.md): the last choices, offered again next time. */
   episode: EpisodeSettings;
+  /** Sound cues and spoken announcements (docs/sound.md). */
+  sound: SoundSettings;
 }
+
+export interface SoundSettings {
+  /** All cues and announcements (default on). */
+  enabled: boolean;
+  /** 0 … 1, the slider's position. */
+  volume: number;
+  /** Which cues play (all on by default); 'workout' includes the ride's start, pause and end. */
+  categories: {
+    workout: boolean;
+    powerUps: boolean;
+    ghost: boolean;
+    social: boolean;
+    devices: boolean;
+  };
+  /** Say workout changes aloud with a voice of this computer (default off). */
+  speech: boolean;
+  /** The chosen voice (its voiceURI); null = this computer's default English voice. */
+  voice: string | null;
+}
+
+export const DEFAULT_SOUND: SoundSettings = {
+  enabled: true,
+  volume: 0.6,
+  categories: { workout: true, powerUps: true, ghost: true, social: true, devices: true },
+  speech: false,
+  voice: null,
+};
 
 /** The last "Fit to an episode" choices. */
 export interface EpisodeSettings {
@@ -398,6 +427,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   weather: { archiveUrl: DEFAULT_WEATHER_ARCHIVE_URL, rideWithWind: {} },
   episode: DEFAULT_EPISODE,
+  sound: DEFAULT_SOUND,
 };
 
 /**

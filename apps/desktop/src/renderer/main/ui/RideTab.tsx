@@ -80,6 +80,11 @@ function useRideShortcuts(app: App): void {
           if (e.repeat || !app.store.getState().live?.workout?.episode) return;
           app.hardNow('keyboard');
           break;
+        case 'm':
+        case 'M':
+          if (e.repeat) return;
+          app.sound.toggleMute();
+          break;
         case 'Escape':
           // Cancels a countdown before the ride starts or resumes; otherwise not ours.
           if (!app.cancelCountdown()) return;
@@ -606,6 +611,8 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
   const powerUpsOn = useAppState((s) => s.settings?.powerUps?.enabled !== false);
   const episodeWorkout = useAppState((s) => s.live?.workout?.episode !== undefined);
   const rumble = useAppState((s) => s.live?.group?.mode === 'rumble');
+  const soundOn = useAppState((s) => s.settings?.sound?.enabled === true);
+  const muted = useAppState((s) => s.soundMuted === true);
   return (
     <>
       <div
@@ -673,6 +680,12 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
             <>
               {' '}
               · <kbd>H</kbd> hard now
+            </>
+          )}
+          {soundOn && (
+            <>
+              {' '}
+              · <kbd>M</kbd> {muted ? 'sound on' : 'mute'}
             </>
           )}
         </p>
