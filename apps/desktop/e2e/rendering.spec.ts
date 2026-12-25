@@ -6,6 +6,8 @@
  */
 import { expect, test } from '@playwright/test';
 import type { ProbeBox } from '../src/renderer/main/ui/scene/sceneProbe';
+import { RIDE_EVENT_KINDS } from '../src/shared/rideEvents';
+import { eventLive } from './eventLive';
 import { openStage, type Stage } from './sceneStage';
 
 let stage: Stage;
@@ -234,6 +236,79 @@ test('turning off at a junction: straight up to it, round, straight on; the sett
   await expect(el).not.toHaveAttribute('data-turns', '0');
 });
 
+test('quick events: in the order of depth, never on the rider, no names behind the card', async () => {
+  test.setTimeout(240_000);
+  const wrong: string[] = [];
+  const drawn = new Set<string>();
+  const sign = stage.places.village!.fromM;
+  // A straight, a bend and houses close by; the event at every distance and at several moments.
+  const spots = [stage.places.meadows!.fromM + 60, sign + 60, stage.places.hairpin!.fromM - 20];
+  for (const kind of RIDE_EVENT_KINDS)
+    for (const phase of ['announce', 'act', 'made', 'missed'] as const)
+      for (const at of spots)
+        for (const step of [0, 1, 2, 3]) {
+          const where = `${kind} ${phase} ${step} at ${at.toFixed(0)} m`;
+          const aheadM = { announce: 55, act: 30, made: 10, missed: 6 }[phase] - step * 4;
+          const base = eventLive(kind, phase) as { events: { active: { aheadM: number | null } } };
+          const over = {
+            ageS: step * 0.9,
+            progress: phase === 'made' ? 1 : phase === 'act' ? step / 3 : 0,
+            ...(base.events.active.aheadM === null ? {} : { aheadM }),
+          };
+          await stage.show({
+            at: kind === 'townSprint' ? sign - Math.max(1, aheadM) : at,
+            live: {
+              ...group(rider('b', 'Ben', 12), rider('c', 'Clara', 26)),
+              ...eventLive(kind, phase, over),
+            },
+          });
+          const boxes = await stage.boxes();
+          const own = boxes.findIndex((b) => b.layer === 'rider');
+          const canvas = (await scene().locator('canvas').first().boundingBox())!;
+          const c = (await stage.main.getByTestId('event-card').boundingBox())!;
+          const card = {
+            x0: c.x - canvas.x,
+            x1: c.x + c.width - canvas.x,
+            y0: c.y - canvas.y,
+            y1: c.y + c.height - canvas.y,
+          } as ProbeBox;
+          if (overlap(card, boxes[own]!)) wrong.push(`${where}: the card on the rider`);
+          boxes.forEach((b, i) => {
+            if (b.kind === 'event') {
+              drawn.add(`${kind} ${phase}`);
+              if (i > own) wrong.push(`${where}: over the own rider`);
+              // Level with the rider means beside them.
+              if (
+                b.layer === 'standing' &&
+                b.alpha > 0.05 &&
+                b.depth < boxes[own]!.depth + 0.5 &&
+                overlap(b, boxes[own]!, 3)
+              )
+                wrong.push(`${where}: runs into the rider`);
+            }
+            if (FACES.has(b.kind) && b.layer !== 'hidden' && b.alpha > 0.5 && overlap(b, card))
+              wrong.push(`${where}: ${name(b)} behind the card`);
+            for (const d of boxes.slice(i + 1))
+              if (
+                b.layer === 'standing' &&
+                d.layer === 'standing' &&
+                (b.kind === 'event' || d.kind === 'event') &&
+                b.kind !== 'building' &&
+                d.kind !== 'building' &&
+                d.depth > b.depth + 0.5 &&
+                overlap(b, d)
+              )
+                wrong.push(`${where}: ${name(d)} over the nearer ${name(b)}`);
+          });
+        }
+  expect(wrong).toEqual([]);
+  for (const what of ['dog act', 'tractor act', 'car made', 'cow act', 'crossing act'])
+    expect(drawn, what).toContain(what);
+  for (const what of ['pothole act', 'branch act', 'townSprint missed'])
+    expect(drawn, what).toContain(what);
+  expect(stage.errors).toEqual([]);
+});
+
 test('the overlays leave the rider and each other alone', async () => {
   const timer = { remainingS: 9, durationS: 20 };
   await stage.show({
@@ -241,6 +316,7 @@ test('the overlays leave the rider and each other alone', async () => {
     live: {
       ...group(rider('b', 'Ben', 18)),
       braking: 0.6,
+      ...eventLive('pothole', 'announce'),
       powerUps: {
         blocked: null,
         held: null,
@@ -274,7 +350,8 @@ test('the overlays leave the rider and each other alone', async () => {
   const found = await stage.main.evaluate(() => {
     const root = document.querySelector('[data-testid="ride-scene"]')!;
     const o = root.querySelector('canvas')!.getBoundingClientRect();
-    const pick = '.scene-switch, .rb-chip, .rb-item, .scene-attribution, .brake-cue';
+    const pick =
+      '.ev-card, .scene-brake, .scene-switch, .rb-chip, .rb-item, .scene-attribution, .brake-cue';
     return [...root.querySelectorAll<HTMLElement>(pick)].map((e) => {
       const r = e.getBoundingClientRect();
       const cut = [...e.querySelectorAll<HTMLElement>('*')].some(

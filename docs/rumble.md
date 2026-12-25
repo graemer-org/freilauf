@@ -114,6 +114,8 @@ about 24 m, a dropped chain about 22 m and a flat tyre about 27 m if you do not 
 where air matters little, the bottle, puddle and hornets cost much less; a flat or a dropped
 chain cost about as much there. A nudge, not a different race.
 
+A missed [quick event](events.md#in-freilauf-rumble) costs 8 m, unless you are protected.
+
 **Why the rain cape is pulled on when you use it** (and not worn passively): every item works
 the same way — you decide when; the cape around you tells everyone it is on, so a thrower can
 choose to wait; and a cape never quietly takes a slot away from you.

@@ -96,6 +96,10 @@ import type { GhostResult } from './ghost';
 import { GhostRace } from './ghost';
 import type { GhostTrace } from '@freilauf/session';
 import { RecapTally, buildRecap } from './wrap/recap';
+import type { EventsOff, RideEventsLive } from '../../shared/rideEvents';
+import { eventsOnByDefault } from '../../shared/rideEvents';
+import type { BestTimes, EventPlace } from './rideEvents';
+import { RideEvents, eventConfig, eventPlaces, eventSeed } from './rideEvents';
 
 /** A ghost to race on the selected route (docs/ghost.md). */
 export interface GhostSpec {
@@ -176,6 +180,8 @@ export interface RideControllerOptions {
    * chalk messages passed, company. Called once, just before the finished ride is saved.
    */
   rideRecap?: () => Pick<RecapExtras, 'cheers' | 'chalkPassed' | 'company'> | null;
+  /** Where the best time of each town-sign sprint is kept (docs/events.md); none: not kept. */
+  eventBests?: BestTimes | null;
   /** The computer's UTC offset (minutes east) at a time; default: the system time zone. */
   utcOffsetMin?: (ms: number) => number;
 }
@@ -194,6 +200,9 @@ export type StartRequest = 'counting' | 'started' | 'cancelled' | 'ignored';
 export type ShiftSource = 'ui' | 'keyboard' | `button:${string}` | (string & {});
 
 const AUTOSAVE_INTERVAL_MS = 30_000;
+
+/** Rumble: a missed quick event costs this much of the place in the race, about a second. */
+const MISSED_EVENT_LOSS_M = 8;
 
 /** Buttons that use the right item in a Rumble when set to "Use power-up". */
 const RIGHT_ITEM_BUTTONS: ReadonlySet<string> = new Set(['powerUpRight']);
@@ -290,6 +299,8 @@ export interface FinishedRide {
   } | null;
   /** The race against the ghost (never part of `ride`); null without a ghost. */
   ghost?: GhostResult | null;
+  /** Quick events of the ride (docs/events.md); null when none came. */
+  events?: { seen: number; made: number; bestStreak: number; points: number } | null;
 }
 
 const INVALID_REASONS: Record<string, string> = {
@@ -379,6 +390,15 @@ export class RideController {
   #windUsed = false;
   /** Felt wind last given to the shifter (m/s, after difficulty), and when. */
   #windSent: { mps: number; at: number } | null = null;
+  /** Quick events of the current ride (docs/events.md); null outside a ride. */
+  #events: RideEvents | null = null;
+  /** The rider's word for this ride; null: as the settings and the workout have it. */
+  #eventsRide: boolean | null = null;
+  #eventTuning: unknown = null;
+  /** What the last missed event cost in a Rumble (m). */
+  #eventCostM = 0;
+  /** The places on the route events can belong to, worked out once per surroundings. */
+  #eventPlaces: { of: SceneryModel | null; places: EventPlace[] } = { of: null, places: [] };
   /** Counters of the current ride for its recap block (docs/wrap.md). */
   #tally = new RecapTally();
 
@@ -849,6 +869,8 @@ export class RideController {
     route.sendNow = true;
     route.ramping = true;
     route.finishedLogged = false;
+    // An event belongs to the road it came up on.
+    this.#events?.withdraw();
     this.#log.info(`route jump to km ${round(to / 1000, 2)}`, {
       fromKm: round(from.distanceM / 1000, 2),
       toKm: round(to / 1000, 2),
@@ -1035,6 +1057,108 @@ export class RideController {
     this.#powerUpTuning = tuning ?? null;
   }
 
+  // ───────────── quick events (docs/events.md) ─────────────
+
+  /**
+   * Quick events for this ride (before it, or during it with E): on, off, or null for what the
+   * settings and the workout say. Over with the ride. Never on while they are off in Settings.
+   */
+  setEventsForRide(on: boolean | null): void {
+    if (on === this.#eventsRide) return;
+    this.#eventsRide = on;
+    this.#log.info(`quick events for this ride: ${on === null ? 'default' : on ? 'on' : 'off'}`);
+  }
+
+  /** Whether quick events are switched on for this (or the next) ride. */
+  get eventsOn(): boolean {
+    if ((this.#settings.events?.frequency ?? 'off') === 'off') return false;
+    return (
+      this.#eventsRide ?? eventsOnByDefault(this.#settings.events, this.#plan?.workout.id ?? null)
+    );
+  }
+
+  /** A press that dodges a pothole or a branch; false when there is nothing to dodge. */
+  dodgeEvent(source: ShiftSource = 'ui'): boolean {
+    const dodged = this.#events?.dodge() ?? false;
+    if (dodged) this.#log.info(`quick event dodged (${source})`, { source });
+    return dodged;
+  }
+
+  /** Timing and kinds of the quick events (tests, simulation mode); null for the defaults. */
+  setEventTuning(tuning: unknown): void {
+    this.#eventTuning = tuning ?? null;
+  }
+
+  #eventConfig() {
+    const frequency = this.#settings.events?.frequency ?? 'off';
+    return eventConfig(frequency === 'off' ? 'normal' : frequency, this.#eventTuning);
+  }
+
+  #eventsOff(workout: WorkoutLive | null): EventsOff | null {
+    if ((this.#settings.events?.frequency ?? 'off') === 'off') return 'settings';
+    if (this.#plan?.ftpTest) return 'test';
+    const structured = workout !== null && !workout.finished;
+    if (!this.eventsOn) return structured ? 'workout' : 'ride';
+    if (this.#ergActive || (structured && workout.mode === 'erg')) return 'interval';
+    return null;
+  }
+
+  /** Only reads the ride; the one thing it may touch is the race of a Rumble (missed events). */
+  #driveEvents(
+    ride: RideSnapshot,
+    workout: WorkoutLive | null,
+    route: RoutePosition | null,
+    steering: number,
+    powerUps: PowerUpLive | null,
+  ): RideEventsLive | null {
+    const events = this.#events;
+    if (!events || ride.state === 'idle') return null;
+    const track = this.#route?.track;
+    const model = this.#windShelter;
+    if (this.#eventPlaces.of !== model)
+      this.#eventPlaces = { of: model, places: eventPlaces(model) };
+    events.setConfig(this.#eventConfig());
+    if (Math.abs(steering) > 0.5) this.dodgeEvent('steering');
+    const free = workout?.started && !workout.finished && workout.mode === 'free';
+    const news = events.update({
+      riding: ride.state === 'riding',
+      elapsedS: ride.elapsedS,
+      distanceM: ride.distanceM,
+      speedMps: ride.speedMps,
+      powerW: ride.powerW,
+      cadenceRpm: ride.cadenceRpm,
+      gradePercent: ride.gradePercent,
+      ftpW: this.#settings.rider.ftpW,
+      route:
+        track && route
+          ? { distanceM: route.distanceM, lengthM: track.totalDistanceM, loop: track.loop }
+          : null,
+      places: model ? this.#eventPlaces.places : null,
+      off: this.#eventsOff(workout),
+      section: free
+        ? { elapsedS: workout.segmentElapsedS, remainingS: workout.segmentRemainingS }
+        : null,
+      busy:
+        this.#countdown !== null ||
+        !!powerUps?.challenge ||
+        !!powerUps?.rumble?.hit ||
+        !!powerUps?.rumble?.terrain,
+    });
+    for (const n of news) {
+      this.#log.info(`quick event ${n.type}: ${n.kind}`, {
+        ...('target' in n && n.target !== null ? { target: n.target } : {}),
+      });
+      if (n.type === 'missed')
+        // Protected, or not racing: then it costs nothing either.
+        this.#eventCostM =
+          this.#rumble && this.#powerUps?.loseMetres(MISSED_EVENT_LOSS_M) ? MISSED_EVENT_LOSS_M : 0;
+    }
+    return {
+      ...events.toLive(this.eventsOn),
+      ...(this.#eventCostM > 0 ? { missCostM: this.#eventCostM } : {}),
+    };
+  }
+
   /** The rules this rider sends as the host of a group ride; null as a guest or alone. */
   setGroupRules(rules: GroupRules | null): void {
     this.#hostRules = rules;
@@ -1211,6 +1335,12 @@ export class RideController {
       }
       this.#session.start();
       this.#powerUps = this.#newPowerUps();
+      this.#events = new RideEvents({
+        seed: eventSeed(this.#session.id),
+        config: this.#eventConfig(),
+        bests: this.#options.eventBests ?? null,
+        routeId: route ? routeBaseId(route.track.id) : null,
+      });
       this.#lastAutosaveAt = this.#now();
       if (this.#plan) {
         this.#plan.runner = new WorkoutRunner(this.#plan.workout, {
@@ -1241,6 +1371,10 @@ export class RideController {
     const plan = this.#plan;
     const powerUps = this.#powerUps?.toLive() ?? null;
     this.#powerUps = null;
+    const events = this.#events;
+    this.#events = null;
+    this.#eventCostM = 0;
+    this.#eventsRide = null;
     const ghost = this.#ghost?.race.result() ?? null;
     const routeName = this.#route?.track.name ?? null;
     if (this.#ghost && this.#route) {
@@ -1285,11 +1419,20 @@ export class RideController {
       });
     }
     if (ride.samples.length < MIN_RIDE_SAMPLES) return null;
-    ride.recap = this.#recapOf(ride, { plan, powerUps, ghost, routeName });
+    ride.recap = this.#recapOf(ride, { plan, powerUps, ghost, routeName, events });
     await this.#options.saveRide(ride, true);
     return {
       ride,
       ghost,
+      events:
+        events && events.seen > 0
+          ? {
+              seen: events.seen,
+              made: events.made,
+              bestStreak: events.bestStreak,
+              points: events.points,
+            }
+          : null,
       ftpTest: plan?.ftpTest ? this.#evaluateFtpTest(plan.ftpTest, ride) : null,
       powerUps: powerUps
         ? {
@@ -1316,6 +1459,7 @@ export class RideController {
       powerUps: PowerUpLive | null;
       ghost: GhostResult | null;
       routeName: string | null;
+      events: RideEvents | null;
     },
   ): RideRecap {
     let extras: ReturnType<NonNullable<RideControllerOptions['rideRecap']>> = null;
@@ -1340,6 +1484,14 @@ export class RideController {
             picked: at.powerUps.picked,
             used: at.powerUps.used,
             rumble: at.powerUps.rumble !== undefined,
+          }
+        : null,
+      events: at.events
+        ? {
+            seen: at.events.seen,
+            made: at.events.made,
+            bestStreak: at.events.bestStreak,
+            kinds: Object.fromEntries([...at.events.kinds].map(([k, n]) => [k, n.made])),
           }
         : null,
       tally: this.#tally,
@@ -1405,6 +1557,7 @@ export class RideController {
     };
     this.#drivePuddles();
     const powerUps = this.#withTargets(driven);
+    const events = this.#driveEvents(ride, workout, routePosition, steering, powerUps);
     this.#group?.setLocalState({
       name: this.#settings.rider.name,
       distanceM: ride.distanceM,
@@ -1454,6 +1607,7 @@ export class RideController {
       braking,
       ...(this.#route ? { route: routePosition, routeControl: this.#routeControl() } : {}),
       ...(powerUps ? { powerUps } : {}),
+      ...(events ? { events } : {}),
       ...(ride.state !== 'idle' ? { energy: liveEnergy(this.#session.energy()) } : {}),
       ...(this.#ghost && this.#route ? { ghost: this.#driveGhost(ride) } : {}),
       ...(wind ? { wind } : {}),
@@ -1723,6 +1877,9 @@ export class RideController {
     }
     if (!event.pressed) return;
     const source = `button:${event.button}` as const;
+    // Any button dodges what lies on the road. It still does its own job, except that an item
+    // is not used up by a rider who only wanted to get out of the way.
+    if (action !== 'startPause' && this.dodgeEvent(source) && action === 'usePowerUp') return;
     switch (action) {
       case 'shiftUp':
         return this.shift(1, source);

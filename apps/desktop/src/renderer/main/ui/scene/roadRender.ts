@@ -69,6 +69,30 @@ import {
 } from './roadScenery';
 import type { LightPhase } from './greenWave';
 import {
+  type Actor,
+  boomAngle,
+  carAt,
+  cowAt,
+  dogAt,
+  eventLight,
+  type EventSceneFrame,
+  headlights,
+  tractorAt,
+} from './eventScene';
+import {
+  drawBoom,
+  drawBranch,
+  drawCap,
+  drawClonk,
+  drawDog,
+  drawGust,
+  drawPothole,
+  drawRays,
+  drawSnail,
+  drawTractor,
+  TRACTOR,
+} from './eventDraw';
+import {
   ANIMAL_HEIGHT,
   birdPath,
   drawAnimal,
@@ -204,6 +228,10 @@ export interface RoadFrame {
   shape?: RoadShape | null;
   /** Height (px) that things over the canvas take up at the top right and top centre. */
   inset?: { right: number; centre: number };
+  /** The quick event of the moment (docs/events.md); absent or null = none. */
+  event?: EventSceneFrame | null;
+  /** The card over the canvas that tells of it: no names behind it. */
+  eventCard?: Box | null;
 }
 
 interface FogColours {
@@ -588,6 +616,7 @@ export class RoadRenderer {
     this.standing.length = 0;
 
     if (pu) this.auraBehind(f, pu, p);
+    if (f.event) this.eventBehind(f, f.event, p);
     this.localRider(f);
     if (pu) this.auraFront(f, pu, p);
     if (pu?.rumble) this.rumbleLocal(f, pu, p);
@@ -613,6 +642,7 @@ export class RoadRenderer {
         p.dark,
         this.family,
       );
+    if (f.event) this.eventOnRoad(f, f.event, p);
     const pu = f.powerUps;
     if (!pu) return;
     if (pu.rumble) this.roughAhead(f, pu, p);
@@ -1211,8 +1241,9 @@ export class RoadRenderer {
       if (pu.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, fog);
       if (pu.rumble && pu.rumble.supply >= 0) this.teamCar(f, pu, p);
     }
+    if (f.event) this.eventStanding(f, f.event, p, fog);
     this.others(f, fog);
-    declutter(this.faces);
+    declutter(this.faces, f.eventCard ? [f.eventCard] : []);
   }
 
   /** Trees of the plain roadside: slots every 13 m per side, about half of them used. */
@@ -2302,8 +2333,8 @@ export class RoadRenderer {
     const alpha = haze * (lat > 0 ? this.clearOfRider(box, at) : 1);
     if (alpha <= 0.02) return;
     const level = fogLevel(at, FOG_LEVELS);
-    const kind = id.startsWith('parked') ? 'parked' : 'traffic';
-    this.count(kind);
+    const kind = id.startsWith('parked') ? 'parked' : id === 'event' ? 'event' : 'traffic';
+    if (kind !== 'event') this.count(kind);
     const paint = fog.bodies[Math.min(3, Math.floor(tone * 4))]!;
     const c = fog.live;
     this.stand((box.x0 + box.x1) / 2, at, () => {
@@ -2346,12 +2377,21 @@ export class RoadRenderer {
     // The team car comes up beside the rider on that lane: nobody comes the other way then.
     const supply = f.powerUps?.rumble?.supply ?? -1;
     const lane = supply < 0 ? 1 : 1 - Math.min(clamp01(supply / 0.2), clamp01((1 - supply) / 0.18));
+    // Nor while a dog, a cow or a car of a quick event needs that lane.
+    const ev = f.event;
+    const free = !ev
+      ? 1
+      : ev.phase === 'announce'
+        ? 1 - ramp(ev.t, 0, 0.6)
+        : ev.phase === 'made' || ev.phase === 'missed'
+          ? ramp(ev.t, 3, 4)
+          : 0;
     list.sort((p, q) => p.atM - q.atM);
     for (const m of list.slice(0, AMOUNT[f.life.density].people)) {
       const alpha =
         m.alpha *
         ramp(m.atM - d, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 60) *
-        (m.atM - d < 70 ? lane : 1);
+        (m.atM - d < 70 ? Math.min(lane, free) : 1);
       if (alpha <= 0.02) continue;
       if (m.kind === 'car') this.car(f, m.atM, m.lat, alpha, m.tone, true, m.id, fog);
       else if (m.atM > d - 3) this.person(f, m, alpha, timeS, fog);
@@ -3682,6 +3722,215 @@ export class RoadRenderer {
     ctx.ellipse(this.c.x, this.c.y - 0.9 * ppm, r, r * 0.85, 0, 0, TAU);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // ─────────── quick events (docs/events.md) ───────────
+
+  /** What lies flat on the road: a pothole, a branch, a sprint line, the lights of a car. */
+  private eventOnRoad(f: RoadFrame, e: EventSceneFrame, p: ScenePalette): void {
+    const { ctx, strip } = this;
+    const d = f.camera.distanceM;
+    const glow = headlights(e);
+    if (glow > 0) {
+      // Its light on the other lane, from behind the camera, fading out ahead.
+      ctx.save();
+      ctx.fillStyle = p.lampAmber;
+      for (let m = -2.6; m < 18; m += 1.6) {
+        const out = (m + 2.6) / 20.6;
+        ctx.globalAlpha = glow * (1 - out) * (p.dark ? 0.3 : 0.42);
+        ctx.beginPath();
+        this.quad(f, d + m, d + m + 1.6, -1.65 - 0.9 - out * 0.5, -1.65 + 0.9 + out * 0.5);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (e.atM === null) return;
+    const ahead = e.atM - d;
+    if (ahead < -3 || ahead > GATE_DRAW_M) return;
+    if (e.kind === 'townSprint') {
+      // A chequered line across the road at the sign.
+      ctx.save();
+      const n = 10;
+      for (const row of [0, 1])
+        for (let i = 0; i < n; i++) {
+          const from = -ROAD.halfWidthM + (i * 2 * ROAD.halfWidthM) / n;
+          ctx.beginPath();
+          const s = e.atM + row * 0.6;
+          this.quad(f, s, s + 0.6, from, from + (2 * ROAD.halfWidthM) / n);
+          ctx.fillStyle = (i + row) % 2 ? p.tyre : p.surface;
+          ctx.fill();
+        }
+      ctx.restore();
+      return;
+    }
+    if (e.kind !== 'pothole' && e.kind !== 'branch') return;
+    const lat = ROAD.riderBaseM;
+    const k = strip.pointAt(this.vp, f.camera, e.atM, lat, 0, this.a);
+    const kF = strip.pointAt(this.vp, f.camera, e.atM + 0.45, lat, 0, this.b);
+    if (k === 0 || kF === 0 || strip.hiddenAt(k, this.a.y, this.a.depth)) return;
+    const ppm = this.vp.focalPx / this.a.depth;
+    const alpha = ramp(ahead, -3, -1.5);
+    const rx = 0.78 * ppm;
+    const ry = Math.max(1, Math.abs(this.a.y - this.b.y));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // A ring round it, to be found in good time.
+    if (e.phase === 'announce' || e.phase === 'act') {
+      const beat = f.reducedMotion ? 0.5 : (e.t * 1.4) % 1;
+      ctx.strokeStyle = p.attack;
+      ctx.lineWidth = Math.max(1.5, 0.07 * ppm);
+      ctx.beginPath();
+      ctx.ellipse(this.a.x, this.a.y, rx * (1.5 + beat * 0.5), ry * (1.7 + beat * 0.6), 0, 0, TAU);
+      ctx.stroke();
+    }
+    if (e.kind === 'pothole') drawPothole(ctx, p, this.a.x, this.a.y, rx, ry);
+    else drawBranch(ctx, p, this.a.x, this.a.y, ppm);
+    ctx.restore();
+    const h = e.kind === 'branch' ? 0.55 * ppm : ry;
+    const box = { x0: this.a.x - rx, x1: this.a.x + rx, y0: this.a.y - h, y1: this.a.y + ry };
+    this.note('surface', 'event', e.kind, box, this.a.depth, alpha);
+  }
+
+  /** Whoever comes with an event, at their place in the picture's depth. */
+  private eventStanding(f: RoadFrame, e: EventSceneFrame, p: ScenePalette, fog: FogColours): void {
+    const d = f.camera.distanceM;
+    const reduced = f.reducedMotion;
+    const timeS = f.timeS ?? 0;
+    switch (e.kind) {
+      case 'dog': {
+        const bottle = e.phase === 'missed';
+        this.actor(f, e, dogAt(e, reduced), 0.35, 1, (x, y, ppm) =>
+          drawDog(this.ctx, p, x, y, ppm, timeS, reduced, bottle),
+        );
+        return;
+      }
+      case 'tractor': {
+        const smoke = e.phase === 'missed' ? e.t : -1;
+        const at = tractorAt(e, reduced);
+        this.actor(f, e, at, TRACTOR.halfM, TRACTOR.heightM, (x, y, ppm) =>
+          drawTractor(this.ctx, p, x, y, ppm, timeS, reduced, smoke),
+        );
+        return;
+      }
+      case 'car': {
+        const at = carAt(e, reduced);
+        if (at) this.car(f, d + at.aheadM, at.lat, at.alpha, 0.3, false, 'event', fog);
+        return;
+      }
+      case 'cow': {
+        const at = cowAt(e, d);
+        if (!at) return;
+        // This seed is the pale one with patches, its head up: a cow at first sight.
+        const cow: Animal = { species: 'cow', atM: 0, lat: at.lat, seed: 0.71 };
+        this.actor(f, e, at, 1.4, 1.6, (x, y, ppm) =>
+          drawAnimal(this.ctx, cow, x, y, ppm, {
+            sheep: p.sheep,
+            hide: p.hide,
+            hideDark: p.hideDark,
+          }),
+        );
+        return;
+      }
+      case 'crossing': {
+        if (e.atM === null) return;
+        const angle = boomAngle(e, reduced);
+        const lit = reduced ? null : Math.floor(e.t * 2.4) % 2 === 0 ? 0 : 1;
+        for (const side of [-1, 1] as const) {
+          const at = {
+            aheadM: e.atM - d,
+            lat: side * (ROAD.halfWidthM + 0.55),
+            alpha: ramp(e.atM - d, 0.6, 2.4),
+          };
+          // Its own box is the post; the boom reaches over the lane, always beyond the rider.
+          this.actor(f, e, at, 0.4, 2, (x, y, ppm) =>
+            drawBoom(this.ctx, p, x, y, ppm, side < 0 ? 1 : -1, 3.3, angle, lit),
+          );
+        }
+        return;
+      }
+      case 'light': {
+        // One of the map is already there; elsewhere the event brings its own.
+        if (e.mapped || e.atM === null || e.atM < d + 0.5) return;
+        const k = this.strip.pointAt(this.vp, f.camera, e.atM, ROAD.halfWidthM + 0.8, 0, this.a);
+        if (k === 0) return;
+        const at = { ...this.a };
+        this.trafficLight(f, k, at, eventLight(e), 1, fog, fogLevel(at.depth, FOG_LEVELS));
+        return;
+      }
+      case 'townSprint': {
+        if (e.phase !== 'missed') return;
+        const t = reduced ? 0.6 : e.t;
+        const at = { aheadM: 0.6 + 6 * t, lat: 3.35, alpha: 1 - ramp(t, 2.6, 3.6) };
+        this.actor(f, e, at, 0.7, 0.8, (x, y, ppm) => drawSnail(this.ctx, p, x, y, 1.2 * ppm));
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /** Somebody or something standing at a place, `halfM` wide to either side. */
+  private actor(
+    f: RoadFrame,
+    e: EventSceneFrame,
+    at: Actor,
+    halfM: number,
+    heightM: number,
+    draw: (x: number, y: number, ppm: number) => void,
+  ): void {
+    if (at.aheadM < -3.4 || at.aheadM > ROADSIDE_FAR_M) return;
+    const s = f.camera.distanceM + at.aheadM;
+    const k = this.strip.pointAt(this.vp, f.camera, s, at.lat, 0, this.a);
+    if (k === 0) return;
+    const { x, y, depth } = this.a;
+    const ppm = this.vp.focalPx / depth;
+    const box: Box = { x0: x - halfM * ppm, x1: x + halfM * ppm, y0: y - heightM * ppm, y1: y };
+    if (box.x1 < 0 || box.x0 > this.w) return;
+    const alpha = at.alpha * this.clearOfRider(box, depth);
+    if (alpha <= 0.02) return;
+    this.stand(x, depth, () => {
+      this.clipped(k, depth, y, box.y0, () => {
+        this.ctx.save();
+        this.ctx.globalAlpha = alpha;
+        draw(x, y, ppm);
+        this.ctx.restore();
+      });
+      this.note('standing', 'event', e.kind, box, depth, alpha);
+    });
+  }
+
+  /** Round the rider, but behind them: wind and leaves, a cap in the wind, rays and stars. */
+  private eventBehind(f: RoadFrame, e: EventSceneFrame, p: ScenePalette): void {
+    const ppm = this.riderPoint(f);
+    if (ppm === 0) return;
+    const { x, y } = this.c;
+    const reduced = f.reducedMotion;
+    if (e.kind === 'gust') {
+      const strength =
+        e.phase === 'announce'
+          ? ramp(e.t, 0, 1.5)
+          : e.phase === 'act'
+            ? 1
+            : 1 - ramp(e.t, 0.6, 2.2);
+      if (strength > 0) drawGust(this.ctx, p, this.w, this.h, f.timeS ?? 0, strength, reduced);
+      if (e.phase === 'missed') {
+        const t = reduced ? 0.35 : e.t / 2;
+        if (t < 1)
+          drawCap(
+            this.ctx,
+            p,
+            x + (0.45 + 2.4 * t) * ppm,
+            y - (1.75 + 0.8 * Math.sin(t * 2.4)) * ppm,
+            1.3 * ppm,
+            t * 9,
+            1 - ramp(t, 0.7, 1),
+          );
+      }
+    }
+    if (e.phase === 'made' && e.t < (reduced ? 1.5 : 0.9))
+      drawRays(this.ctx, p.lampGreen, x, y - 0.95 * ppm, ppm, e.t / 0.9, reduced);
+    if (e.phase === 'missed' && (e.kind === 'pothole' || e.kind === 'branch') && e.t < 1.6)
+      drawClonk(this.ctx, p, x, y - 0.95 * ppm, ppm, e.t / 1.6, reduced);
   }
 
   // ─────────── labels ───────────

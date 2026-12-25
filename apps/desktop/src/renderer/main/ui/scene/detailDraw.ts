@@ -724,47 +724,176 @@ export function drawAnimal(
     else oval(0.62, 0.86, 0.2, 0.13, c.hideDark, -0.4);
     return;
   }
-  const horse = a.species === 'horse';
-  // Two kinds of coat; a cow of the pale kind has dark patches.
-  const pale = !horse && (a.seed * 13) % 1 < 0.55;
-  const coat = pale ? c.sheep : (a.seed * 13) % 1 < 0.8 ? c.hide : c.hideDark;
-  const back = horse ? 1.55 : 1.4;
-  const leg = horse ? 0.85 : 0.62;
+  if (a.species === 'cow') {
+    drawCow(ctx, a.seed, X, Y, s, dir, grazing, c);
+    return;
+  }
+  const coat = (a.seed * 13) % 1 < 0.8 ? c.hide : c.hideDark;
+  const back = 1.55;
+  const leg = 0.85;
   legs([-0.72, -0.55, 0.5, 0.66], leg + 0.1, 0.13, coat);
   ctx.beginPath();
   ctx.roundRect(Math.min(X(-0.86), X(0.8)), Y(back), 1.66 * s, (back - leg) * s, 0.24 * s);
   ctx.fillStyle = coat;
   ctx.fill();
-  if (pale) {
-    oval(-0.35, back - 0.3, 0.3, 0.22, c.hideDark, 0.3);
-    oval(0.38, back - 0.42, 0.22, 0.26, c.hideDark);
-  }
   // Neck and head: down in the grass, or up.
-  const neck = horse ? 0.24 : 0.2;
-  const [hx, hy] = grazing ? [1.12, 0.28] : horse ? [1.18, 2.1] : [1.16, 1.42];
+  const [hx, hy] = grazing ? [1.12, 0.28] : [1.18, 2.1];
   ctx.beginPath();
   ctx.moveTo(X(0.68), Y(back - 0.2));
   ctx.lineTo(X(hx - 0.06), Y(hy));
-  ctx.lineWidth = neck * 1.5 * s;
+  ctx.lineWidth = 0.36 * s;
   ctx.lineCap = 'round';
   ctx.strokeStyle = coat;
   ctx.stroke();
-  oval(
-    hx + 0.12,
-    hy - 0.05,
-    horse ? 0.3 : 0.26,
-    0.14,
-    pale ? c.hideDark : coat,
-    grazing ? -0.9 : -0.5,
-  );
-  if (horse) {
+  oval(hx + 0.12, hy - 0.05, 0.3, 0.14, coat, grazing ? -0.9 : -0.5);
+  ctx.beginPath();
+  ctx.moveTo(X(-0.84), Y(back - 0.1));
+  ctx.quadraticCurveTo(X(-1.1), Y(back - 0.4), X(-1), Y(0.65));
+  ctx.lineWidth = Math.max(0.8, 0.14 * s);
+  ctx.strokeStyle = c.hideDark;
+  ctx.stroke();
+}
+
+/**
+ * A cow: a deep body on short legs, a short neck, a broad muzzle, horns, udder and tail tuft. Two
+ * kinds of coat, pale with dark patches or plain with a pale belly. `X`/`Y` place metres, `s` is
+ * pixels per metre.
+ */
+function drawCow(
+  ctx: CanvasRenderingContext2D,
+  seed: number,
+  X: (m: number) => number,
+  Y: (m: number) => number,
+  s: number,
+  dir: number,
+  grazing: boolean,
+  c: HideColours,
+): void {
+  const pale = (seed * 13) % 1 < 0.55;
+  const coat = pale ? c.sheep : (seed * 13) % 1 < 0.8 ? c.hide : c.hideDark;
+  const accent = pale ? c.hideDark : c.sheep;
+  const shape = (colour: string, pts: readonly (readonly [number, number])[]): void => {
     ctx.beginPath();
-    ctx.moveTo(X(-0.84), Y(back - 0.1));
-    ctx.quadraticCurveTo(X(-1.1), Y(back - 0.4), X(-1), Y(0.65));
-    ctx.lineWidth = Math.max(0.8, 0.14 * s);
-    ctx.strokeStyle = c.hideDark;
+    pts.forEach(([m, up], i) => (i === 0 ? ctx.moveTo(X(m), Y(up)) : ctx.lineTo(X(m), Y(up))));
+    ctx.closePath();
+    ctx.fillStyle = colour;
+    ctx.fill();
+  };
+  const oval = (m: number, up: number, rx: number, ry: number, colour: string, tilt = 0): void => {
+    ctx.beginPath();
+    ctx.ellipse(X(m), Y(up), rx * s, ry * s, -dir * tilt, 0, TAU);
+    ctx.fillStyle = colour;
+    ctx.fill();
+  };
+  const line = (pts: readonly [number, number][], w: number, colour: string): void => {
+    const [from, via, to] = pts as [[number, number], [number, number], [number, number]];
+    ctx.beginPath();
+    ctx.moveTo(X(from[0]), Y(from[1]));
+    ctx.quadraticCurveTo(X(via[0]), Y(via[1]), X(to[0]), Y(to[1]));
+    ctx.lineWidth = Math.max(0.6, w * s);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = colour;
     ctx.stroke();
+  };
+  // Legs with dark hooves; the far pair in the darker tone.
+  const far = pale ? c.hide : c.hideDark;
+  for (const [m, colour] of [
+    [-0.52, far],
+    [0.44, far],
+    [-0.72, coat],
+    [0.62, coat],
+  ] as const) {
+    shape(colour, [
+      [m - 0.1, 0.7],
+      [m + 0.1, 0.7],
+      [m + 0.065, 0],
+      [m - 0.065, 0],
+    ]);
+    shape(c.hideDark, [
+      [m - 0.075, 0.09],
+      [m + 0.075, 0.09],
+      [m + 0.085, 0],
+      [m - 0.085, 0],
+    ]);
   }
+  oval(-0.36, 0.56, 0.17, 0.13, pale ? c.hide : c.sheep); // the udder
+  line(
+    [
+      [-0.86, 1.3],
+      [-1.02, 1.15],
+      [-0.98, 0.62],
+    ],
+    0.05,
+    coat === c.sheep ? c.hide : coat,
+  );
+  oval(-0.98, 0.54, 0.06, 0.12, c.hideDark);
+
+  // The body: a straight back, a sagging belly.
+  const body = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(X(-0.8), Y(1.4));
+    ctx.lineTo(X(0.66), Y(1.38));
+    ctx.quadraticCurveTo(X(0.92), Y(1.3), X(0.88), Y(0.92));
+    ctx.quadraticCurveTo(X(0.8), Y(0.62), X(0.5), Y(0.58));
+    ctx.quadraticCurveTo(X(0), Y(0.46), X(-0.5), Y(0.6));
+    ctx.quadraticCurveTo(X(-0.9), Y(0.64), X(-0.93), Y(1));
+    ctx.quadraticCurveTo(X(-0.95), Y(1.38), X(-0.8), Y(1.4));
+    ctx.closePath();
+  };
+  body();
+  ctx.fillStyle = coat;
+  ctx.fill();
+  ctx.save();
+  body();
+  ctx.clip();
+  if (pale) {
+    oval(-0.58, 1.22, 0.3, 0.27, accent, 0.4);
+    oval(0.12, 1.3, 0.27, 0.24, accent, -0.2);
+    oval(0.2, 1.1, 0.16, 0.18, accent, 0.5);
+    oval(-0.2, 0.68, 0.17, 0.13, accent, 0.2);
+    oval(0.74, 0.95, 0.2, 0.26, accent);
+  } else {
+    oval(0, 0.5, 0.6, 0.16, accent);
+    oval(-0.3, 1.2, 0.2, 0.15, accent, 0.4);
+  }
+  ctx.restore();
+
+  // A short neck, and the head looking on or down in the grass. `H` runs along the face.
+  const [px, py] = grazing ? [1.04, 0.62] : [1.0, 1.4];
+  const a = grazing ? 1.25 : 0.82;
+  const H = (u: number, v: number): [number, number] => [
+    px + u * Math.cos(a) + v * Math.sin(a),
+    py - u * Math.sin(a) + v * Math.cos(a),
+  ];
+  shape(
+    pale ? accent : coat,
+    grazing
+      ? [
+          [0.5, 1.38],
+          [0.76, 1.36],
+          [0.98, 1.1],
+          H(0, 0.1),
+          H(0.16, -0.14),
+          [0.74, 0.64],
+          [0.6, 0.8],
+        ]
+      : [[0.5, 1.38], H(0, 0.06), H(0.16, -0.12), [0.86, 0.82], [0.6, 0.8]],
+  );
+  line([H(0.0, 0.02), H(-0.16, 0.12), H(-0.12, 0.24)], 0.055, pale ? c.hide : c.sheep); // a horn
+  shape(pale ? accent : coat, [
+    H(-0.05, 0.02),
+    H(0.02, 0.12),
+    H(0.42, 0.1),
+    H(0.5, 0.02),
+    H(0.46, -0.1),
+    H(0.3, -0.1),
+    H(0.1, -0.15),
+  ]);
+  // The blaze, the muzzle, an ear and an eye.
+  if (pale) shape(c.sheep, [H(0.04, 0.12), H(0.42, 0.1), H(0.4, 0.04), H(0.08, 0.06)]);
+  oval(...H(0.44, 0), 0.115, 0.085, pale ? c.hide : c.sheep, a > 1 ? 0 : 0.5);
+  oval(...H(0.02, -0.1), 0.15, 0.055, pale ? c.hide : c.hideDark, 0.25);
+  if (s > 30) oval(...H(0.16, 0.02), 0.025, 0.025, pale ? c.sheep : c.hideDark);
 }
 
 /** Somebody on foot, seen from the front or behind. */

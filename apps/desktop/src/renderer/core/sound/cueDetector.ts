@@ -6,6 +6,7 @@ import type { DeviceKind } from '@freilauf/devices';
 import type { LiveState, WorkoutLive } from '../../../shared/contract';
 import type { PowerUpKind } from '../../../shared/powerUps';
 import type { CueName } from './cues';
+import type { EventReaction } from '../../../shared/rideEvents';
 import type { StepAnnouncement } from './speech';
 
 export interface CueInput {
@@ -69,6 +70,18 @@ const LOST_CUE: Record<DeviceKind, CueName> = {
   controller: 'controller-lost',
 };
 
+/** By what the rider does about it: the ear learns four sounds, not ten. */
+const EVENT_CUES: Record<EventReaction, { announce: CueName; made: CueName; missed: CueName }> = {
+  sprint: { announce: 'event-sprint', made: 'event-sprint-made', missed: 'event-sprint-missed' },
+  cadence: {
+    announce: 'event-cadence',
+    made: 'event-cadence-made',
+    missed: 'event-cadence-missed',
+  },
+  ease: { announce: 'event-ease', made: 'event-ease-made', missed: 'event-ease-missed' },
+  dodge: { announce: 'event-dodge', made: 'event-dodge-made', missed: 'event-dodge-missed' },
+};
+
 const DEVICE_KINDS = Object.keys(LOST_CUE) as DeviceKind[];
 
 const segmentStart = (w: WorkoutLive): number => w.elapsedS - w.segmentElapsedS;
@@ -122,6 +135,7 @@ export class CueDetector {
     if (is !== 'idle' && was !== 'idle') {
       this.#workout(prev, next, nowMs, out);
       this.#powerUps(prev, next, out);
+      this.#events(prev, next, out);
       this.#ghost(prev, next, out);
     } else if (is === 'riding') this.#speakFirst(next, out);
     this.#social(prev, next, out);
@@ -338,6 +352,19 @@ export class CueDetector {
     else if (roughBefore && !rough) play('effect-ended');
 
     if (n.challenge?.phase === 'offered' && !p.challenge) play('challenge-offered');
+  }
+
+  // ───────────── quick events ─────────────
+
+  #events(prev: CueInput, next: CueInput, out: SoundAction[]): void {
+    const e = next.live.events?.active;
+    if (!e) return;
+    const before = prev.live.events?.active;
+    const phase = before?.seq === e.seq ? before.phase : null;
+    const cues = EVENT_CUES[e.reaction];
+    if (phase === null && e.phase === 'announce') out.push({ type: 'play', cue: cues.announce });
+    else if (phase !== e.phase && (e.phase === 'made' || e.phase === 'missed'))
+      out.push({ type: 'play', cue: cues[e.phase] });
   }
 
   // ───────────── ghost ─────────────

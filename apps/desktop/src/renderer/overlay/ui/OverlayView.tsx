@@ -11,6 +11,7 @@ import {
   overlayGhostPill,
   overlayWindPill,
   overlaySocialPills,
+  eventPill,
   powerUpPills,
   routeStrip,
   workoutStrip,
@@ -185,7 +186,8 @@ export function OverlayView({
       : null;
   const strip = workoutStrip(live?.workout);
   const route = routeStrip(live?.route);
-  const pills = rideState === 'idle' ? [] : powerUpPills(live?.powerUps);
+  const pills =
+    rideState === 'idle' ? [] : [...eventPill(live?.events), ...powerUpPills(live?.powerUps)];
   const ghost = overlayGhostPill(live);
   const wind = overlayWindPill(live);
   const social = editMode ? { watching: null, cheer: null } : overlaySocialPills(live);

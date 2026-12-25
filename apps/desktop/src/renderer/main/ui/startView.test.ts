@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { activeKinds, routeLine, trainerNotice, workoutLine } from './startView';
+import type { Workout } from '@freilauf/workouts';
+import { activeKinds, hasEventSection, routeLine, trainerNotice, workoutLine } from './startView';
 
 describe('start screen helpers', () => {
+  it('knows whether a workout has a free section long enough for quick events', () => {
+    const w = (...steps: object[]) => ({ id: 'w', name: 'W', steps }) as unknown as Workout;
+    expect(hasEventSection(w({ kind: 'steady', durationS: 600, power: 0.6 }))).toBe(false);
+    expect(hasEventSection(w({ kind: 'freeRide', durationS: 40 }))).toBe(false);
+    expect(hasEventSection(w({ kind: 'freeRide', durationS: 300 }))).toBe(true);
+  });
+
   it('marks free ride, workout, FTP test and route; workout and route combine', () => {
     expect(activeKinds(null, false)).toEqual({
       free: true,

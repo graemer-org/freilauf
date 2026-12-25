@@ -167,6 +167,14 @@ export function SummaryScreen({ onDone, onAgain }: { onDone: () => void; onAgain
         </p>
       )}
 
+      {summary.events && (
+        <p className="hint summary-events" data-testid="summary-events">
+          <strong>{`${summary.events.made} of ${summary.events.seen} quick events made`}</strong>
+          {summary.events.bestStreak >= 2 && ` · best streak ${summary.events.bestStreak}`}
+          {summary.events.points > 0 && ` · ${summary.events.points} event points`}
+        </p>
+      )}
+
       {summary.bests.length > 0 && (
         <section
           className="card summary-bests"

@@ -57,6 +57,13 @@ export interface RecapInput {
   ghost: { gapS: number | null; complete: boolean } | null;
   /** The power-up engine's counts at the finish; rumble = it was a Rumble. */
   powerUps: { picked: number; used: number; rumble: boolean } | null;
+  /** Quick events (docs/events.md); `kinds`: how often each was made. */
+  events?: {
+    seen: number;
+    made: number;
+    bestStreak: number;
+    kinds: Record<string, number>;
+  } | null;
   tally: RecapTally | null;
   cheers: { named: number; anonymous: number; names: readonly string[] } | null;
   chalkPassed: number;
@@ -101,6 +108,22 @@ function cleanItems(v: unknown): Record<string, number> | null {
   return n > 0 ? out : null;
 }
 
+/** Counters of quick events that fit together, or null when there were none. */
+function cleanEvents(v: unknown): RideRecap['events'] | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const e = v as Record<string, unknown>;
+  const seen = count(e.seen);
+  if (seen === 0) return null;
+  const made = Math.min(seen, count(e.made));
+  const kinds = cleanItems(e.kinds);
+  return {
+    seen,
+    made,
+    bestStreak: Math.min(made, count(e.bestStreak)),
+    ...(kinds ? { kinds } : {}),
+  };
+}
+
 /** The recap block of a finished ride: only what happened (zero counters are left out). */
 export function buildRecap(input: RecapInput): RideRecap {
   const recap: RideRecap = { v: RIDE_RECAP_VERSION };
@@ -133,6 +156,8 @@ export function buildRecap(input: RecapInput): RideRecap {
   } else if (pu && count(pu.picked) + count(pu.used) > 0) {
     recap.powerUps = { picked: count(pu.picked), used: count(pu.used) };
   }
+  const events = cleanEvents(input.events);
+  if (events) recap.events = events;
   const ch = input.cheers;
   if (ch && count(ch.named) + count(ch.anonymous) > 0) {
     const names = cleanNames(ch.names);
@@ -196,6 +221,8 @@ export function readRecap(raw: unknown): RideRecap | null {
       out.rumble = rumble;
     }
   }
+  const events = cleanEvents(r.events);
+  if (events) out.events = events;
   const ch = obj(r.cheers);
   if (ch) {
     const names = cleanNames(ch.names);

@@ -10,6 +10,7 @@ import { isOverpassUrl, isWeatherArchiveUrl } from '../../../main/settings';
 import { BoardSettings } from './BoardUi';
 import { RiderEnergyFields } from './EnergyUi';
 import { NumberField, RangeField, SelectField, TextField, Toggle } from './fields';
+import { EventSettings } from './EventUi';
 import { PowerUpSettings } from './PowerUpSettings';
 import { RideSettings } from './RideSettings';
 import { SoundSettings } from './SoundSettings';
@@ -337,6 +338,7 @@ export function SettingsTab({ onOpenFtpTests }: { onOpenFtpTests?: () => void })
       <RouteSettings />
 
       <PowerUpSettings />
+      <EventSettings />
 
       <section className="settings-section" aria-labelledby="set-diagnostics">
         <h2 id="set-diagnostics" className="section-title section-head">

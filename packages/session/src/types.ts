@@ -117,6 +117,11 @@ export interface RideRecap {
     hitsTaken: number;
     items?: Record<string, number>;
   };
+  /**
+   * Quick events on the road: how many came, how many were made, the longest run of them, and
+   * how often each kind was made.
+   */
+  events?: { seen: number; made: number; bestStreak: number; kinds?: Record<string, number> };
   /** Cheers received: from friends (by name) and anonymous ones from the public board. */
   cheers?: { named: number; anonymous: number; names?: string[] };
   /** Chalk messages on the road ridden over. */

@@ -11,8 +11,8 @@ click a single sound. The name of the one you hear is highlighted.
 
 - **Sound cues** switches everything on or off.
 - **Volume** is Freilauf's own volume, on top of the system's.
-- Five switches choose what you hear: **Ride and workout**, **Power-ups and Rumble**, **Ghost
-  rider**, **Friends**, **Device warnings**.
+- Six switches choose what you hear: **Ride and workout**, **Power-ups and Rumble**, **Quick
+  events**, **Ghost rider**, **Friends**, **Device warnings**.
 - **Say workout changes aloud** is off by default; see [Spoken announcements](#spoken-announcements).
 
 During a ride, <kbd>M</kbd> mutes and unmutes. While muted, a small **Muted** button is in the ride
@@ -65,6 +65,26 @@ A ramp changes its target all the time and is silent in between.
 | Cape held          | Your rain cape kept off a hit.                             |
 | Rough section      | A rough section of road begins under your wheels.          |
 | Effort challenge   | Hold a power for a short while to earn a power-up.         |
+
+### Quick events
+
+The first sound tells you what to do about a [quick event](events.md): a rising gallop is a push, a
+wheel turning ever faster means spin, a slow fall means ease off, sharp blips mean press a button.
+
+| Cue                  | Means                                                                      |
+| -------------------- | -------------------------------------------------------------------------- |
+| Push!                | A dog, a tractor, a barrier, a light or a town sign: push for a moment.    |
+| Push made it         | You were fast enough.                                                      |
+| Push came to nothing | Too slow this time. Nothing is lost.                                       |
+| Spin up!             | A gust of wind: turn the legs faster for a moment.                         |
+| Spun through         | Your legs were quick enough for the wind.                                  |
+| Blown about          | The gust took your cap.                                                    |
+| Ease off             | A cow on the road or a car behind you: take the pressure off for a moment. |
+| Eased off in time    | All calm on the road again.                                                |
+| Someone is offended  | You did not ease off, and the cow or the driver lets you know.             |
+| Watch out!           | A pothole or a branch: press any button of the controller, or X.           |
+| Dodged               | You swung round it.                                                        |
+| Clonk                | Right through the middle. Nothing is broken.                               |
 
 ### Ghost rider
 

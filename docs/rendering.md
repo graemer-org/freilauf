@@ -92,6 +92,24 @@ with name plates above the head of the rider (`ownBox`), where nobody on the roa
 and a line down to what they name. A church keeps its whole spire in the picture. It has no cars, people, animals, street
 furniture or guard rails, and nothing from the right side of the road.
 
+## Quick events
+
+What comes with a [quick event](events.md) follows the same rules. `eventScene.ts` says where it is
+(pure, a function of the live state and the time since its phase began), `eventDraw.ts` has the
+shapes:
+
+- A pothole, a branch, the sprint line and the light of a car behind lie on the road (`surface()`).
+- Dog, tractor, car, cow, booms and a made-up traffic light stand (`stand()`), so they are in the
+  order of depth and before the own rider. **Whatever is level with the rider is beside them**: the
+  dog and the car on the other lane, the tractor and the cow on the verge; `eventScene.test.ts`
+  holds them apart. Oncoming traffic fades out while an event needs the lane.
+- Wind, leaves, rays and stars are drawn behind the rider.
+- A light of the map is the one that is already there: the event only says what it shows.
+- The card (`.ev-card`) lies over the canvas at the top left. Its box goes to `declutter` as a place
+  to keep out of, so names and signs do not end up half behind it.
+
+In the side view there is only the card, at the top right.
+
 ## Adding something
 
 - **Lies on the road:** draw it in `surface()`.

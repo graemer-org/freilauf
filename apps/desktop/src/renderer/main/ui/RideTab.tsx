@@ -2,6 +2,8 @@ import type { DeviceKind } from '@freilauf/devices';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { App, AppState } from '../appStore';
+import { eventsOnFor } from '../appStore';
+import { canHaveEvents } from './EventUi';
 import type { StatId } from '../../../shared/contract';
 import { statLabel, statUnit, statValue } from './format';
 import { rangeFill } from './fields';
@@ -80,6 +82,23 @@ function useRideShortcuts(app: App): void {
           if (e.repeat || !app.store.getState().live?.workout?.episode) return;
           app.hardNow('keyboard');
           break;
+        case 'e':
+        case 'E':
+          // Quick events on or off for this ride (docs/events.md).
+          if (e.repeat) return;
+          app.toggleEvents();
+          break;
+        case 'x':
+        case 'X':
+          if (e.repeat || !app.dodgeEvent('keyboard')) return;
+          break;
+        case 'a':
+        case 'A':
+        case 'd':
+        case 'D':
+          // Steering (handled by the scene) gets out of the way as well.
+          if (!e.repeat) app.dodgeEvent('steering');
+          return;
         case 'm':
         case 'M':
           if (e.repeat) return;
@@ -611,6 +630,8 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
   const powerUpsOn = useAppState((s) => s.settings?.powerUps?.enabled !== false);
   const episodeWorkout = useAppState((s) => s.live?.workout?.episode !== undefined);
   const rumble = useAppState((s) => s.live?.group?.mode === 'rumble');
+  const eventsPossible = useAppState((s) => canHaveEvents(s));
+  const eventsOn = useAppState((s) => eventsOnFor(s));
   const soundOn = useAppState((s) => s.settings?.sound?.enabled === true);
   const muted = useAppState((s) => s.soundMuted === true);
   return (
@@ -676,6 +697,18 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
                 · <kbd>P</kbd> use power-up
               </>
             ))}
+          {eventsPossible && (
+            <>
+              {' '}
+              · <kbd>E</kbd> quick events {eventsOn ? 'off' : 'on'}
+              {eventsOn && (
+                <>
+                  {' '}
+                  · <kbd>X</kbd> dodge
+                </>
+              )}
+            </>
+          )}
           {episodeWorkout && (
             <>
               {' '}

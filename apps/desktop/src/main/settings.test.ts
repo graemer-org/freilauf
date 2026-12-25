@@ -203,6 +203,30 @@ describe('power-ups', () => {
   });
 });
 
+describe('events (quick events)', () => {
+  it('normal for plain rides; a file from before them loads with the defaults', () => {
+    expect(DEFAULT_SETTINGS.events).toEqual({ frequency: 'normal', workouts: {} });
+    expect(sanitizeSettings({}).events).toEqual(DEFAULT_SETTINGS.events);
+    expect(sanitizeSettings({}).sound.categories.events).toBe(true);
+  });
+
+  it('keeps the choice per workout and rejects what makes no sense', () => {
+    const problems: string[] = [];
+    const s = sanitizeSettings(
+      { events: { frequency: 'always', workouts: { a: true, b: 'yes', c: false } } },
+      DEFAULT_SETTINGS,
+      problems,
+    );
+    expect(s.events).toEqual({ frequency: 'normal', workouts: { a: true, c: false } });
+    expect(problems.some((p) => p.startsWith('events.frequency'))).toBe(true);
+    expect(problems.some((p) => p.startsWith('events.workouts.b'))).toBe(true);
+    const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`w${i}`, true]));
+    const kept = Object.keys(sanitizeSettings({ events: { workouts: many } }).events.workouts);
+    expect(kept).toHaveLength(200);
+    expect(kept.at(-1)).toBe('w249');
+  });
+});
+
 describe('shifting.levers (analog lever directions)', () => {
   it('defaults follow the mirror-symmetric hypothesis with a 5 % dead zone', () => {
     expect(DEFAULT_SETTINGS.shifting.levers).toEqual({

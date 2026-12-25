@@ -1066,6 +1066,17 @@ export class PowerUpEngine {
   }
 
   /**
+   * Rumble: a small, one-off loss in the race that is no hit (a missed quick event,
+   * docs/events.md). Like a hit it lands only on a rider who races and is not protected; the
+   * rain cape stays. Returns whether it did.
+   */
+  loseMetres(m: number): boolean {
+    if (this.hitCheck() !== null || !(m > 0)) return false;
+    this.#attack.offsetM -= m;
+    return true;
+  }
+
+  /**
    * Rumble: a hit from another rider's item `kind` (a bottle or hornets aimed at this one, or a
    * puddle this rider rode through and was granted). Applied here, to this rider only, one hit
    * at a time:

@@ -281,12 +281,14 @@ describe('computeWrap: recap counters', () => {
         company: { riders: 1, names: ['Ben'] },
         cheers: { named: 0, anonymous: 4 },
         chalk: { passed: 3 },
+        events: { seen: 3, made: 2, bestStreak: 2, kinds: { cow: 2 } },
       }),
     }),
     d('2026-01-06', {
       recap: recap({
         workout: { kind: 'episode', minutes: 42 },
         powerUps: { picked: 3, used: 2 },
+        events: { seen: 6, made: 4, bestStreak: 3, kinds: { dog: 3, cow: 1 } },
         cheers: { named: 1, anonymous: 0, names: ['Chiara'] },
       }),
     }),
@@ -313,6 +315,16 @@ describe('computeWrap: recap counters', () => {
     expect(s.powerUps).toEqual({ rides: 1, picked: 3, used: 2 });
   });
 
+  it('quick events: seen, made, the best streak and the favourite', () => {
+    expect(s.events).toEqual({
+      rides: 2,
+      seen: 9,
+      made: 6,
+      bestStreak: 3,
+      favourite: { kind: expect.stringMatching(/dog|cow/), made: 3 },
+    });
+  });
+
   it('cheers, chalk and company with the people seen most', () => {
     expect(s.cheers).toEqual({ named: 3, anonymous: 5, top: { name: 'Anna', rides: 1 } });
     expect(s.chalk).toEqual({ passed: 3, written: 2 });
@@ -331,6 +343,7 @@ describe('computeWrap: recap counters', () => {
       ghost: null,
       rumble: null,
       powerUps: null,
+      events: null,
       cheers: null,
       chalk: null,
       company: null,

@@ -11,11 +11,31 @@ import {
   PLACEHOLDER_LIVE,
   computeResizeBounds,
   deviceWarnings,
+  eventPill,
   groupRows,
   routeStrip,
   workoutStrip,
 } from './logic';
 import type { WorkoutLive } from '../../../shared/contract';
+
+describe('the quick event of the moment', () => {
+  const live = (phase: string, more = {}) =>
+    ({
+      active: { kind: 'dog', reaction: 'sprint', phase, target: 215, points: 12, ...more },
+      streak: 2,
+    }) as unknown as LiveState['events'];
+  it('says what to do, then how it went; nothing without one', () => {
+    expect(eventPill(undefined)).toEqual([]);
+    expect(eventPill({ active: null } as unknown as LiveState['events'])).toEqual([]);
+    expect(eventPill(live('act'))[0]).toMatchObject({
+      text: 'Dog behind you!',
+      detail: 'Push! 215 W',
+      active: true,
+    });
+    expect(eventPill(live('made'))[0]!.detail).toBe('+12 points · 2 in a row');
+    expect(eventPill(live('missed'))[0]).toMatchObject({ active: false });
+  });
+});
 
 function rider(
   peerId: string,

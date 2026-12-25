@@ -12,6 +12,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from '@playwright/test';
+import { RIDE_EVENT_KINDS } from '../src/shared/rideEvents';
+import { eventLive } from './eventLive';
 import { openStage, type Shot, type Stage } from './sceneStage';
 
 const out = process.env.FREILAUF_SCENE_TOUR;
@@ -324,6 +326,38 @@ export function tourShots(p: Stage['places']): Record<string, TourShot> {
         }),
       },
     },
+    // Quick events: each one coming, under way, made and missed.
+    ...Object.fromEntries(
+      RIDE_EVENT_KINDS.flatMap((kind) =>
+        (['announce', 'act', 'made', 'missed'] as const).map((phase, i): [string, TourShot] => [
+          `event-${kind}-${i + 1}-${phase}`,
+          {
+            at:
+              kind === 'townSprint'
+                ? m('village', 0) - { announce: 48, act: 24, made: 7, missed: 5 }[phase]
+                : open,
+            timeMs: 1_000_300,
+            live: eventLive(kind, phase),
+          },
+        ]),
+      ),
+    ),
+    'event-hud-rumble': {
+      at: village,
+      live: {
+        ...ghost(14),
+        ...riders(rider('b', 'Ben', 18)),
+        ...rumble({ cape: timer(9, 20) }),
+        ...eventLive('dog', 'act'),
+      },
+    },
+    'event-side': { at: open, view: 'side', live: eventLive('tractor', 'act') },
+    'event-side-ghost': {
+      at: open,
+      view: 'side',
+      live: { ...ghost(14), ...eventLive('pothole', 'announce') },
+    },
+    'event-window': { at: village, full: true, live: eventLive('dog', 'act') },
     // Chalk.
     'chalk-01-short': { at: open, chalk: [{ atM: open + 9, text: 'Allez!' }] },
     'chalk-02-long': {

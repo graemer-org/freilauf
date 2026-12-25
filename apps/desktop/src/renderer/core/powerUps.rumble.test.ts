@@ -266,6 +266,24 @@ describe('Rumble: what each item does', () => {
     expect(shadow - real).toBeCloseTo(hit.e.raceOffsetM, 0);
   });
 
+  it('a missed quick event costs a few metres, never in ERG or while protected, and no cape', () => {
+    const { e, r } = rumble();
+    r.ride(5);
+    const before = e.raceOffsetM;
+    e.grant('cape');
+    e.activate(0);
+    expect(e.loseMetres(8)).toBe(true);
+    expect(e.raceOffsetM).toBeCloseTo(before - 8, 5);
+    expect(e.toLive().rumble?.cape).not.toBeNull();
+    expect(e.loseMetres(0)).toBe(false);
+    r.blocked = 'erg';
+    r.ride(1);
+    expect(e.loseMetres(8)).toBe(false);
+    const plain = new PowerUpEngine({ seed: 'x', config: cfg() });
+    new Ride(plain).ride(5);
+    expect(plain.loseMetres(8)).toBe(false);
+  });
+
   it('the rain cape keeps off the next hit of any kind — bottle, puddle, hornets — and is used up', () => {
     for (const kind of ['bottle', 'puddle', 'hornets'] as const) {
       const { e, r } = rumble();

@@ -5,6 +5,7 @@
  */
 import type { BestEfforts } from '@freilauf/community';
 import { POWER_UP_INFO } from '../../../shared/powerUps';
+import { RIDE_EVENT_INFO } from '../../../shared/rideEvents';
 import { MONTH_SHORT, WEEKDAY_LONG, monthName } from './period';
 import type { WrapStats } from './stats';
 
@@ -39,6 +40,7 @@ export type WrapCardId =
   | 'heart'
   | 'ghost'
   | 'rumble'
+  | 'events'
   | 'social'
   | 'workouts'
   | 'persona'
@@ -90,6 +92,7 @@ const DROP_ORDER: readonly WrapCardId[] = [
   'zones',
   'months',
   'workouts',
+  'events',
   'energy',
   'rhythm',
   'longest',
@@ -147,6 +150,10 @@ const BEST_LABEL: Record<keyof BestEfforts, string> = {
 
 export function itemLabel(kind: string): string {
   return (POWER_UP_INFO as Record<string, { label: string } | undefined>)[kind]?.label ?? kind;
+}
+
+export function eventLabel(kind: string): string {
+  return (RIDE_EVENT_INFO as Record<string, { label: string } | undefined>)[kind]?.label ?? kind;
 }
 
 function hourLabel(h: number): string {
@@ -488,6 +495,27 @@ export function buildCards(s: WrapStats, opts: { name?: string | null } = {}): W
         kind: 'versus',
         left: { label: 'Given', value: r.hitsGiven },
         right: { label: 'Taken', value: r.hitsTaken },
+      },
+    });
+  }
+
+  const ev = s.events;
+  if (ev && ev.made > 0) {
+    const lines = [`of ${plural(ev.seen, 'surprise')} along the way`];
+    if (ev.bestStreak >= 2) lines.push(`Best streak: ${fmtInt(ev.bestStreak)} in a row`);
+    if (ev.favourite)
+      lines.push(`Favourite: ${eventLabel(ev.favourite.kind)} (${fmtInt(ev.favourite.made)}×)`);
+    cards.push({
+      id: 'events',
+      accent: 'warn',
+      kicker: 'Quick on the pedals',
+      title: 'Quick events made',
+      big: { value: ev.made, decimals: 0, unit: ev.made === 1 ? 'event' : 'events' },
+      lines,
+      chart: {
+        kind: 'versus',
+        left: { label: 'Made', value: ev.made },
+        right: { label: 'Missed', value: ev.seen - ev.made },
       },
     });
   }

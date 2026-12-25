@@ -4,6 +4,7 @@ import { isEpisodeWorkoutId, workoutStats } from '@freilauf/workouts';
 import { DEFAULT_SETTINGS } from '../../../shared/contract';
 import { EpisodeDialog } from './EpisodeUi';
 import { BoardSection } from './BoardUi';
+import { EventsToggle } from './EventUi';
 import { FriendsSection } from './FriendsCircle';
 import { GhostPicker, NoRouteGhostNote } from './GhostUi';
 import { RideWithWindToggle } from './WeatherUi';
@@ -21,7 +22,14 @@ import {
 } from './routesApi';
 import { MAX_NAME_LENGTH } from './SettingsTab';
 import type { RideKind } from './startView';
-import { activeKinds, COMBINED_NOTE, routeLine, trainerNotice, workoutLine } from './startView';
+import {
+  activeKinds,
+  COMBINED_NOTE,
+  hasEventSection,
+  routeLine,
+  trainerNotice,
+  workoutLine,
+} from './startView';
 import { WatchRelayBadge } from './WatchRelay';
 import type { WrapRequest } from './wrap/WrapEntry';
 import { WrapSeasonCard } from './wrap/WrapEntry';
@@ -128,7 +136,13 @@ function KindCard({
 }
 
 /** The workout chosen for the next ride, with what the start screen says about it. */
-function useChosenWorkout(): { line: string; ftpTest: boolean; episode: boolean } | null {
+function useChosenWorkout(): {
+  line: string;
+  ftpTest: boolean;
+  episode: boolean;
+  /** It has a section where quick events can come. */
+  freeSection: boolean;
+} | null {
   const id = useAppState((s) => s.selectedWorkoutId);
   const episode = useAppState((s) =>
     isEpisodeWorkoutId(id) && s.episodePlan?.workout.id === id ? s.episodePlan : null,
@@ -146,6 +160,7 @@ function useChosenWorkout(): { line: string; ftpTest: boolean; episode: boolean 
         line: workoutLine(episode.workout.name, episode.totalDurationS, false),
         ftpTest: false,
         episode: true,
+        freeSection: hasEventSection(episode.workout),
       };
     }
     const workout = entry?.workout ?? shared?.workout ?? null;
@@ -155,6 +170,7 @@ function useChosenWorkout(): { line: string; ftpTest: boolean; episode: boolean 
       line: workoutLine(workout.name, durationS, entry?.ftpTest?.openEnded === true),
       ftpTest: entry?.ftpTest !== undefined,
       episode: false,
+      freeSection: hasEventSection(workout),
     };
   }, [entry, shared, episode, ftpW]);
 }
@@ -314,6 +330,11 @@ function WhatSection({
             A ride is in progress — finish it to choose something else.
           </p>
         )}
+        <EventsToggle
+          disabled={locked}
+          ftpTest={workout?.ftpTest === true}
+          freeSection={workout?.freeSection !== false}
+        />
         {workout?.episode && !locked && (
           <p className="hint" data-testid="start-episode-note">
             Start the episode and the ride together; when you pause one, pause the other (Space or

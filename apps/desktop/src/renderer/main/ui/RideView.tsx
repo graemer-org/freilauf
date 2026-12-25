@@ -5,6 +5,7 @@ import { BatteryBadge } from './Battery';
 import { DEVICE_KINDS, DEVICE_LABEL, describeDevice } from './deviceStatus';
 import { ChalkPassingPill } from './ChalkUi';
 import { CheerBubbleView, WatchingBadge } from './CheerUi';
+import { EventsTool } from './EventUi';
 import { GroupTab } from './GroupTab';
 import { ConnectionBanners, DeviceDots, LOST_TEXT, SimBadge } from './Header';
 import { isEditableTarget, useAppState } from './hooks';
@@ -210,6 +211,7 @@ export function RideView(props: RideViewProps) {
         </div>
         <div className="ride-top-right" role="toolbar" aria-label="Ride tools">
           {props.extras}
+          <EventsTool />
           <MutedMark />
           <WatchingBadge />
           <WatchRelayBadge />

@@ -29,6 +29,8 @@ import type {
   WatchRelaySettings,
   WeatherSettings,
 } from '../shared/contract';
+import type { EventFrequency, EventSettings } from '../shared/rideEvents';
+import { DEFAULT_EVENTS, EVENT_FREQUENCIES, MAX_EVENT_WORKOUTS } from '../shared/rideEvents';
 import { normalizeEpisodeOptions } from '@freilauf/workouts';
 import {
   COUNTDOWN_CHOICES,
@@ -673,6 +675,7 @@ export function sanitizeSettings(
     scenery: sanitizeScenery(root.scenery, fallback.scenery ?? DEFAULT_SETTINGS.scenery, problems),
     weather: sanitizeWeather(root.weather, fallback.weather ?? DEFAULT_SETTINGS.weather, problems),
     episode: sanitizeEpisode(root.episode, fallback.episode ?? DEFAULT_EPISODE, problems),
+    events: sanitizeEvents(root.events, fallback.events ?? DEFAULT_EVENTS, problems),
     sound: sanitizeSound(root.sound, fallback.sound ?? DEFAULT_SOUND, problems),
   };
 }
@@ -702,6 +705,28 @@ function sanitizeEpisode(
 }
 
 /** Sound cues: settings from before them get the default (on). */
+/** Quick events: how often, and the remembered choice per workout (the oldest go first). */
+function sanitizeEvents(raw: unknown, fallback: EventSettings, problems: Problems): EventSettings {
+  if (raw === undefined) return { ...fallback, workouts: { ...fallback.workouts } };
+  const root = obj(raw, 'events', problems);
+  let { frequency } = fallback;
+  if (root.frequency !== undefined) {
+    if (EVENT_FREQUENCIES.includes(root.frequency as EventFrequency))
+      frequency = root.frequency as EventFrequency;
+    else problems.push('events.frequency: expected off, rare, normal or often');
+  }
+  let entries = Object.entries(fallback.workouts);
+  if (root.workouts !== undefined) {
+    entries = [];
+    for (const [id, on] of Object.entries(obj(root.workouts, 'events.workouts', problems))) {
+      if (id.length === 0 || id.length > 200 || typeof on !== 'boolean')
+        problems.push(`events.workouts.${id.slice(0, 40)}: invalid`);
+      else entries.push([id, on]);
+    }
+  }
+  return { frequency, workouts: Object.fromEntries(entries.slice(-MAX_EVENT_WORKOUTS)) };
+}
+
 function sanitizeSound(raw: unknown, fallback: SoundSettings, problems: Problems): SoundSettings {
   const root = obj(raw, 'sound', problems);
   const categories = obj(root.categories, 'sound.categories', problems);
@@ -713,6 +738,7 @@ function sanitizeSound(raw: unknown, fallback: SoundSettings, problems: Problems
     categories: {
       workout: on('workout'),
       powerUps: on('powerUps'),
+      events: on('events'),
       ghost: on('ghost'),
       social: on('social'),
       devices: on('devices'),

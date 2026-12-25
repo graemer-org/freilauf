@@ -36,6 +36,8 @@ export interface RideSummary {
    * to hits (≤ 0), each shown on its own line ("+38 m from items", "−24 m from hits").
    */
   rumble?: { gainM: number; lossM: number } | null;
+  /** Quick events of the ride (docs/events.md); null/absent when none came. */
+  events?: { seen: number; made: number; bestStreak: number; points: number } | null;
   /**
    * Energy estimates (docs/energy.md): kcal from power, the heart-rate cross-check and the
    * fat/carbohydrate split. null when the ride was not kept or has neither power nor a
@@ -78,6 +80,8 @@ export interface SummarizeInput {
   powerUpGainM?: number;
   /** Rumble: gain from items and loss to hits at the finish (m). */
   rumble?: { gainM: number; lossM: number } | null;
+  /** See RideSummary.events. */
+  events?: { seen: number; made: number; bestStreak: number; points: number } | null;
   /** The ghost race at the finish; absent = none. */
   ghost?: GhostResult | null;
   /** See RideSummary.routeTime. */
@@ -158,6 +162,7 @@ export function summarizeRide(input: SummarizeInput): RideSummary {
         }
       : {}),
     energy,
+    ...(ride && input.events && input.events.seen > 0 ? { events: input.events } : {}),
     ...(ride && input.ghost ? { ghost: input.ghost } : {}),
     ...(ride && input.routeTime ? { routeTime: input.routeTime } : {}),
     ...(ride && input.windLabel ? { windLabel: input.windLabel } : {}),
