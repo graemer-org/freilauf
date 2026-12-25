@@ -167,6 +167,9 @@ describe('scenery controls (SSR)', () => {
     places: ['Kleinmoos', 'Auhof'],
     junctions: 14,
     signals: 1,
+    trees: 210,
+    sights: ['Castle'],
+    detailsMissing: [],
     missingM: 0,
     totalM: 12_000,
     bytes: 61_000,
@@ -180,7 +183,7 @@ describe('scenery controls (SSR)', () => {
     const ready = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
     expect(ready).toContain('data-state="ready"');
     expect(ready).toContain(
-      '132 buildings · 14 junctions · 1 traffic light · woods 2.5 km · water 6.4 km · Kleinmoos, Auhof · 60 KB',
+      '132 buildings · 14 junctions · 1 traffic light · woods 2.5 km · water 6.4 km · 210 trees · 1 sight · Kleinmoos, Auhof · 60 KB',
     );
     expect(ready).toContain('© OpenStreetMap contributors');
     expect(ready).toContain('data-testid="route-scenery-remove"');
@@ -191,6 +194,20 @@ describe('scenery controls (SSR)', () => {
     expect(withStatus({ stored: { bytes: 1, summary: old, rev: 1 } })).toContain(
       'route-scenery-upgrade',
     );
+  });
+
+  it('offers to add only the details to surroundings loaded without', () => {
+    const html = withStatus({
+      stored: {
+        bytes: 61_000,
+        summary: { ...summary, trees: 0, sights: [], detailsMissing: ['nature'] },
+        rev: 1,
+      },
+    });
+    expect(html).toContain('route-scenery-add-details');
+    const full = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
+    expect(full).not.toContain('route-scenery-add-details');
+    expect(full).toContain('210 trees · 1 sight');
   });
 
   it('shows a background import with pause and cancel, next to what is there already', () => {

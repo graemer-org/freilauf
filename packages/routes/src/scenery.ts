@@ -12,10 +12,11 @@ import { cleanText, utf8ByteLength } from './geo';
 
 export const SCENERY_FORMAT = 'freilauf-scenery';
 /**
- * 2 adds junctions, road features, town exits and unloaded stretches; version 1 files are still
- * read (without them).
+ * 2 adds junctions, road features, town exits and unloaded stretches; 3 adds the details (trees,
+ * hedges, sights, street furniture, the class of the ridden road). Older files are still read,
+ * without them.
  */
-export const SCENERY_FORMAT_VERSION = 2;
+export const SCENERY_FORMAT_VERSION = 3;
 /** Required attribution wherever the data is shown (ODbL). */
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -30,6 +31,13 @@ export const MAX_SCENERY_PLACES = 400;
 export const MAX_SCENERY_STRUCTURES = 2_000;
 export const MAX_SCENERY_JUNCTIONS = 4_000;
 export const MAX_SCENERY_ROAD_FEATURES = 6_000;
+export const MAX_SCENERY_TREES = 20_000;
+export const MAX_SCENERY_LINES = 8_000;
+export const MAX_SCENERY_SIGHTS = 3_000;
+export const MAX_SCENERY_FURNITURE = 10_000;
+export const MAX_SCENERY_ROADS = 6_000;
+/** Longest name on the plate of a sight (characters). */
+export const MAX_SIGHT_NAME = 30;
 /** Longest road name kept on a junction (characters). */
 export const MAX_ROAD_NAME = 28;
 /** Roads kept per junction, the one the route goes on along included. */
@@ -57,6 +65,7 @@ export const GROUND_KINDS = [
   'grass',
   'residential',
   'orchard',
+  'vineyard',
 ] as const;
 export type GroundKind = (typeof GROUND_KINDS)[number];
 
@@ -84,6 +93,53 @@ export type RoadClass = (typeof ROAD_CLASSES)[number];
 
 export const ROAD_FEATURE_KINDS = ['signals', 'crossing', 'level_crossing', 'roundabout'] as const;
 export type RoadFeatureKind = (typeof ROAD_FEATURE_KINDS)[number];
+
+/** The layers that add details to the surroundings, each loaded with queries of its own. */
+export const DETAIL_LAYERS = ['nature', 'sights', 'street'] as const;
+export type DetailLayerId = (typeof DETAIL_LAYERS)[number];
+
+export const TREE_KINDS = ['broad', 'conifer'] as const;
+export type TreeKind = (typeof TREE_KINDS)[number];
+
+/** What runs along the road as a line. */
+export const LINE_KINDS = ['hedge', 'guard_rail'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+
+/**
+ * River and stream: where the road crosses them; lake: where the road is nearest to its shore.
+ * Place: somewhere worth a plate that has no shape of its own.
+ */
+export const SIGHT_KINDS = [
+  'church',
+  'chapel',
+  'castle',
+  'ruin',
+  'tower',
+  'viewpoint',
+  'windmill',
+  'watermill',
+  'peak',
+  'station',
+  'lake',
+  'river',
+  'stream',
+  'place',
+] as const;
+export type SightKind = (typeof SIGHT_KINDS)[number];
+
+export const FURNITURE_KINDS = [
+  'bench',
+  'cross',
+  'shrine',
+  'bus_stop',
+  'lamp',
+  'fountain',
+] as const;
+export type FurnitureKind = (typeof FURNITURE_KINDS)[number];
+
+/** What the route itself runs on. Cars belong on the road classes only, not on what follows. */
+export const RIDDEN_ROADS = [...ROAD_CLASSES, 'service', 'track', 'cycleway', 'path'] as const;
+export type RiddenRoad = (typeof RIDDEN_ROADS)[number];
 
 /**
  * A building as a box aligned with the road: centre at `alongM` / `offsetM`, `lengthM` along
@@ -182,6 +238,53 @@ export interface SceneryStructure {
   toM: number;
 }
 
+/** A single mapped tree, or one of a row. */
+export interface SceneryTree {
+  alongM: number;
+  offsetM: number;
+  kind: TreeKind;
+}
+
+/** A sight beside the road. */
+export interface ScenerySight {
+  kind: SightKind;
+  alongM: number;
+  offsetM: number;
+  /** For its plate; '' for one that is drawn without. */
+  name: string;
+  /** Width of the water (river, stream); 0 otherwise. */
+  widthM: number;
+}
+
+export interface SceneryFurniture {
+  kind: FurnitureKind;
+  alongM: number;
+  offsetM: number;
+}
+
+/** What the route runs on over a stretch. */
+export interface SceneryRoad {
+  kind: RiddenRoad;
+  fromM: number;
+  toM: number;
+  /** One way, in the direction of the route: nothing comes towards the rider. */
+  oneway: boolean;
+  /** Lit at night: there are street lamps, mapped one by one or not. */
+  lit: boolean;
+}
+
+/** What the detail layers add. Everything sorted by its (first) route distance. */
+export interface SceneryDetails {
+  /** The layers loaded so far; the lists of the others are empty. */
+  layers: DetailLayerId[];
+  trees: SceneryTree[];
+  lines: SceneryStretch<LineKind>[];
+  sights: ScenerySight[];
+  furniture: SceneryFurniture[];
+  /** Nothing where the ridden road is not known. */
+  roads: SceneryRoad[];
+}
+
 export interface SceneryModel {
   routeId: string;
   /** The route length the model was built for (a check on load). */
@@ -203,6 +306,8 @@ export interface SceneryModel {
   roadFeatures: SceneryRoadFeature[];
   /** Stretches (m) the import did not get: nothing is known there. Empty when complete. */
   missing: { fromM: number; toM: number }[];
+  /** Null when the file was made without (versions 1 and 2, or not loaded yet). */
+  details: SceneryDetails | null;
   /** True when the caps dropped features (a very dense route). */
   truncated: boolean;
 }
@@ -216,6 +321,11 @@ export interface ScenerySummary {
   /** Null when loaded without junctions. */
   junctions: number | null;
   signals: number;
+  trees: number;
+  /** Names of the sights. */
+  sights: string[];
+  /** Detail layers not loaded yet. */
+  detailsMissing: DetailLayerId[];
   /** Metres of the route the import did not get (0 = complete). */
   missingM: number;
   totalM: number;
@@ -223,6 +333,15 @@ export interface ScenerySummary {
   fetchedAt: number;
   truncated: boolean;
 }
+
+export const emptyDetails = (): SceneryDetails => ({
+  layers: [],
+  trees: [],
+  lines: [],
+  sights: [],
+  furniture: [],
+  roads: [],
+});
 
 export function emptyScenery(routeId: string, totalDistanceM: number, loop: boolean): SceneryModel {
   return {
@@ -240,6 +359,7 @@ export function emptyScenery(routeId: string, totalDistanceM: number, loop: bool
     junctions: null,
     roadFeatures: [],
     missing: [],
+    details: null,
     truncated: false,
   };
 }
@@ -252,7 +372,13 @@ export function sceneryIsEmpty(m: SceneryModel): boolean {
     m.places.length === 0 &&
     m.structures.length === 0 &&
     (m.junctions?.length ?? 0) === 0 &&
-    m.roadFeatures.length === 0
+    m.roadFeatures.length === 0 &&
+    (!m.details ||
+      m.details.trees.length +
+        m.details.lines.length +
+        m.details.sights.length +
+        m.details.furniture.length ===
+        0)
   );
 }
 
@@ -271,6 +397,9 @@ export function summarizeScenery(m: SceneryModel, bytes: number): ScenerySummary
     places: [...new Set(m.places.map((p) => p.name))].slice(0, 20),
     junctions: m.junctions?.length ?? null,
     signals: m.roadFeatures.filter((x) => x.kind === 'signals').length,
+    trees: m.details?.trees.length ?? 0,
+    sights: [...new Set((m.details?.sights ?? []).map((x) => x.name).filter(Boolean))].slice(0, 20),
+    detailsMissing: DETAIL_LAYERS.filter((id) => !m.details?.layers.includes(id)),
     missingM: m.missing.reduce((n, x) => n + x.toM - x.fromM, 0),
     totalM: m.totalDistanceM,
     bytes,
@@ -355,7 +484,37 @@ export function encodeScenery(m: SceneryModel): string {
       : {}),
     x: m.roadFeatures.map((x) => [kindIndex(ROAD_FEATURE_KINDS, x.kind), m1(x.alongM)]),
     m: m.missing.map((r) => [m1(r.fromM), m1(r.toM)]),
+    ...(m.details ? { d: encodeDetails(m.details) } : {}),
   });
+}
+
+function encodeDetails(d: SceneryDetails): Record<string, unknown> {
+  return {
+    l: d.layers,
+    t: d.trees.map((x) => [dm(x.alongM), dm(x.offsetM), TREE_KINDS.indexOf(x.kind)]),
+    h: d.lines.map((s) => [
+      LINE_KINDS.indexOf(s.kind),
+      s.side,
+      m1(s.fromM),
+      m1(s.toM),
+      m1(s.nearM),
+      m1(s.farM),
+    ]),
+    q: d.sights.map((x) => [
+      SIGHT_KINDS.indexOf(x.kind),
+      dm(x.alongM),
+      dm(x.offsetM),
+      dm(x.widthM),
+      x.name,
+    ]),
+    f: d.furniture.map((x) => [FURNITURE_KINDS.indexOf(x.kind), dm(x.alongM), dm(x.offsetM)]),
+    r: d.roads.map((x) => [
+      RIDDEN_ROADS.indexOf(x.kind),
+      m1(x.fromM),
+      m1(x.toM),
+      (x.oneway ? 1 : 0) + (x.lit ? 2 : 0),
+    ]),
+  };
 }
 
 export type DecodeSceneryResult = { ok: true; model: SceneryModel } | { ok: false; error: string };
@@ -377,7 +536,7 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('not an object');
   const r = raw as Record<string, unknown>;
   if (r.format !== SCENERY_FORMAT) return fail('not a scenery file');
-  if (r.version !== 1 && r.version !== SCENERY_FORMAT_VERSION)
+  if (r.version !== 1 && r.version !== 2 && r.version !== SCENERY_FORMAT_VERSION)
     return fail(`unsupported version ${String(r.version)}`);
   if (typeof r.routeId !== 'string' || !ID.test(r.routeId)) return fail('bad route id');
   const total = r.totalDistanceM;
@@ -545,6 +704,11 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
     if (fromM < lo || toM > hi || toM <= fromM) return fail('bad gap');
     missing.push({ fromM, toM });
   }
+  let details: SceneryDetails | null = null;
+  if (r.d !== undefined) {
+    details = decodeDetails(r.d, lo, hi, stretches);
+    if (!details) return fail('bad details');
+  }
   const corridor = r.corridorM;
   const fetchedAt = r.fetchedAt;
   return {
@@ -567,13 +731,83 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
       junctions: r.j === undefined ? null : junctions.sort((a, b) => a.alongM - b.alongM),
       roadFeatures: roadFeatures.sort((a, b) => a.alongM - b.alongM),
       missing: missing.sort((a, b) => a.fromM - b.fromM),
+      details,
       truncated: r.truncated === true,
     },
   };
 }
 
+/** Null when anything in it is not as it should be. */
+function decodeDetails(
+  raw: unknown,
+  lo: number,
+  hi: number,
+  stretches: <K extends string>(list: unknown[], kinds: readonly K[]) => SceneryStretch<K>[] | null,
+): SceneryDetails | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const list = (v: unknown, max: number, size: number): unknown[][] | null =>
+    Array.isArray(v) &&
+    v.length <= max &&
+    v.every((t) => Array.isArray(t) && t.length === size && t.slice(0, 4).every(isInt))
+      ? (v as unknown[][])
+      : null;
+  const t = list(r.t, MAX_SCENERY_TREES, 3) as number[][] | null;
+  const h = Array.isArray(r.h) && r.h.length <= MAX_SCENERY_LINES ? (r.h as unknown[]) : null;
+  const q = list(r.q, MAX_SCENERY_SIGHTS, 5) as [number, number, number, number, unknown][] | null;
+  const f = list(r.f, MAX_SCENERY_FURNITURE, 3) as number[][] | null;
+  const roads = list(r.r, MAX_SCENERY_ROADS, 4) as number[][] | null;
+  const lines = h && stretches(h, LINE_KINDS);
+  if (!t || !lines || !q || !f || !roads || !Array.isArray(r.l)) return null;
+  const spot = (along: number, offset: number): boolean =>
+    along / 10 >= lo && along / 10 <= hi && Math.abs(offset) <= 5000;
+  const out: SceneryDetails = {
+    ...emptyDetails(),
+    layers: DETAIL_LAYERS.filter((id) => (r.l as unknown[]).includes(id)),
+    lines: lines.sort((a, b) => a.fromM - b.fromM),
+  };
+  for (const [a, o, k] of t) {
+    const kind = TREE_KINDS[k!];
+    if (!kind || !spot(a!, o!)) return null;
+    out.trees.push({ alongM: a! / 10, offsetM: o! / 10, kind });
+  }
+  for (const [k, a, o, w, name] of q) {
+    const kind = SIGHT_KINDS[k];
+    if (!kind || !spot(a, o) || w < 0 || w > 5000 || typeof name !== 'string') return null;
+    out.sights.push({
+      kind,
+      alongM: a / 10,
+      offsetM: o / 10,
+      widthM: w / 10,
+      name: cleanText(name, MAX_SIGHT_NAME),
+    });
+  }
+  for (const [k, a, o] of f) {
+    const kind = FURNITURE_KINDS[k!];
+    if (!kind || !spot(a!, o!)) return null;
+    out.furniture.push({ kind, alongM: a! / 10, offsetM: o! / 10 });
+  }
+  for (const [k, from, to, flags] of roads) {
+    const kind = RIDDEN_ROADS[k!];
+    if (!kind || from! < lo || to! > hi || to! <= from!) return null;
+    out.roads.push({
+      kind,
+      fromM: from!,
+      toM: to!,
+      oneway: (flags! & 1) === 1,
+      lit: (flags! & 2) === 2,
+    });
+  }
+  const byAlong = (a: { alongM: number }, b: { alongM: number }): number => a.alongM - b.alongM;
+  out.trees.sort(byAlong);
+  out.sights.sort(byAlong);
+  out.furniture.sort(byAlong);
+  out.roads.sort((a, b) => a.fromM - b.fromM);
+  return out;
+}
+
 /**
- * Fits a model into MAX_SCENERY_BYTES: drops the buildings farthest from the road (and
+ * Fits a model into MAX_SCENERY_BYTES: drops the buildings and trees farthest from the road (and
  * then the shortest stretches) until the encoding fits. Returns the encoded text.
  */
 export function boundScenery(
@@ -587,8 +821,13 @@ export function boundScenery(
   let text = encodeScenery(model);
   for (let round = 0; round < 40 && utf8ByteLength(text) > maxBytes; round++) {
     const keepB = Math.floor(model.buildings.length * 0.8);
-    const byNear = [...model.buildings].sort((a, b) => Math.abs(a.offsetM) - Math.abs(b.offsetM));
-    const buildings = byNear.slice(0, keepB).sort((a, b) => a.alongM - b.alongM);
+    const nearest = <T extends { alongM: number; offsetM: number }>(list: T[], n: number): T[] =>
+      [...list]
+        .sort((a, b) => Math.abs(a.offsetM) - Math.abs(b.offsetM))
+        .slice(0, n)
+        .sort((a, b) => a.alongM - b.alongM);
+    const buildings = nearest(model.buildings, keepB);
+    const d = model.details;
     const trim = <K extends string>(list: SceneryStretch<K>[]): SceneryStretch<K>[] =>
       buildings.length > 0
         ? list
@@ -601,6 +840,7 @@ export function boundScenery(
       buildings,
       ground: trim(model.ground),
       water: trim(model.water),
+      details: d && { ...d, trees: nearest(d.trees, Math.floor(d.trees.length * 0.8)) },
       truncated: true,
     };
     text = encodeScenery(model);

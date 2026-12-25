@@ -144,13 +144,13 @@ interface Leg {
   arm: Pick<JunctionArm, 'angleDeg' | 'widthM' | 'lengthM'>;
 }
 
-const headingOf = (dx: number, dy: number): number => (Math.atan2(dx, dy) * 180) / Math.PI;
+export const headingOf = (dx: number, dy: number): number => (Math.atan2(dx, dy) * 180) / Math.PI;
 /** An angle in degrees brought into (−180, 180]. */
-function turn(deg: number): number {
+export function turn(deg: number): number {
   const r = ((deg % 360) + 360) % 360;
   return r > 180 ? r - 360 : r;
 }
-const apart = (a: number, b: number): number => Math.abs(turn(a - b));
+export const apart = (a: number, b: number): number => Math.abs(turn(a - b));
 /** What a sign calls it: a through road by its number, a street by its name. */
 const labelOf = (r: Road): string =>
   (r.rank <= MAJOR_RANK ? r.ref || r.name : r.name || r.ref) || '';
@@ -175,7 +175,7 @@ interface Road {
 }
 
 /** Items at least `gapM` apart along the route, better ones (lower rank) first. */
-function thin<T extends { alongM: number }>(
+export function thin<T extends { alongM: number }>(
   list: readonly T[],
   gapM: (t: T) => number,
   rank: (t: T) => number = () => 0,
@@ -262,7 +262,8 @@ export function areaKind(
     return { water: true, kind: river ? 'river' : 'lake' };
   }
   if (lu === 'forest' || nat === 'wood') return { water: false, kind: 'forest' };
-  if (lu === 'orchard' || lu === 'vineyard') return { water: false, kind: 'orchard' };
+  if (lu === 'orchard') return { water: false, kind: 'orchard' };
+  if (lu === 'vineyard') return { water: false, kind: 'vineyard' };
   if (lu === 'meadow' || nat === 'grassland' || nat === 'heath' || nat === 'scrub')
     return { water: false, kind: 'meadow' };
   if (lu === 'farmland') return { water: false, kind: 'farmland' };
@@ -276,6 +277,7 @@ export function areaKind(
 const GROUND_PRIORITY: Record<GroundKind, number> = {
   forest: 6,
   orchard: 5,
+  vineyard: 5,
   meadow: 4,
   farmland: 3,
   grass: 2,
@@ -283,7 +285,7 @@ const GROUND_PRIORITY: Record<GroundKind, number> = {
 };
 
 /** A river or stream centre line: kind and drawn width (m). */
-function lineWater(tags: OsmTags): { kind: WaterKind; widthM: number } | null {
+export function lineWater(tags: OsmTags): { kind: WaterKind; widthM: number } | null {
   const ww = tags.waterway;
   if (ww !== 'river' && ww !== 'canal' && ww !== 'stream') return null;
   const width = parseMetres(tags.width);
@@ -292,7 +294,7 @@ function lineWater(tags: OsmTags): { kind: WaterKind; widthM: number } | null {
   return { kind: ww === 'stream' ? 'stream' : 'river', widthM: w };
 }
 
-interface Pass {
+export interface Pass {
   /** Route distance of the nearest point. */
   alongM: number;
   /** Signed distance, + right. */
@@ -307,14 +309,14 @@ interface Stretch {
   toM: number;
 }
 
-interface Segments {
+export interface Segments {
   xs: Float64Array;
   ys: Float64Array;
   edges: number;
 }
 
 /** Flattens rings or lines into one list of segments (x0 y0 x1 y1 …). */
-function segmentsOf(proj: Projection, lines: readonly (readonly LatLon[])[]): Segments {
+export function segmentsOf(proj: Projection, lines: readonly (readonly LatLon[])[]): Segments {
   let edges = 0;
   for (const l of lines) edges += Math.max(0, l.length - 1);
   const xs = new Float64Array(edges * 2);
@@ -344,20 +346,23 @@ export interface SceneryBuildOptions {
   features?: SceneryFeatures;
 }
 
-/** Accumulates elements chunk by chunk (duplicates across chunks are ignored), then builds. */
+/**
+ * Accumulates elements chunk by chunk (duplicates across chunks are ignored), then builds. Its
+ * way of measuring against the route (passes, probes) also serves sceneryDetails.ts.
+ */
 export class SceneryBuilder {
   readonly #track: RouteTrack;
   readonly #corridor: number;
   readonly #maxBuildings: number;
-  readonly #proj: Projection;
+  readonly proj: Projection;
   readonly #x: Float64Array;
   readonly #y: Float64Array;
-  readonly #total: number;
+  readonly totalM: number;
   /** Segment grid: cell → segment indices. */
   readonly #grid = new Map<string, number[]>();
   readonly #cell = 100;
   /** Probes: sample index every PROBE_M, their point and right-hand normal. */
-  readonly #probes: { i: number; x: number; y: number; nx: number; ny: number; at: number }[] = [];
+  readonly probes: { i: number; x: number; y: number; nx: number; ny: number; at: number }[] = [];
   readonly #probeGrid = new Map<string, number[]>();
   readonly #probeCell = 200;
   /** Per probe and side (index 2p + (side>0)): nearest ground and water. */
@@ -381,10 +386,10 @@ export class SceneryBuilder {
     this.#maxBuildings = options.maxBuildings ?? MAX_SCENERY_BUILDINGS;
     this.#features = options.features ?? DEFAULT_SCENERY_FEATURES;
     const { proj, x, y } = routeXY(track);
-    this.#proj = proj;
+    this.proj = proj;
     this.#x = x;
     this.#y = y;
-    this.#total = (track.count - 1) * track.stepM;
+    this.totalM = (track.count - 1) * track.stepM;
     for (let i = 0; i < track.count - 1; i++) {
       const x0 = Math.min(x[i]!, x[i + 1]!);
       const x1 = Math.max(x[i]!, x[i + 1]!);
@@ -413,14 +418,14 @@ export class SceneryBuilder {
         dx /= len;
         dy /= len;
       }
-      const p = this.#probes.length;
-      this.#probes.push({ i, x: x[i]!, y: y[i]!, nx: dy, ny: -dx, at: i * track.stepM });
+      const p = this.probes.length;
+      this.probes.push({ i, x: x[i]!, y: y[i]!, nx: dy, ny: -dx, at: i * track.stepM });
       const k = `${Math.floor(x[i]! / this.#probeCell)},${Math.floor(y[i]! / this.#probeCell)}`;
       let list = this.#probeGrid.get(k);
       if (!list) this.#probeGrid.set(k, (list = []));
       list.push(p);
     }
-    this.#builtUp = new Uint8Array(this.#probes.length);
+    this.#builtUp = new Uint8Array(this.probes.length);
   }
 
   /**
@@ -493,7 +498,7 @@ export class SceneryBuilder {
     if (this.#track.loop && passes.length > 1) {
       const first = passes[0]!;
       const lastP = passes[passes.length - 1]!;
-      const seam = first.alongM + (this.#total - lastP.alongM);
+      const seam = first.alongM + (this.totalM - lastP.alongM);
       if (seam < 2 * Math.min(radius, split)) {
         if (Math.abs(lastP.offsetM) < Math.abs(first.offsetM)) passes.shift();
         else passes.pop();
@@ -520,7 +525,7 @@ export class SceneryBuilder {
   #addOne(e: OsmElement): void {
     const t = e.tags;
     if (e.type === 'node') {
-      this.#addNode(project(this.#proj, e.lat, e.lon), t);
+      this.#addNode(project(this.proj, e.lat, e.lon), t);
       return;
     }
     if (e.type === 'way' && t.highway) {
@@ -535,7 +540,7 @@ export class SceneryBuilder {
     }
     const line = e.type === 'way' ? lineWater(t) : null;
     if (line && e.type === 'way') {
-      const segs = segmentsOf(this.#proj, [e.geometry]);
+      const segs = segmentsOf(this.proj, [e.geometry]);
       this.#probeLine(segs, line.kind, line.widthM);
       return;
     }
@@ -557,7 +562,7 @@ export class SceneryBuilder {
       const b = g[g.length - 1]!;
       if (g.length < 4 || a.lat !== b.lat || a.lon !== b.lon) return;
     }
-    this.#probeArea(segmentsOf(this.#proj, rings), area);
+    this.#probeArea(segmentsOf(this.proj, rings), area);
   }
 
   #addNode(p: { x: number; y: number }, t: OsmTags): void {
@@ -585,7 +590,7 @@ export class SceneryBuilder {
     const cls = (tags.highway ?? '').replace(/_link$/, '') as RoadClass;
     const rank = ROAD_CLASSES.indexOf(cls);
     if (rank < 0) return;
-    const pts = geometry.map((p) => project(this.#proj, p.lat, p.lon));
+    const pts = geometry.map((p) => project(this.proj, p.lat, p.lon));
     if (!pts.some((p) => this.passes(p.x, p.y, ROAD_REACH_M).length > 0)) return;
     this.#roads.push({
       rank,
@@ -600,7 +605,7 @@ export class SceneryBuilder {
 
   #addBuilding(geometry: readonly LatLon[], tags: OsmTags): void {
     if (this.#buildings.length >= this.#maxBuildings * 3) return; // runaway input
-    const pts = geometry.map((p) => project(this.#proj, p.lat, p.lon));
+    const pts = geometry.map((p) => project(this.proj, p.lat, p.lon));
     const ring =
       pts.length > 1 && pts[0]!.x === pts[pts.length - 1]!.x && pts[0]!.y === pts[pts.length - 1]!.y
         ? pts.slice(0, -1)
@@ -657,9 +662,9 @@ export class SceneryBuilder {
       if (inner < BUILDING_MIN_OFFSET_M) offsetM = side * (BUILDING_MIN_OFFSET_M + depthM / 2);
       if (Math.abs(offsetM) - depthM / 2 > this.#corridor) continue;
       let alongM = pass.alongM + (a0 + a1) / 2;
-      if (this.#track.loop && this.#total > 0) {
-        alongM = ((alongM % this.#total) + this.#total) % this.#total;
-      } else if (alongM < -this.#corridor || alongM > this.#total + this.#corridor) continue;
+      if (this.#track.loop && this.totalM > 0) {
+        alongM = ((alongM % this.totalM) + this.totalM) % this.totalM;
+      } else if (alongM < -this.#corridor || alongM > this.totalM + this.#corridor) continue;
       this.#buildings.push({
         alongM,
         offsetM,
@@ -674,14 +679,14 @@ export class SceneryBuilder {
   #addStructure(geometry: readonly LatLon[], kind: StructureKind): void {
     const along: number[] = [];
     for (const p of geometry) {
-      const q = project(this.#proj, p.lat, p.lon);
+      const q = project(this.proj, p.lat, p.lon);
       for (const pass of this.passes(q.x, q.y, 8)) along.push(pass.alongM);
     }
     if (along.length >= 2) this.#structureAlongs.push({ kind, along });
   }
 
   /** Probes near a box: indices into #probes. */
-  #probesNear(x0: number, y0: number, x1: number, y1: number): number[] {
+  probesNear(x0: number, y0: number, x1: number, y1: number): number[] {
     const r = this.#corridor;
     const c = this.#probeCell;
     const out: number[] = [];
@@ -693,7 +698,7 @@ export class SceneryBuilder {
     return out;
   }
 
-  #bounds(s: Segments): [number, number, number, number] {
+  bounds(s: Segments): [number, number, number, number] {
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -708,7 +713,7 @@ export class SceneryBuilder {
   }
 
   /** Where the probe line (P + t·n) crosses the segments: sorted t values. */
-  #crossings(s: Segments, px: number, py: number, nx: number, ny: number, limit: number): number[] {
+  crossings(s: Segments, px: number, py: number, nx: number, ny: number, limit: number): number[] {
     const ts: number[] = [];
     for (let e = 0; e < s.edges; e++) {
       const ax = s.xs[2 * e]!;
@@ -762,12 +767,12 @@ export class SceneryBuilder {
     area: { water: false; kind: GroundKind } | { water: true; kind: WaterKind },
   ): void {
     if (s.edges < 3) return;
-    const [x0, y0, x1, y1] = this.#bounds(s);
+    const [x0, y0, x1, y1] = this.bounds(s);
     const C = this.#corridor;
-    for (const p of this.#probesNear(x0, y0, x1, y1)) {
-      const pr = this.#probes[p]!;
+    for (const p of this.probesNear(x0, y0, x1, y1)) {
+      const pr = this.probes[p]!;
       if (pr.x < x0 - C || pr.x > x1 + C || pr.y < y0 - C || pr.y > y1 + C) continue;
-      const ts = this.#crossings(s, pr.x, pr.y, pr.nx, pr.ny, C);
+      const ts = this.crossings(s, pr.x, pr.y, pr.nx, pr.ny, C);
       for (let k = 0; k + 1 < ts.length; k += 2) {
         const a = ts[k]!;
         const b = ts[k + 1]!;
@@ -786,11 +791,11 @@ export class SceneryBuilder {
 
   #probeLine(s: Segments, kind: WaterKind, widthM: number): void {
     if (s.edges < 1) return;
-    const [x0, y0, x1, y1] = this.#bounds(s);
+    const [x0, y0, x1, y1] = this.bounds(s);
     const C = this.#corridor;
-    for (const p of this.#probesNear(x0, y0, x1, y1)) {
-      const pr = this.#probes[p]!;
-      for (const t of this.#crossings(s, pr.x, pr.y, pr.nx, pr.ny, C + widthM)) {
+    for (const p of this.probesNear(x0, y0, x1, y1)) {
+      const pr = this.probes[p]!;
+      for (const t of this.crossings(s, pr.x, pr.y, pr.nx, pr.ny, C + widthM)) {
         if (Math.abs(t) > C + widthM / 2) continue;
         // A stream right under the road (a culvert) is not drawn as running alongside.
         if (Math.abs(t) < widthM / 2 + 3) continue;
@@ -799,12 +804,12 @@ export class SceneryBuilder {
     }
   }
 
-  #stretches<K extends string>(
+  stretches<K extends string>(
     cells: readonly ({ kind: K; near: number; far: number } | undefined)[],
   ): SceneryStretch<K>[] {
     const out: SceneryStretch<K>[] = [];
     const half = PROBE_M / 2;
-    const total = this.#total;
+    const total = this.totalM;
     for (const side of [-1, 1] as const) {
       let cur: SceneryStretch<K> | null = null;
       let count = 0;
@@ -813,9 +818,9 @@ export class SceneryBuilder {
         cur = null;
         count = 0;
       };
-      for (let p = 0; p < this.#probes.length; p++) {
+      for (let p = 0; p < this.probes.length; p++) {
         const c = cells[2 * p + (side > 0 ? 1 : 0)];
-        const at = this.#probes[p]!.at;
+        const at = this.probes[p]!.at;
         if (!c) {
           close();
           continue;
@@ -874,8 +879,8 @@ export class SceneryBuilder {
     const first = runs[0];
     const last = runs[runs.length - 1];
     if (this.#track.loop && first && last && first !== last) {
-      if (first.fromM + this.#total - last.toM <= gapM) {
-        first.fromM = last.fromM - this.#total;
+      if (first.fromM + this.totalM - last.toM <= gapM) {
+        first.fromM = last.fromM - this.totalM;
         first.n += last.n;
         runs.pop();
       }
@@ -885,7 +890,7 @@ export class SceneryBuilder {
 
   /** Stretches of the route inside a settlement, with or without a name. */
   #builtUpStretches(buildings: readonly SceneryBuilding[]): Stretch[] {
-    const probed = this.#probes.filter((_, p) => this.#builtUp[p] === 1).map((p) => p.at);
+    const probed = this.probes.filter((_, p) => this.#builtUp[p] === 1).map((p) => p.at);
     const residential = this.#runs(probed, BUILT_UP_GAP_M, PROBE_M / 2, 4);
     // Where no residential area is mapped, a row of houses says the same.
     const alongs = buildings
@@ -899,7 +904,7 @@ export class SceneryBuilder {
   }
 
   #signs(buildings: readonly SceneryBuilding[], missing: readonly Stretch[]): SceneryPlace[] {
-    const total = this.#total;
+    const total = this.totalM;
     const loop = this.#track.loop;
     const stretches = this.#builtUpStretches(buildings);
     interface Visit {
@@ -1075,7 +1080,7 @@ export class SceneryBuilder {
     const hy = this.#y[s1]! - this.#y[s0]!;
     const deg = (Math.atan2(ux * hy - uy * hx, ux * hx + uy * hy) * 180) / Math.PI;
     // The ridden road goes on before the start and past the finish.
-    const ends = Math.min(pass.alongM, this.#total - pass.alongM);
+    const ends = Math.min(pass.alongM, this.totalM - pass.alongM);
     if (!this.#track.loop && ends < 60 && Math.abs(Math.abs(deg) - 90) > 55) ridden = true;
     return {
       alongM: pass.alongM,
@@ -1093,7 +1098,7 @@ export class SceneryBuilder {
   /** The route's compass heading from one distance to another; null where there is no route. */
   #routeHeading(fromM: number, toM: number): number | null {
     const loop = this.#track.loop;
-    const total = this.#total;
+    const total = this.totalM;
     if (!loop && (toM < 1 || fromM > total - 1)) return null;
     const at = (m: number): { x: number; y: number } => {
       const d = loop ? ((m % total) + total) % total : Math.max(0, Math.min(total, m));
@@ -1208,7 +1213,7 @@ export class SceneryBuilder {
       const rank = Math.min(...ring.map((r) => r.rank), ...legs.map((l) => l.road.rank));
       out.push({
         rank: -1, // never thinned out in favour of a road at its edge
-        alongM: Math.round(fromM < 0 ? fromM + this.#total : fromM),
+        alongM: Math.round(fromM < 0 ? fromM + this.totalM : fromM),
         kind: 'roundabout',
         turnDeg: route.turnDeg,
         exitM: Math.round(toM - fromM),
@@ -1374,8 +1379,8 @@ export class SceneryBuilder {
         .slice(0, this.#maxBuildings);
     }
     buildings = [...buildings].sort((a, b) => a.alongM - b.alongM);
-    let ground = this.#stretches(this.#ground);
-    let water = this.#stretches(this.#water);
+    let ground = this.stretches(this.#ground);
+    let water = this.stretches(this.#water);
     if (ground.length + water.length > MAX_SCENERY_STRETCHES) {
       truncated = true;
       const keep = (l: SceneryStretch<string>[], n: number) =>
@@ -1390,7 +1395,7 @@ export class SceneryBuilder {
     const junctions = this.#features.junctions ? this.#junctions(structures) : null;
     const model: SceneryModel = {
       routeId: this.#track.id,
-      totalDistanceM: this.#total,
+      totalDistanceM: this.totalM,
       loop: this.#track.loop,
       fetchedAt,
       corridorM: this.#corridor,
@@ -1403,6 +1408,7 @@ export class SceneryBuilder {
       junctions,
       roadFeatures: this.#roadFeatures(structures, junctions ?? []),
       missing,
+      details: null,
       truncated,
     };
     return boundScenery(model);

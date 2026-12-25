@@ -6,14 +6,16 @@
  */
 import {
   forEachBuildingIn,
+  lowerBound,
   type SceneryModel,
   type SceneryPlace,
   type SceneryRoadFeature,
 } from '@freilauf/routes';
 import { ROAD } from './roadMath';
 import type { GradeSign } from './routeSample';
-import { placeArms, type PlacedArm } from './roadScenery';
-import { insideReach, onJunction, type RoadShape } from './roadTurns';
+import { placeArms, type PlacedArm, roadUnder } from './roadScenery';
+import type { RoadShape } from './roadTurns';
+import { type Animal, type LifePlan, MOVING, type Parked, type Prop, PROP_SIZE } from './sceneLife';
 
 /**
  * Objects by who yields to whom, the first never moves. A new kind of object gets a line here
@@ -25,9 +27,15 @@ export const PRIORITY = {
   town: 2,
   grade: 3,
   street: 4,
-  item: 5,
-  post: 6,
-  tree: 7,
+  /** The plate with the name of a sight, a river or a lake. */
+  sight: 5,
+  item: 6,
+  /** Benches, crosses, bus stops, lamps, fountains. */
+  prop: 7,
+  post: 8,
+  parked: 9,
+  animal: 10,
+  tree: 11,
 } as const;
 export type RoadsideKind = keyof typeof PRIORITY;
 
@@ -102,11 +110,15 @@ export type RoadsideObject = { atM: number; lat: number; halfAcrossM: number } &
   | { kind: 'town'; place: SceneryPlace }
   | { kind: 'grade'; sign: GradeSign }
   | { kind: 'street'; name: string }
+  | { kind: 'sight'; name: string }
+  | { kind: 'prop'; prop: Prop }
+  | { kind: 'parked'; car: Parked }
+  | { kind: 'animal'; animal: Animal }
   | { kind: 'post' }
 );
 
 /** Text on a sign, in metres of height (a little larger than life). */
-export const TEXT_M = { town: 0.5, grade: 0.42, street: 0.3 } as const;
+export const TEXT_M = { town: 0.5, grade: 0.42, street: 0.3, sight: 0.3 } as const;
 /** Roughly, the width of a character for its height. */
 const CHAR = 0.6;
 export const plateHalfM = (text: string, textM: number): number =>
@@ -127,6 +139,11 @@ function firstAt(list: readonly { atM: number }[], m: number): number {
   return lo;
 }
 
+/** What has a face that must not be covered: no tree in front of it. */
+const SIGN = /^(light|warning|town|grade|street|sight)-/;
+/** Where a car can be moved to when its place is taken. */
+const PARK_SHIFTS = [{ along: 6 }, { along: -6 }, { along: 12 }];
+
 /** The fixed objects of a route, each at its place, and what is free beside them. */
 export class Roadside {
   /** In order along the route. */
@@ -134,6 +151,7 @@ export class Roadside {
   private readonly slots: Slot[];
   private readonly arms: PlacedArm[] = [];
   private readonly trees = new Map<number, boolean>();
+  private readonly pieces = new Map<string, boolean>();
   readonly #model: SceneryModel | null;
   readonly #shape: RoadShape | null;
   readonly #total: number;
@@ -145,6 +163,7 @@ export class Roadside {
     signs: readonly GradeSign[],
     model: SceneryModel | null,
     shape: RoadShape | null,
+    life: LifePlan | null = null,
   ) {
     this.#model = model;
     this.#shape = shape;
@@ -171,6 +190,11 @@ export class Roadside {
     const turning = new Set(shape?.turns.map((t) => t.junction) ?? []);
     for (const j of model?.junctions ?? [])
       if (!turning.has(j)) this.arms.push(...placeArms(j, j.alongM));
+    // Nothing stands in a river either.
+    if (life && life.waters.length > 0) {
+      this.arms.push(...life.waters);
+      this.arms.sort((a, b) => a.atM - b.atM);
+    }
 
     model?.roadFeatures.forEach((f, i) => {
       if (f.kind === 'signals')
@@ -264,6 +288,66 @@ export class Roadside {
           {},
         );
 
+    life?.plates.forEach((p, i) => {
+      const half = plateHalfM(p.name, TEXT_M.sight);
+      ask(
+        'sight',
+        i,
+        {
+          atM: p.atM,
+          lat: p.side * (EDGE + 0.7 + half),
+          halfAlongM: 3,
+          halfAcrossM: half,
+          shifts: [
+            ...away,
+            { along: -24 },
+            { across: true },
+            { along: -8, across: true },
+            { along: 24 },
+          ],
+        },
+        { name: p.name },
+      );
+    });
+    life?.props.forEach((p, i) => {
+      const size = PROP_SIZE[p.kind];
+      ask(
+        'prop',
+        i,
+        {
+          atM: p.atM,
+          lat: p.lat,
+          halfAlongM: size.along,
+          halfAcrossM: size.across,
+          shifts: [{ along: 3 }, { along: -3 }, { out: 1.2 }, { along: 6 }, { along: -6 }],
+        },
+        { prop: p },
+      );
+    });
+    life?.parked.forEach((car, i) => {
+      const { halfAlongM, halfAcrossM } = MOVING.car;
+      ask(
+        'parked',
+        i,
+        {
+          atM: car.atM,
+          lat: car.side * (EDGE + 0.2 + halfAcrossM),
+          halfAlongM: halfAlongM + 0.4,
+          halfAcrossM,
+          shifts: PARK_SHIFTS,
+        },
+        { car },
+      );
+    });
+    life?.animals.forEach((animal, i) => {
+      ask(
+        'animal',
+        i,
+        { atM: animal.atM, lat: animal.lat, halfAlongM: 1.4, halfAcrossM: 1.4 },
+        { animal },
+      );
+    });
+
     const placed = allocate(requests, (s) => this.blockedAt(s));
     this.slots = [...placed.values()].sort((a, b) => a.atM - b.atM);
     this.objects = this.slots.map((s) => {
@@ -281,6 +365,10 @@ export class Roadside {
   /** On a side road, on a road of a junction, or in a house. */
   private blockedAt(s: Slot): boolean {
     const fixed = s.id.startsWith('light');
+    if (s.id.startsWith('parked'))
+      for (const end of [-1, 1])
+        if (this.onRoad(s.atM + end * s.halfAlongM, s.lat, s.halfAcrossM + 1)) return true;
+    if (s.id.startsWith('animal') && this.mappedTree(s.atM, s.lat, 3)) return true;
     // A traffic light belongs at the junction: only a road under its foot moves it.
     return (
       this.onRoad(s.atM, s.lat, fixed ? 0 : s.halfAcrossM + 0.3) || (!fixed && this.inHouse(s))
@@ -305,23 +393,7 @@ export class Roadside {
   }
 
   private onRoad(atM: number, lat: number, marginM: number): boolean {
-    const away = Math.abs(lat);
-    for (let i = firstAt(this.arms, atM - 160); i < this.arms.length; i++) {
-      const a = this.arms[i]!;
-      if (a.atM > atM + 160) break;
-      if (
-        a.side > 0 === lat > 0 &&
-        away <= a.reachM &&
-        Math.abs(atM - a.atM - a.slope * away) < a.halfM + marginM
-      )
-        return true;
-    }
-    for (const t of this.#shape?.turns ?? []) {
-      if (atM < t.atM - 120 || atM > t.atM + 120) continue;
-      if (onJunction(t, atM, lat, marginM)) return true;
-      if (away > insideReach(t, atM, lat > 0 ? 1 : -1)) return true;
-    }
-    return false;
+    return roadUnder(this.arms, this.#shape, atM, lat, marginM);
   }
 
   private inHouse(s: {
@@ -357,13 +429,53 @@ export class Roadside {
           atM - 10,
           atM + 45,
           (s) =>
-            !s.id.startsWith('post') &&
             s.lat > 0 === lat > 0 &&
-            atM > s.atM - 45 &&
-            atM < s.atM + s.halfAlongM &&
-            Math.abs(lat) < Math.abs(s.lat) + s.halfAcrossM + crownM + 4,
+            (SIGN.test(s.id)
+              ? atM > s.atM - 45 &&
+                atM < s.atM + s.halfAlongM &&
+                Math.abs(lat) < Math.abs(s.lat) + s.halfAcrossM + crownM + 4
+              : !s.id.startsWith('post') &&
+                Math.abs(atM - s.atM) < s.halfAlongM + crownM * 0.7 &&
+                Math.abs(lat - s.lat) < s.halfAcrossM + crownM * 0.7),
         );
       this.trees.set(key, ok);
+    }
+    return ok;
+  }
+
+  /** Whether a tree of the map stands within `withinM` of a place. */
+  mappedTree(atM: number, lat: number, withinM: number): boolean {
+    const trees = this.#model?.details?.trees;
+    if (!trees) return false;
+    for (let i = lowerBound(trees, atM - withinM, (t) => t.alongM); i < trees.length; i++) {
+      if (trees[i]!.alongM > atM + withinM) return false;
+      if (Math.abs(trees[i]!.offsetM - lat) < withinM) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether a piece of a hedge or a rail can stand there: it has a gap for side roads, houses and
+   * whatever else stands at the road. Remembered, as for trees.
+   */
+  pieceFits(fromM: number, toM: number, lat: number, halfM: number): boolean {
+    const key = `${fromM}/${Math.round(lat * 10)}`;
+    let ok = this.pieces.get(key);
+    if (ok === undefined) {
+      const mid = (fromM + toM) / 2;
+      const half = (toM - fromM) / 2;
+      ok =
+        ![fromM, mid, toM].some((at) => this.onRoad(at, lat, 1)) &&
+        !this.inHouse({ atM: mid, lat, halfAlongM: half, halfAcrossM: halfM }) &&
+        !this.around(
+          fromM - 5,
+          toM + 5,
+          (s) =>
+            !s.id.startsWith('post') &&
+            Math.abs(s.atM - mid) < Math.min(s.halfAlongM, 2.5) + half &&
+            Math.abs(s.lat - lat) < s.halfAcrossM + halfM + 0.15,
+        );
+      this.pieces.set(key, ok);
     }
     return ok;
   }

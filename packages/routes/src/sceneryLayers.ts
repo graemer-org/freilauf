@@ -6,8 +6,12 @@
  */
 import { fnv1a } from './geo';
 import {
+  alt,
   type Bbox,
+  bboxText,
   type OsmElement,
+  OVERPASS_MAXSIZE_BYTES,
+  OVERPASS_TIMEOUT_S,
   overpassQuery,
   PART_MAX_AGE_MS,
   planScenery,
@@ -16,8 +20,15 @@ import {
   type SceneryPlan,
   uncoveredStretches,
 } from './overpass';
-import type { SceneryModel } from './scenery';
+import {
+  boundScenery,
+  DETAIL_LAYERS,
+  type DetailLayerId,
+  emptyScenery,
+  type SceneryModel,
+} from './scenery';
 import { SceneryBuilder } from './sceneryBuild';
+import { DetailBuilder, mergeDetails, RIDDEN_VALUES } from './sceneryDetails';
 import type { RouteTrack } from './types';
 
 export interface SceneryLayer {
@@ -36,7 +47,40 @@ export interface Collector {
   build(now: number): { model: SceneryModel; text: string };
 }
 
-export type SceneryLayerId = 'surroundings';
+export type SceneryLayerId = 'surroundings' | DetailLayerId;
+
+/** In the order they are loaded: what matters most first. */
+export const SCENERY_LAYER_ORDER: readonly SceneryLayerId[] = ['surroundings', ...DETAIL_LAYERS];
+
+/**
+ * A layer that only adds details. Its queries ask for few, small things, so a section can be
+ * longer than one of the surroundings.
+ */
+function detailLayer(id: DetailLayerId, ask: (box: string) => string[]): SceneryLayer {
+  return {
+    id,
+    plan: (track) => planScenery(track, { maxAreaKm2: 4, maxLengthM: 6_000 }),
+    query: (chunk) =>
+      [
+        `[out:json][timeout:${OVERPASS_TIMEOUT_S}][maxsize:${OVERPASS_MAXSIZE_BYTES}];`,
+        ...ask(`(${bboxText(chunk.bbox)})`),
+      ].join('\n'),
+    collect: (track, _features, stored) => {
+      const builder = new DetailBuilder(track);
+      return {
+        add: (elements) => builder.add(elements),
+        build: () => {
+          const base =
+            stored ?? emptyScenery(track.id, (track.count - 1) * track.stepM, track.loop);
+          return boundScenery({
+            ...base,
+            details: mergeDetails(base.details, id, builder.finish(id)),
+          });
+        },
+      };
+    },
+  };
+}
 
 export const SCENERY_LAYERS: Readonly<Record<SceneryLayerId, SceneryLayer>> = {
   /** Buildings, land cover, water, places, junctions: all in one query, replacing what is stored. */
@@ -44,7 +88,7 @@ export const SCENERY_LAYERS: Readonly<Record<SceneryLayerId, SceneryLayer>> = {
     id: 'surroundings',
     plan: (track) => planScenery(track),
     query: (chunk, features) => overpassQuery(chunk, undefined, features),
-    collect: (track, features) => {
+    collect: (track, features, stored) => {
       const builder = new SceneryBuilder(track, { features });
       const boxes: Bbox[] = [];
       return {
@@ -52,10 +96,55 @@ export const SCENERY_LAYERS: Readonly<Record<SceneryLayerId, SceneryLayer>> = {
           builder.add(elements);
           boxes.push(box);
         },
-        build: (now) => builder.finish(now, uncoveredStretches(track, boxes)),
+        build: (now) => {
+          const built = builder.finish(now, uncoveredStretches(track, boxes));
+          // Details already there stay until their own layers bring newer ones.
+          return stored?.details
+            ? boundScenery({ ...built.model, details: stored.details })
+            : built;
+        },
       };
     },
   },
+  /** Single trees, rows of trees, hedges. */
+  nature: detailLayer('nature', (b) => [
+    '(',
+    `  node["natural"="tree"]${b};`,
+    `  way["natural"="tree_row"]${b};`,
+    `  way["barrier"="hedge"]${b};`,
+    ');',
+    'out geom qt;',
+  ]),
+  /** Points of interest as single points, water with its line or shore. */
+  sights: detailLayer('sights', (b) => [
+    '(',
+    `  nwr["tourism"="viewpoint"]${b};`,
+    `  nwr["man_made"="windmill"]${b};`,
+    `  nwr["historic"~"${alt(['castle', 'fort', 'ruins', 'tower', 'city_gate', 'monument'])}"]["name"]${b};`,
+    `  nwr["man_made"~"${alt(['watermill', 'tower', 'lighthouse'])}"]["name"]${b};`,
+    `  nwr["amenity"="place_of_worship"]["name"]${b};`,
+    `  node["natural"="peak"]["name"]${b};`,
+    `  node["railway"~"${alt(['station', 'halt'])}"]["name"]${b};`,
+    ');',
+    'out center qt;',
+    '(',
+    `  way["waterway"~"${alt(['river', 'stream', 'canal'])}"]${b};`,
+    `  way["natural"="water"]["name"]${b};`,
+    `  relation["type"="multipolygon"]["natural"="water"]["name"]${b};`,
+    ');',
+    'out geom qt;',
+  ]),
+  /** What stands at the road, and which kind of road it is (for the traffic on it). */
+  street: detailLayer('street', (b) => [
+    '(',
+    `  node["highway"~"${alt(['bus_stop', 'street_lamp'])}"]${b};`,
+    `  node["amenity"~"${alt(['bench', 'fountain'])}"]${b};`,
+    `  node["historic"~"${alt(['wayside_cross', 'wayside_shrine'])}"]${b};`,
+    `  way["barrier"="guard_rail"]${b};`,
+    `  way["highway"~"^(${RIDDEN_VALUES.join('|')})(_link)?$"]${b};`,
+    ');',
+    'out geom qt;',
+  ]),
 };
 
 export const isSceneryLayerId = (v: unknown): v is SceneryLayerId =>

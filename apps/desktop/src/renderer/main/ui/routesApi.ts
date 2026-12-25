@@ -182,6 +182,8 @@ export function weatherActions(app: App): WeatherActions {
 export interface SceneryActions {
   /** Queues a background import (or the sections still missing). */
   load(id: string): void;
+  /** Queues what stored surroundings were loaded without: trees, sights, street furniture. */
+  loadDetails(id: string): void;
   pause(id: string): void;
   resume(id: string): void;
   cancel(id: string): void;
@@ -193,6 +195,7 @@ export interface SceneryActions {
 export function sceneryActions(app: App): SceneryActions {
   return {
     load: (id) => void fire(app, () => app.loadScenery(id)),
+    loadDetails: (id) => void fire(app, () => app.loadSceneryDetails(id)),
     pause: (id) => void fire(app, () => app.pauseScenery(id)),
     resume: (id) => void fire(app, () => app.resumeScenery(id)),
     cancel: (id) => void fire(app, () => app.cancelScenery(id)),

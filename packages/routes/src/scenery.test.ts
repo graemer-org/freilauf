@@ -404,6 +404,14 @@ describe('scenery model', () => {
     ],
     roadFeatures: [{ kind: 'signals', alongM: 292 }],
     missing: [{ fromM: 1000, toM: 2000 }],
+    details: {
+      layers: ['nature', 'street'],
+      trees: [{ alongM: 12.3, offsetM: -7.5, kind: 'conifer' }],
+      lines: [{ kind: 'hedge', side: 1, fromM: 10, toM: 60, nearM: 7, farM: 8 }],
+      sights: [{ kind: 'river', alongM: 500, offsetM: 0, widthM: 12, name: 'Moosbach' }],
+      furniture: [{ kind: 'bench', alongM: 40, offsetM: 5.5 }],
+      roads: [{ kind: 'secondary', fromM: 0, toM: 900, oneway: false, lit: true }],
+    },
   });
 
   it('round-trips the codec exactly', () => {
@@ -420,11 +428,18 @@ describe('scenery model', () => {
       j: _j,
       x: _x,
       m: _m,
+      d: _d,
       ...old
     } = JSON.parse(encodeScenery(model())) as Record<string, unknown>;
     const d = decodeScenery(JSON.stringify({ ...old, version: 1 }));
     if (!d.ok) throw new Error(d.error);
-    expect(d.model).toEqual({ ...model(), junctions: null, roadFeatures: [], missing: [] });
+    expect(d.model).toEqual({
+      ...model(),
+      junctions: null,
+      roadFeatures: [],
+      missing: [],
+      details: null,
+    });
   });
 
   it('refuses malformed or foreign files', () => {
@@ -433,12 +448,17 @@ describe('scenery model', () => {
       decodeScenery(JSON.stringify({ ...good, ...patch })).ok;
     expect(bad({})).toBe(true);
     expect(bad({ format: 'x' })).toBe(false);
-    expect(bad({ version: 3 })).toBe(false);
+    expect(bad({ version: 4 })).toBe(false);
     expect(bad({ routeId: '../etc' })).toBe(false);
     expect(bad({ b: [[1, 2, 3]] })).toBe(false);
     expect(bad({ b: [[1, 2, 30, 30, 30, 99]] })).toBe(false);
     expect(bad({ g: [[0, 0, 0, 10, 0, 5]] })).toBe(false); // side 0
     expect(bad({ p: [['', 0, 5]] })).toBe(false);
+    const d = good.d as Record<string, unknown>;
+    expect(bad({ d: { ...d, t: [[1, 2, 9]] } })).toBe(false);
+    expect(bad({ d: { ...d, q: [[0, 1, 2, 3, 4]] } })).toBe(false);
+    expect(bad({ d: { ...d, r: [[0, 50, 50, 0]] } })).toBe(false);
+    expect(bad({ d: 1 })).toBe(false);
     expect(bad({ j: [[300, 1, '', 9, 0, 0, []]] })).toBe(false);
     expect(decodeScenery('nope').ok).toBe(false);
     expect(decodeScenery(42).ok).toBe(false);

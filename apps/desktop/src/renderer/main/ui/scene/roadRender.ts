@@ -9,7 +9,13 @@
  * who stands where follows roadside.ts; both are described in
  * docs/rendering.md. Nothing here depends on frame timing.
  */
-import type { RouteTrack, SceneryModel, SceneryPlace } from '@freilauf/routes';
+import {
+  forEachPointIn,
+  lowerBound,
+  type RouteTrack,
+  type SceneryModel,
+  type SceneryPlace,
+} from '@freilauf/routes';
 import { css, mix, parseColor, type Rgb, type ScenePalette } from './palette';
 import { computePose, createPose, type Pose } from './riderPose';
 import {
@@ -56,11 +62,38 @@ import {
   type PlacedBuilding,
   ROADSIDE_FAR_M,
   roofOf,
+  solidHeight,
   SCENERY_LIMITS,
   SceneryFrame,
   stretchBand,
 } from './roadScenery';
 import type { LightPhase } from './greenWave';
+import {
+  ANIMAL_HEIGHT,
+  birdPath,
+  drawAnimal,
+  drawCar,
+  drawProp,
+  churchTip,
+  drawSight,
+  drawWalker,
+  type Point3,
+  PROP_HEIGHT,
+  type Solid,
+} from './detailDraw';
+import {
+  type Animal,
+  AMOUNT,
+  type Edging,
+  flockAt,
+  type LifeOptions,
+  type LifePlan,
+  type Mover,
+  MOVING,
+  moversIn,
+  planLife,
+  type Prop,
+} from './sceneLife';
 import {
   arcPoint,
   drawBottle,
@@ -163,6 +196,10 @@ export interface RoadFrame {
   waveNote?: string | null;
   /** Chalk messages on the road ahead (ADR 0014), farthest first; absent = none. */
   chalk?: readonly RoadChalkDraw[];
+  /** What is drawn of the details along the road (sceneLife.ts); absent: none of them. */
+  life?: LifeOptions | null;
+  /** The clock everything that moves by itself goes by (s). */
+  timeS?: number;
   /** Turns at junctions (roadTurns.ts); absent: the road as its track has it. */
   shape?: RoadShape | null;
   /** Height (px) that things over the canvas take up at the top right and top centre. */
@@ -189,13 +226,45 @@ interface FogColours {
   roof: string[];
   roofSide: string[];
   window: string[];
-  cover: Record<'forest' | 'meadow' | 'farmland' | 'grass' | 'residential' | 'orchard', string[]>;
+  cover: Record<
+    'forest' | 'meadow' | 'farmland' | 'grass' | 'residential' | 'orchard' | 'vineyard',
+    string[]
+  >;
   water: string[];
   waterLine: string[];
   townSign: string[];
   signEnd: string[];
   lamp: string[];
   lampOff: string[];
+  /** The livelier landscape and what is along the road (palette.ts). */
+  live: Record<
+    | 'leaf1'
+    | 'leaf2'
+    | 'leafDark'
+    | 'furrow'
+    | 'vine'
+    | 'hedge'
+    | 'hedgeSide'
+    | 'wood'
+    | 'plaster'
+    | 'plasterSide'
+    | 'rock'
+    | 'rockSide'
+    | 'glass'
+    | 'beam'
+    | 'sheep'
+    | 'hide'
+    | 'hideDark'
+    | 'sightPlate'
+    | 'tyre'
+    | 'bark'
+    | 'canopy'
+    | 'red',
+    string[]
+  >;
+  coverLive: FogColours['cover'];
+  crops: string[][];
+  bodies: { body: string[]; shade: string[]; roof: string[] }[];
 }
 
 interface RiderColours {
@@ -215,6 +284,10 @@ export function gradeWord(g: number): string {
   if (Math.abs(g) < 1) return 'Flat';
   return formatGrade(Math.round(g)).replace('.0 %', ' %');
 }
+
+/** Which crop a field bears: by where it begins, so that it stays the same. */
+const cropOf = (s: { fromM: number; side: number }, n: number): number =>
+  n < 2 ? 0 : Math.floor(hash01(Math.round(s.fromM) * 2 + (s.side > 0 ? 1 : 0), 71) * n);
 
 const gapAcross = (b: Box, x0: number, x1: number): number => Math.max(b.x0 - x1, x0 - b.x1);
 
@@ -259,6 +332,10 @@ export class RoadRenderer {
   private readonly walls: { left: number; right: number; depth: number }[] = [];
   private roadside: Roadside | null = null;
   private roadsideFor: readonly unknown[] = [];
+  private plan: LifePlan | null = null;
+  private planFor: readonly unknown[] = [];
+  /** The surroundings as drawn: with what the plan adds. */
+  private model: SceneryModel | null = null;
   private readonly widths = new Map<string, number>();
   private own: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private readonly tp = createTrackPoint();
@@ -279,6 +356,8 @@ export class RoadRenderer {
   drawnJunctions = 0;
   drawnLights = 0;
   drawnSigns = 0;
+  /** By kind: what of the details was drawn (test hook data-life). */
+  readonly drawnLife: Record<string, number> = {};
   sceneryShown = false;
   /** Chalk messages drawn in the last frame (test hook data-chalk). */
   drawnChalk = 0;
@@ -374,7 +453,47 @@ export class RoadRenderer {
         grass: level(p.meadow),
         residential: level(p.residential),
         orchard: level(p.meadow),
+        vineyard: level(p.meadow),
       },
+      live: {
+        leaf1: level(p.leaf1),
+        leaf2: level(p.leaf2),
+        leafDark: level(p.leafDark),
+        furrow: level(p.furrow),
+        vine: level(p.vine),
+        hedge: level(p.hedge),
+        hedgeSide: level(p.hedgeSide),
+        wood: level(p.wood, 0.8),
+        plaster: level(p.plaster, 0.7),
+        plasterSide: level(p.plasterSide, 0.7),
+        rock: level(p.rock),
+        rockSide: level(p.rockSide),
+        glass: level(p.glass, 0.7),
+        beam: level(p.beam, 0.4),
+        sheep: level(p.sheep, 0.7),
+        hide: level(p.hide, 0.7),
+        hideDark: level(p.hideDark, 0.7),
+        sightPlate: level(p.sightPlate, 0.5),
+        tyre: level(css(mix(rgb(p.lamp), ink, p.dark ? 0 : 0.2)), 0.7),
+        bark: level(p.bark),
+        canopy: level(p.canopy),
+        red: level(p.lampRed, 0.6),
+      },
+      coverLive: {
+        forest: level(p.forestLive),
+        meadow: level(p.meadowLive),
+        farmland: level(p.farmlandLive),
+        grass: level(p.meadowLive),
+        residential: level(p.residential),
+        orchard: level(p.meadowLive),
+        vineyard: level(p.farmlandLive),
+      },
+      crops: [level(p.farmlandLive), ...p.crops.map((c) => level(c))],
+      bodies: p.bodies.map((c) => ({
+        body: level(c, 0.75),
+        shade: level(css(mix(rgb(c), p.dark ? surface : ink, 0.22)), 0.75),
+        roof: level(css(mix(rgb(c), p.dark ? ink : surface, 0.18)), 0.75),
+      })),
       water: level(p.waterSurface),
       waterLine: level(p.waterLine),
       townSign: level(p.townSign, 0.5),
@@ -436,14 +555,18 @@ export class RoadRenderer {
     this.drawnLights = 0;
     this.drawnSigns = 0;
     this.sceneryShown = !!f.scenery;
-    if (f.scenery)
-      this.scene.update(f.scenery, strip, vp, f.camera, FOG_LEVELS, SCENERY_LIMITS, shape);
+    for (const k of Object.keys(this.drawnLife)) this.drawnLife[k] = 0;
+    this.plan = this.planOf(f);
+    this.model = this.plan?.model ?? f.scenery ?? null;
+    if (this.model)
+      this.scene.update(this.model, strip, vp, f.camera, FOG_LEVELS, SCENERY_LIMITS, shape);
     else this.scene.clear();
     if (this.probe) this.probe.length = 0;
 
     // Sky, then the ground, then what lies on it: none of it ever covers what stands.
     this.sky(hy, p);
     this.silhouette(f.camera, hy, p);
+    this.birds(f, hy, p);
     this.ground(hy, fog);
     if (strip.turned) {
       // The road comes back beside itself: the land all round first, then all of the road.
@@ -497,17 +620,33 @@ export class RoadRenderer {
     this.downhillChevrons(f, pu, p);
   }
 
+  /** What the details add to the surroundings (worked out once per route, scenery, settings). */
+  private planOf(f: RoadFrame): LifePlan | null {
+    if (!f.scenery || !f.life) return null;
+    const key = [f.track, f.scenery, f.shape ?? null, f.life];
+    if (!this.plan || key.some((k, i) => k !== this.planFor[i])) {
+      this.planFor = key;
+      return planLife(f.track, f.scenery, f.shape ?? null, f.life);
+    }
+    return this.plan;
+  }
+
+  private count(kind: string): void {
+    this.drawnLife[kind] = (this.drawnLife[kind] ?? 0) + 1;
+  }
+
   /** The fixed objects of the route at their places (worked out once per route and scenery). */
   private roadsideOf(f: RoadFrame): Roadside {
-    const key = [f.track, f.signs, f.scenery ?? null, f.shape ?? null];
+    const key = [f.track, f.signs, this.model, f.shape ?? null, this.plan];
     if (!this.roadside || key.some((k, i) => k !== this.roadsideFor[i])) {
       const total = (f.track.count - 1) * f.track.stepM;
       this.roadside = new Roadside(
         total,
         f.track.loop,
         f.signs,
-        f.scenery ?? null,
+        this.model,
         f.shape ?? null,
+        this.plan,
       );
       this.roadsideFor = key;
     }
@@ -737,7 +876,7 @@ export class RoadRenderer {
         }
       }
 
-      if (f.scenery) this.landLevel(f, level, inLevel, fog);
+      if (this.model) this.landLevel(f, level, inLevel, fog);
       return;
     }
 
@@ -760,7 +899,7 @@ export class RoadRenderer {
         }
       }
 
-      if (f.scenery) this.sideRoads(f, inLevel, level, fog);
+      if (this.model) this.sideRoads(f, inLevel, level, fog);
       return;
     }
 
@@ -790,7 +929,7 @@ export class RoadRenderer {
     }
     ctx.fillStyle = fog.edge[level]!;
     ctx.fill();
-    if (f.scenery) this.roadMarks(f, inLevel, level, fog);
+    if (this.model) this.roadMarks(f, inLevel, level, fog);
 
     // Centre dashes, fixed to the road.
     const half = ROAD.dashWidthM / 2;
@@ -1009,7 +1148,7 @@ export class RoadRenderer {
         this.vp,
         f.camera,
         f.camera.x + slope * nearZ,
-        pb.Y0 + pb.b.heightM,
+        pb.Y0 + solidHeight(pb.b),
         nearZ - CAMERA.backM,
         this.g,
       );
@@ -1051,11 +1190,16 @@ export class RoadRenderer {
       this.standing.push({ key: b.key, depth: b.mid, draw: () => this.building(f, b, fog) });
     }
     const side = this.roadsideOf(f);
-    if (f.scenery) {
+    if (this.model) {
       this.forest(f, side, fog);
       this.structures(f, fog);
     }
     this.trees(f, side, fog);
+    if (this.plan) {
+      this.mappedTrees(f, side, fog);
+      this.edgings(f, side, this.plan.edgings, fog);
+    }
+    this.movers(f, fog);
     side.forEachIn(f.camera.distanceM + 1, f.camera.distanceM + ROADSIDE_FAR_M, (o, at) =>
       this.roadsideObject(f, o, at, fog),
     );
@@ -1099,6 +1243,7 @@ export class RoadRenderer {
           }
         }
         const crown = (cypress ? 1.1 : 2.2) * size;
+        if (roadside.mappedTree(routeDistance(f.track, s), lat, 9)) continue;
         if (
           !roadside.treeFits(
             -(2 * i + (side > 0 ? 1 : 0)) - 1,
@@ -1120,6 +1265,8 @@ export class RoadRenderer {
     size: number,
     cypress: boolean,
     fog: FogColours,
+    /** Distance from the centre of a canopy wall right behind it: it must not cut the crown. */
+    wallM = Infinity,
   ): boolean {
     const k = this.strip.pointAt(this.vp, f.camera, s, lat, 0, this.a);
     if (k === 0) return false;
@@ -1132,11 +1279,20 @@ export class RoadRenderer {
     const alpha = this.clearOfRider({ x0: x - half, x1: x + half, y0: y - height, y1: y }, depth);
     if (alpha <= 0.02) return false;
     const level = fogLevel(depth, FOG_LEVELS);
-    const colour = cypress ? fog.treesDark[level]! : fog.trees[level]!;
-    this.stand(x, depth, () => {
+    const live = f.life?.trees ? fog.live : null;
+    // Two greens, by the place of the tree.
+    const leaf = live && (hash01(Math.round(s * 3), 77) < 0.5 ? live.leaf1 : live.leaf2);
+    const colour = cypress
+      ? (live?.leafDark ?? fog.treesDark)[level]!
+      : (leaf ?? fog.trees)[level]!;
+    const trunk = live ? live.bark[level]! : colour;
+    const before = depth * Math.min(1, wallM / (Math.abs(lat) + (cypress ? 1.7 : 3) * size + 0.5));
+    this.stand(x, before, () => {
       this.ctx.globalAlpha = alpha;
-      this.tree(k, { x, y, depth }, size, cypress, colour);
+      this.tree(k, { x, y, depth }, size, cypress, colour, trunk);
       this.ctx.globalAlpha = 1;
+      const box = { x0: x - half, x1: x + half, y0: y - height, y1: y };
+      this.note('standing', 'tree', String(Math.round(s * 10)), box, before, alpha);
     });
     return true;
   }
@@ -1155,10 +1311,19 @@ export class RoadRenderer {
     const { s } = strip;
     const n = strip.count;
     const sc = this.scene;
-    const band = (from: number, to: number, l0: number, l1: number): boolean => {
+    const live = f.life?.trees === true;
+    const cover = live ? fog.coverLive : fog.cover;
+    const segments: number[] = [];
+    for (let k = 1; k < n; k++) if (inLevel(k)) segments.push(k);
+    const band = (
+      from: number,
+      to: number,
+      l0: number,
+      l1: number,
+      pieces: readonly number[] = segments,
+    ): boolean => {
       let any = false;
-      for (let k = 1; k < n; k++) {
-        if (!inLevel(k)) continue;
+      for (const k of pieces) {
         const s0 = Math.max(from, this.nearEnd(k));
         const s1 = Math.min(to, s[k]!);
         if (s1 <= s0) continue;
@@ -1180,17 +1345,41 @@ export class RoadRenderer {
       'meadow',
       'grass',
       'orchard',
+      'vineyard',
       'forest',
     ] as const) {
+      // Neighbouring fields bear different crops.
+      const crops = live && kind === 'farmland' ? fog.crops : [cover[kind]];
+      crops.forEach((colours, crop) => {
+        ctx.beginPath();
+        let any = false;
+        for (const g of sc.ground) {
+          if (g.s.kind !== kind || cropOf(g.s, crops.length) !== crop) continue;
+          const [l0, l1] = stretchBand(g.s);
+          if (band(g.from, g.to, l0, l1)) any = true;
+        }
+        if (any) {
+          ctx.fillStyle = colours[level]!;
+          ctx.fill();
+        }
+      });
+    }
+    const close = segments.filter((k) => s[k]! < f.camera.distanceM + 90);
+    if (live && close.length > 0) {
+      // Furrows along the road, near by only: further out they would flicker.
       ctx.beginPath();
       let any = false;
       for (const g of sc.ground) {
-        if (g.s.kind !== kind) continue;
-        const [l0, l1] = stretchBand(g.s);
-        if (band(g.from, g.to, l0, l1)) any = true;
+        if (g.s.kind !== 'farmland' || cropOf(g.s, 3) === 2) continue;
+        const near = Math.max(ROAD.halfWidthM + ROAD.vergeM, g.s.nearM) + 1.5;
+        for (let i = 0; i < 9; i++) {
+          const l = near + i * 3;
+          if (l + 0.7 > g.s.farM) break;
+          if (band(g.from, g.to, g.s.side * l, g.s.side * (l + 0.7), close)) any = true;
+        }
       }
       if (any) {
-        ctx.fillStyle = fog.cover[kind][level]!;
+        ctx.fillStyle = fog.live.furrow[level]!;
         ctx.fill();
       }
     }
@@ -1224,6 +1413,7 @@ export class RoadRenderer {
     const d = cam.distanceM;
     const sMin = d + 1.5;
     const sMax = strip.s[strip.count - 1]!;
+    const wallTone = f.life?.trees ? fog.live.canopy : fog.treesDark;
     // Canopy wall, one quad per road segment.
     for (const g of sc.ground) {
       if (g.s.kind !== 'forest') continue;
@@ -1244,6 +1434,7 @@ export class RoadRenderer {
           continue;
         sc.clearOfSideRoads(s0, s1, lat, 3, (t0, t1) => {
           if (strip.turned && this.onTurn((t0 + t1) / 2, lat, 2)) return;
+          if (sc.onWater((t0 + t1) / 2, side, 1)) return;
           if (strip.pointAt(vp, cam, t0, lat, 0, a) === 0) return;
           const x0 = a.x;
           const y0 = a.y;
@@ -1286,7 +1477,7 @@ export class RoadRenderer {
                 );
               }
               ctx.closePath();
-              ctx.fillStyle = fog.treesDark[fogLevel(depth, FOG_LEVELS)]!;
+              ctx.fillStyle = wallTone[fogLevel(depth, FOG_LEVELS)]!;
               ctx.fill();
             });
           });
@@ -1301,7 +1492,7 @@ export class RoadRenderer {
       const orchard = g.s.kind === 'orchard';
       const [l0, l1] = stretchBand(g.s);
       const inner = g.s.side > 0 ? l0 : -l1;
-      const room = Math.min(7, Math.max(0, Math.abs(l1 - l0) - 1));
+      const room = Math.min(orchard ? 7 : 5.2, Math.max(0, Math.abs(l1 - l0) - 1));
       const lo = Math.max(sMin, g.from);
       const hi = Math.min(sMax, g.to);
       for (let i = Math.ceil(lo / step); i * step <= hi; i++) {
@@ -1315,7 +1506,18 @@ export class RoadRenderer {
         const cypress = !orchard && hash01(i, 64) > 0.55;
         const key = (2 * i + (g.s.side > 0 ? 1 : 0)) * 1000 + Math.min(999, Math.round(inner * 4));
         if (!roadside.treeFits(key, routeDistance(f.track, at), lat, orchard ? 1.2 : 1.6)) continue;
-        if (this.treeAt(f, at, lat, size * (0.4 + 0.6 * grow), cypress, fog)) this.drawnTrees++;
+        if (
+          this.treeAt(
+            f,
+            at,
+            lat,
+            size * (0.4 + 0.6 * grow),
+            cypress,
+            fog,
+            orchard ? Infinity : inner + 7,
+          )
+        )
+          this.drawnTrees++;
       }
     }
   }
@@ -1334,7 +1536,9 @@ export class RoadRenderer {
     const { X, Z } = pb;
     const level = pb.level;
     const h = pb.b.heightM;
+    const sight = pb.b.sight ?? (pb.b.kind === 'church' ? 'church' : undefined);
     const roof = roofOf(pb.b);
+    const top = pb.b.kind === 'church' ? churchTip(pb.b) : h + roof;
     const Y = (i: number): number => (i < 2 ? pb.Y0 : pb.Y1);
     /** On the wall from corner i to corner j, `t` of the way along, `up` metres up. */
     const on = (i: number, j: number, t: number, up: number): [number, number, number] => [
@@ -1365,7 +1569,7 @@ export class RoadRenderer {
       box.y1 = Math.max(box.y1, a.y);
       box.x0 = Math.min(box.x0, a.x);
       box.x1 = Math.max(box.x1, a.x);
-      project(vp, cam, X[i]!, Y(i) + h + roof, Z[i]!, a);
+      project(vp, cam, X[i]!, Y(i) + top, Z[i]!, a);
       box.y0 = Math.min(box.y0, a.y);
     }
     if (strip.hiddenAt(pb.k, box.y1, pb.depth) && box.y0 >= strip.crestAt(pb.k, pb.depth)) return;
@@ -1390,6 +1594,45 @@ export class RoadRenderer {
       ctx.lineJoin = 'round';
       ctx.stroke();
     };
+    if (sight) {
+      if (pb.b.sight) this.count('sight');
+      const { lengthM: length, depthM: depth } = pb.b;
+      const solid: Solid = {
+        length,
+        depth,
+        height: top,
+        at: (along, out, up) => {
+          const u = along / length;
+          const v = out / depth;
+          const mix4 = (c: readonly number[]): number =>
+            (c[0]! * (1 - v) + c[1]! * v) * (1 - u) + (c[3]! * (1 - v) + c[2]! * v) * u;
+          return [mix4(X), pb.Y0 + (pb.Y1 - pb.Y0) * u + up, mix4(Z)];
+        },
+        eye: { X: cam.x, Z: -CAMERA.backM },
+        fill: (colour, pts) => fill(colour, ...(pts as [number, number, number][])),
+        line: (colour, width, pts) => line(colour, width, ...(pts as [number, number, number][])),
+      };
+      const c = fog.live;
+      this.clipped(pb.k, pb.depth, box.y1, box.y0 - (6 * vp.focalPx) / pb.depth, () =>
+        drawSight(
+          solid,
+          sight,
+          {
+            wall: c.plaster[level]!,
+            wallSide: c.plasterSide[level]!,
+            roof: fog.roof[level]!,
+            roofSide: fog.roofSide[level]!,
+            rock: c.rock[level]!,
+            rockSide: c.rockSide[level]!,
+            wood: c.wood[level]!,
+            window: fog.window[level]!,
+          },
+          pb.lod === 0,
+          f.reducedMotion ? 0.5 : (f.timeS ?? 0) * 0.5,
+        ),
+      );
+      return;
+    }
     this.clipped(pb.k, pb.depth, box.y1, box.y0, () => {
       const ridge0 = on(0, 1, 0.5, h + roof);
       const ridge1 = on(3, 2, 0.5, h + roof);
@@ -1450,33 +1693,12 @@ export class RoadRenderer {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-      if (pb.b.kind === 'church' && pb.lod < 2) {
-        // A tower at that end: a narrow box and a pointed roof.
-        const half =
-          Math.min(3, Math.abs(pb.lo - pb.li) / 3) / Math.max(1, Math.abs(pb.lo - pb.li));
-        const up = h * 2 + 4;
-        const t0 = 0.5 - half;
-        const t1 = 0.5 + half;
-        fill(
-          fog.wall[level]!,
-          on(i, j, t0, 0),
-          on(i, j, t1, 0),
-          on(i, j, t1, up),
-          on(i, j, t0, up),
-        );
-        fill(
-          fog.roofSide[level]!,
-          on(i, j, t0, up),
-          on(i, j, 0.5, up + 3 * half * Math.abs(pb.lo - pb.li)),
-          on(i, j, t1, up),
-        );
-      }
     });
   }
 
   /** Bridge railings on both sides of the road; a portal where a tunnel begins. */
   private structures(f: RoadFrame, fog: FogColours): void {
-    const sc = f.scenery;
+    const sc = this.model;
     if (!sc || sc.structures.length === 0) return;
     const { ctx, strip, vp, a, b } = this;
     const cam = f.camera;
@@ -1775,7 +1997,437 @@ export class RoadRenderer {
         return;
       case 'town':
         return this.townSign(f, k, foot, o.lat, haze, o.place, fog, level);
+      case 'sight':
+        return this.plate(f, k, foot, o.lat, haze, {
+          kind: 'sight',
+          text: o.name,
+          textM: TEXT_M.sight,
+          postM: 1.2,
+          posts: 2,
+          round: 0.12,
+          face: fog.live.sightPlate[level]!,
+          line: level <= 2 ? this.pal!.sightInk : fog.edge[level]!,
+          ink: level <= 2 ? this.pal!.sightInk : fog.edge[level]!,
+          fog,
+          level,
+        });
+      case 'prop':
+        return this.prop(k, foot, o.lat, haze, o.prop, fog, level);
+      case 'animal':
+        return this.animal(k, foot, haze, o.animal, fog, level);
+      case 'parked':
+        return this.car(f, at, o.lat, haze, o.car.tone, o.car.side < 0, `parked-${o.atM}`, fog);
     }
+  }
+
+  // ─────────── details along the road (sceneLife.ts, detailDraw.ts) ───────────
+
+  /** Trees of the map, each at its place, the nearest first up to the limit. */
+  private mappedTrees(f: RoadFrame, roadside: Roadside, fog: FogColours): void {
+    const list = this.model?.details?.trees;
+    if (!list || list.length === 0 || !f.life?.trees) return;
+    const d = f.camera.distanceM;
+    let room = AMOUNT[f.life.density].trees;
+    forEachPointIn(list, this.model!, d + 1.5, d + ROADSIDE_FAR_M, (t, at) => {
+      if (room <= 0) return;
+      const seed = lowerBound(list, t.alongM, (x) => x.alongM) * 7 + Math.round(t.offsetM);
+      const size = 0.95 + hash01(seed, 3) * 0.45;
+      const conifer = t.kind === 'conifer';
+      const key = 1e9 + Math.round(t.alongM * 10) * 200 + Math.round(t.offsetM);
+      if (!roadside.treeFits(key, t.alongM, t.offsetM, conifer ? 1 : 1.6)) return;
+      // Far ones come up instead of appearing.
+      const grow = ramp(at - d, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 80);
+      if (this.treeAt(f, at, t.offsetM, size * (0.3 + 0.7 * grow), conifer, fog)) {
+        this.count('tree');
+        room--;
+      }
+    });
+  }
+
+  /** Hedges, rows of vines and guard rails: short pieces, each at its own depth. */
+  private edgings(
+    f: RoadFrame,
+    roadside: Roadside,
+    list: readonly Edging[],
+    fog: FogColours,
+  ): void {
+    if (list.length === 0) return;
+    const { strip, vp, a, b, ctx } = this;
+    const cam = f.camera;
+    const d = cam.distanceM;
+    const reach = 240;
+    const total = (f.track.count - 1) * f.track.stepM;
+    const pieceM = 4;
+    const begin = strip.s[0]! + 0.05;
+    let room = AMOUNT[f.life!.density].pieces * 2;
+    const laps = f.track.loop && total > 0 ? [0, 1].map((n) => n + Math.floor(d / total)) : [0];
+    const found: { e: Edging; s0: number; shift: number }[] = [];
+    for (const lap of laps) {
+      const shift = lap * total;
+      for (const e of list) {
+        if (e.fromM + shift > d + reach) break;
+        if (e.toM + shift < begin) continue;
+        const first = Math.max(0, Math.floor((begin - shift - e.fromM) / pieceM));
+        for (let i = first; e.fromM + i * pieceM < e.toM - 1; i++) {
+          const s0 = e.fromM + i * pieceM + shift;
+          if (s0 > d + reach) break;
+          found.push({ e, s0, shift });
+        }
+      }
+    }
+    found.sort((p, q) => p.s0 - q.s0);
+    for (const { e, s0, shift } of found) {
+      if (room-- <= 0) break;
+      const s1 = Math.min(s0 + pieceM, e.toM + shift);
+      const half = e.kind === 'guard_rail' ? 0.1 : 0.5;
+      if (!roadside.pieceFits(s0 - shift, s1 - shift, e.lat, half)) continue;
+      const side = e.lat > 0 ? 1 : -1;
+      if (strip.turned && Math.abs(e.lat) > Math.min(this.reach(s0, side), this.reach(s1, side)))
+        continue;
+      // The one the rider is just passing begins where the view does.
+      const k = strip.pointAt(vp, cam, Math.max(begin, s0), e.lat, 0, a);
+      if (k === 0 || s1 <= begin) continue;
+      const near = { ...a };
+      if (strip.pointAt(vp, cam, s1, e.lat, 0, b) === 0) continue;
+      const far = { ...b };
+      const h = e.kind === 'hedge' ? 1.35 : e.kind === 'vines' ? 1.25 : 0.72;
+      const p0 = vp.focalPx / near.depth;
+      const p1 = vp.focalPx / far.depth;
+      const box: Box = {
+        x0: Math.min(near.x, far.x),
+        x1: Math.max(near.x, far.x),
+        y0: Math.min(near.y - h * p0, far.y - h * p1),
+        y1: Math.max(near.y, far.y),
+      };
+      if (box.x1 < 0 || box.x0 > this.w) continue;
+      const depth = (near.depth + far.depth) / 2;
+      const alpha =
+        ramp(s0 - d, reach, reach - 50) *
+        this.clearOfRider({ ...box, x0: box.x0 - 4, x1: box.x1 + 4 }, near.depth);
+      if (alpha <= 0.02) continue;
+      const level = fogLevel(depth, FOG_LEVELS);
+      this.count(e.kind);
+      this.stand((near.x + far.x) / 2, depth, () => {
+        ctx.globalAlpha = alpha;
+        this.clipped(k, depth, box.y1, box.y0, () => {
+          const wall = (lo: number, hi: number, colour: string): void => {
+            // A hair wider, so that no seam shows between the pieces.
+            const o = far.x > near.x ? 0.3 : -0.3;
+            ctx.beginPath();
+            ctx.moveTo(near.x - o, near.y - lo * p0);
+            ctx.lineTo(far.x + o, far.y - lo * p1);
+            ctx.lineTo(far.x + o, far.y - hi * p1);
+            ctx.lineTo(near.x - o, near.y - hi * p0);
+            ctx.closePath();
+            ctx.fillStyle = colour;
+            ctx.fill();
+          };
+          const c = fog.live;
+          if (e.kind === 'hedge') {
+            wall(0, h, c.hedgeSide[level]!);
+            wall(h * 0.72, h, c.hedge[level]!);
+          } else if (e.kind === 'vines') {
+            for (let i = 0; i < 2; i++) {
+              const x = near.x + (far.x - near.x) * (i / 2);
+              const y = near.y + (far.y - near.y) * (i / 2);
+              ctx.fillStyle = c.wood[level]!;
+              const w = Math.max(0.75, 0.09 * p0);
+              ctx.fillRect(x - w / 2, y - 0.6 * p0, w, 0.6 * p0);
+            }
+            wall(0.45, h * 0.96, c.vine[level]!);
+          } else {
+            ctx.fillStyle = fog.posts[level]!;
+            const w = Math.max(1, 0.12 * p0);
+            ctx.fillRect(near.x - w / 2, near.y - 0.6 * p0, w, 0.6 * p0);
+            wall(0.42, h, fog.posts[level]!);
+            wall(0.55, 0.62, fog.edge[level]!);
+          }
+        });
+        ctx.globalAlpha = 1;
+        this.note('standing', e.kind, String(Math.round(s0)), box, depth, alpha);
+      });
+    }
+  }
+
+  private prop(
+    k: number,
+    at: ScreenPoint,
+    lat: number,
+    haze: number,
+    prop: Prop,
+    fog: FogColours,
+    level: number,
+  ): void {
+    const ppm = this.vp.focalPx / at.depth;
+    const h = PROP_HEIGHT[prop.kind] * ppm;
+    const half = (prop.kind === 'bus_stop' ? 1.8 : prop.kind === 'lamp' ? 1.7 : 1.3) * ppm;
+    const box: Box = { x0: at.x - half, x1: at.x + half, y0: at.y - h, y1: at.y };
+    if (box.x1 < 0 || box.x0 > this.w) return;
+    const a =
+      haze *
+      ramp(h, 2.5, 5) *
+      this.crestShare(k, at.depth, at.y, box.y0) *
+      this.clearOfRider(box, at.depth);
+    if (a <= 0.02) return;
+    this.count(prop.kind);
+    const c = fog.live;
+    const p = this.pal!;
+    this.stand(at.x, at.depth, () => {
+      this.ctx.globalAlpha = a;
+      drawProp(this.ctx, prop.kind, at.x, at.y, ppm, lat > 0 ? 1 : -1, {
+        wood: c.wood[level]!,
+        post: fog.posts[level]!,
+        rock: c.rock[level]!,
+        rockSide: c.rockSide[level]!,
+        roof: fog.roof[level]!,
+        glass: prop.kind === 'bus_stop' ? fog.wallSide[level]! : fog.window[level]!,
+        water: fog.waterLine[level]!,
+        sign:
+          prop.kind === 'lamp'
+            ? c.beam[level]!
+            : prop.kind === 'bus_stop'
+              ? fog.townSign[level]!
+              : fog.posts[level]!,
+        glow: p.dark && prop.kind === 'lamp' ? '255, 214, 132' : null,
+      });
+      this.ctx.globalAlpha = 1;
+      this.note('standing', prop.kind, String(prop.atM), box, at.depth, a);
+    });
+  }
+
+  private animal(
+    k: number,
+    at: ScreenPoint,
+    haze: number,
+    animal: Animal,
+    fog: FogColours,
+    level: number,
+  ): void {
+    const ppm = this.vp.focalPx / at.depth;
+    const h = ANIMAL_HEIGHT[animal.species] * 1.1 * ppm;
+    const box: Box = { x0: at.x - 1.4 * ppm, x1: at.x + 1.4 * ppm, y0: at.y - h, y1: at.y };
+    if (box.x1 < 0 || box.x0 > this.w) return;
+    const a =
+      haze *
+      ramp(h, 2, 4) *
+      this.crestShare(k, at.depth, at.y, box.y0) *
+      this.clearOfRider(box, at.depth);
+    if (a <= 0.02) return;
+    this.count('animal');
+    this.stand(at.x, at.depth, () => {
+      this.ctx.globalAlpha = a;
+      drawAnimal(this.ctx, animal, at.x, at.y, ppm, {
+        sheep: fog.live.sheep[level]!,
+        hide: fog.live.hide[level]!,
+        hideDark: fog.live.hideDark[level]!,
+      });
+      this.ctx.globalAlpha = 1;
+      this.note('standing', animal.species, String(animal.atM), box, at.depth, a);
+    });
+  }
+
+  /** The road at `s`, also a little behind where the strip begins (a car that has passed). */
+  private roadPoint(s: number, lat: number): WorldPoint | null {
+    const { strip } = this;
+    const from = strip.s[0]!;
+    const out: WorldPoint = { X: 0, Y: 0, Z: 0 };
+    if (s >= from)
+      return strip.worldAt(Math.min(s, strip.s[strip.count - 1]!), lat, 0, out) ? out : null;
+    const q = this.w0;
+    if (!strip.worldAt(from, lat, 0, out) || !strip.worldAt(from + 1, lat, 0, q)) return null;
+    const t = from - s;
+    return { X: out.X - (q.X - out.X) * t, Y: out.Y, Z: out.Z - (q.Z - out.Z) * t };
+  }
+
+  /** A car on the road or beside it, `towards` the rider or away; never nearer than the lens. */
+  private car(
+    f: RoadFrame,
+    s: number,
+    lat: number,
+    haze: number,
+    tone: number,
+    towards: boolean,
+    id: string,
+    fog: FogColours,
+  ): void {
+    const { strip, vp } = this;
+    const cam = f.camera;
+    const { halfAlongM, halfAcrossM } = MOVING.car;
+    const p = this.roadPoint(s - halfAlongM, lat);
+    const q = this.roadPoint(s + halfAlongM, lat);
+    if (!p || !q) return;
+    const len = Math.hypot(q.X - p.X, q.Z - p.Z);
+    if (len < 1) return;
+    const dx = (q.X - p.X) / len;
+    const dz = (q.Z - p.Z) / len;
+    const mid = { X: (p.X + q.X) / 2, Z: (p.Z + q.Z) / 2, Y: (p.Y + q.Y) / 2 };
+    const depth = mid.Z + CAMERA.backM;
+    if (depth < 0.4) return;
+    const solid: Solid = {
+      length: 2 * halfAlongM,
+      depth: 2 * halfAcrossM,
+      at: (along, out, up): Point3 => {
+        const u = along - halfAlongM;
+        const v = out - halfAcrossM;
+        return [
+          mid.X + dx * u + dz * v,
+          mid.Y + ((q.Y - p.Y) * u) / (2 * halfAlongM) + up,
+          mid.Z + dz * u - dx * v,
+        ];
+      },
+      eye: { X: cam.x, Z: -CAMERA.backM },
+      fill: (colour, pts) => {
+        this.ctx.beginPath();
+        this.poly3(cam, pts.flat());
+        this.ctx.fillStyle = colour;
+        this.ctx.fill();
+      },
+      line: () => undefined,
+    };
+    const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const along of [0, solid.length])
+      for (const out of [0, solid.depth])
+        for (const up of [0, 1.42]) {
+          const [X, Y, Z] = solid.at(along, out, up);
+          project(vp, cam, X, Y, Z, this.g);
+          box.x0 = Math.min(box.x0, this.g.x);
+          box.x1 = Math.max(box.x1, this.g.x);
+          box.y0 = Math.min(box.y0, this.g.y);
+          box.y1 = Math.max(box.y1, this.g.y);
+        }
+    if (box.x1 < 0 || box.x0 > this.w || box.y1 - box.y0 < 1.2) return;
+    const k = Math.max(1, strip.indexAt(s));
+    const at = Math.max(CAMERA.nearM, depth);
+    if (strip.hiddenAt(k, box.y0, at)) return;
+    const alpha = haze * (lat > 0 ? this.clearOfRider(box, at) : 1);
+    if (alpha <= 0.02) return;
+    const level = fogLevel(at, FOG_LEVELS);
+    const kind = id.startsWith('parked') ? 'parked' : 'traffic';
+    this.count(kind);
+    const paint = fog.bodies[Math.min(3, Math.floor(tone * 4))]!;
+    const c = fog.live;
+    this.stand((box.x0 + box.x1) / 2, at, () => {
+      this.ctx.globalAlpha = alpha;
+      this.clipped(k, at, box.y1, box.y0, () =>
+        drawCar(
+          solid,
+          {
+            body: paint.body[level]!,
+            shade: paint.shade[level]!,
+            roof: paint.roof[level]!,
+            glass: c.glass[level]!,
+            tyre: c.tyre[level]!,
+            lamp: c.beam[level]!,
+            tail: c.red[level]!,
+          },
+          towards,
+          at < 130,
+        ),
+      );
+      this.ctx.globalAlpha = 1;
+      this.note('standing', kind, id, box, at, alpha);
+    });
+  }
+
+  /** Oncoming cars; on cycle paths and paths people. */
+  private movers(f: RoadFrame, fog: FogColours): void {
+    if (!this.model || !f.life?.traffic || f.reducedMotion) return;
+    const d = f.camera.distanceM;
+    const timeS = f.timeS ?? 0;
+    const list = moversIn(
+      this.model,
+      f.shape ?? null,
+      f.life.density,
+      d - 6,
+      d + ROADSIDE_FAR_M,
+      timeS,
+    );
+    if (list.length === 0) return;
+    // The team car comes up beside the rider on that lane: nobody comes the other way then.
+    const supply = f.powerUps?.rumble?.supply ?? -1;
+    const lane = supply < 0 ? 1 : 1 - Math.min(clamp01(supply / 0.2), clamp01((1 - supply) / 0.18));
+    list.sort((p, q) => p.atM - q.atM);
+    for (const m of list.slice(0, AMOUNT[f.life.density].people)) {
+      const alpha =
+        m.alpha *
+        ramp(m.atM - d, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 60) *
+        (m.atM - d < 70 ? lane : 1);
+      if (alpha <= 0.02) continue;
+      if (m.kind === 'car') this.car(f, m.atM, m.lat, alpha, m.tone, true, m.id, fog);
+      else if (m.atM > d - 3) this.person(f, m, alpha, timeS, fog);
+    }
+  }
+
+  private person(f: RoadFrame, m: Mover, alpha: number, timeS: number, fog: FogColours): void {
+    const k = this.strip.pointAt(this.vp, f.camera, m.atM, m.lat, 0, this.a);
+    if (k === 0) return;
+    const { x, y, depth } = this.a;
+    const ppm = this.vp.focalPx / depth;
+    const box: Box = { x0: x - 0.4 * ppm, x1: x + 0.4 * ppm, y0: y - 1.75 * ppm, y1: y };
+    if (box.x1 < 0 || box.x0 > this.w || this.strip.hiddenAt(k, box.y0, depth)) return;
+    const level = fogLevel(depth, FOG_LEVELS);
+    const coat = fog.bodies[Math.min(3, Math.floor(m.tone * 4))]!;
+    const dark = fog.live.tyre[level]!;
+    const skin = fog.live.hide[level]!;
+    this.count(m.kind);
+    this.stand(x, depth, () => {
+      this.ctx.globalAlpha = alpha;
+      this.clipped(k, depth, y, box.y0, () => {
+        if (m.kind === 'walker')
+          drawWalker(this.ctx, x, y, ppm, m.atM * 4.2, { coat: coat.body[level]!, dark, skin });
+        else
+          this.riderFromBehind(
+            x,
+            y,
+            ppm,
+            0,
+            timeS * 7 + m.tone * 6,
+            0,
+            0,
+            {
+              tyre: dark,
+              frame: dark,
+              frameFar: dark,
+              jersey: coat.body[level]!,
+              jerseyShade: coat.shade[level]!,
+              shorts: dark,
+              skin,
+              helmet: coat.roof[level]!,
+              shoe: dark,
+            },
+            false,
+          );
+      });
+      this.ctx.globalAlpha = 1;
+      this.note('standing', m.kind, m.id, box, depth, alpha);
+    });
+  }
+
+  /** A few birds far off in the sky, now and then. */
+  private birds(f: RoadFrame, hy: number, p: ScenePalette): void {
+    if (!f.life?.animals || f.reducedMotion) return;
+    const timeS = f.timeS ?? 0;
+    const flock = flockAt(f.track.id, timeS, f.life.density);
+    if (!flock || hy < 40) return;
+    const { ctx, w } = this;
+    const span = Math.max(5, Math.min(13, this.h * 0.02));
+    const u = flock.left ? 1 - flock.across : flock.across;
+    const x0 = -0.1 * w + 1.2 * w * u;
+    const y0 = hy * (0.25 + 0.4 * flock.up);
+    ctx.beginPath();
+    for (let i = 0; i < flock.n; i++) {
+      // A loose line, each a little behind and beside the one before.
+      const back = (flock.left ? 1 : -1) * i * span * 1.7;
+      const x = x0 + back + Math.sin(timeS * 0.7 + i) * span * 0.3;
+      const y = y0 + (i % 2 ? 1 : -1) * i * span * 0.45 + Math.cos(timeS * 0.5 + i * 2) * 2;
+      birdPath(ctx, x, y, span, timeS * 5 + i * 1.7);
+    }
+    ctx.lineWidth = Math.max(1, span * 0.13);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = p.ink3;
+    ctx.stroke();
+    this.count('birds');
   }
 
   private post(k: number, at: ScreenPoint, alpha: number, fog: FogColours, level: number): void {
@@ -1803,7 +2455,7 @@ export class RoadRenderer {
    */
   private face(
     f: RoadFrame,
-    kind: Exclude<RoadsideObject['kind'], 'post'>,
+    kind: 'light' | 'warning' | 'town' | 'grade' | 'street' | 'sight',
     id: string,
     k: number,
     at: ScreenPoint,
@@ -1823,6 +2475,7 @@ export class RoadRenderer {
     if (kind === 'light' && !hidden) this.drawnLights++;
     if (kind === 'town' && !hidden) this.drawnSigns++;
     if (kind === 'street' && !hidden) this.drawnJunctions++;
+    if (kind === 'sight' && !hidden) this.count('plate');
     this.stand(at.x, at.depth, () => {
       const show = hidden ? a : face.alpha;
       if (show <= 0.02) return;
@@ -1854,7 +2507,7 @@ export class RoadRenderer {
     lat: number,
     alpha: number,
     o: {
-      kind: 'town' | 'grade' | 'street';
+      kind: 'town' | 'grade' | 'street' | 'sight';
       text: string;
       textM: number;
       postM: number;
@@ -2096,20 +2749,28 @@ export class RoadRenderer {
     ctx.restore();
   }
 
-  private tree(k: number, at: ScreenPoint, size: number, cypress: boolean, colour: string): void {
+  private tree(
+    k: number,
+    at: ScreenPoint,
+    size: number,
+    cypress: boolean,
+    colour: string,
+    trunk = colour,
+  ): void {
     const ctx = this.ctx;
     const ppm = this.vp.focalPx / at.depth;
     const x = at.x;
     const y = at.y;
     const height = (cypress ? 9 : 7) * size * ppm;
     this.clipped(k, at.depth, y, y - height, () => {
-      ctx.fillStyle = colour;
-      ctx.beginPath();
+      ctx.fillStyle = trunk;
       if (cypress) {
         const half = 1.1 * size * ppm;
         const tw = Math.max(1, 0.3 * size * ppm);
         const foot = y - height * 0.07;
-        ctx.rect(x - tw / 2, foot - 1, tw, y - foot + 1);
+        ctx.fillRect(x - tw / 2, foot - 1, tw, y - foot + 1);
+        ctx.fillStyle = colour;
+        ctx.beginPath();
         ctx.moveTo(x, y - height);
         ctx.bezierCurveTo(x + half * 1.2, y - height * 0.62, x + half, foot, x, foot);
         ctx.bezierCurveTo(x - half, foot, x - half * 1.2, y - height * 0.62, x, y - height);
@@ -2117,7 +2778,9 @@ export class RoadRenderer {
         const cr = 2.2 * size * ppm;
         const cy = y - height + cr;
         const tw = Math.max(1, 0.35 * size * ppm);
-        ctx.rect(x - tw / 2, cy, tw, y - cy);
+        ctx.fillRect(x - tw / 2, cy, tw, y - cy);
+        ctx.fillStyle = colour;
+        ctx.beginPath();
         ctx.moveTo(x + cr, cy);
         ctx.arc(x, cy, cr, 0, TAU);
         ctx.moveTo(x - cr * 0.45 + cr * 0.75, cy + cr * 0.45);

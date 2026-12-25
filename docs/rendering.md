@@ -14,7 +14,8 @@ order of drawing is everything.
 3. **Surface:** what lies on the road: chalk, rough stretches, puddles, tacks. Never above
    anything that stands.
 4. **Standing:** everything with a height, in **one list**: houses, trees, woods, railings,
-   lights, signs, posts, gates, feed bags, the team car, other riders and the ghost.
+   hedges, benches, animals, cars, lights, signs, posts, gates, feed bags, the team car, other
+   riders and the ghost.
 5. **Own rider,** with the glow behind and the cape in front.
 6. **Effects** that happen to the rider, then **names**, then the text and pills of the canvas.
    The overlays are HTML on top.
@@ -40,8 +41,8 @@ along the route: behind a bend, further along the route can well be nearer.
 per frame, so nothing jumps. A request has a place, the room it needs along and across the road,
 and places it could move to. `allocate` serves them by `PRIORITY`:
 
-traffic light, warning sign, town sign, gradient plate, street name, item at the edge, marker
-post, tree.
+traffic light, warning sign, town sign, gradient plate, street name, plate of a sight, item at the
+edge, street furniture, marker post, parked car, animal, tree.
 
 One that finds no free place is left out (never a light). Trees and posts also keep off junctions
 and side roads (`treeFits`, `onJunction`), and trees off houses.
@@ -57,6 +58,40 @@ and side roads (`treeFits`, `onJunction`), and trees off houses.
 - The overlays keep to the corners. The scene tells the renderer how much room they take
   (`overlayInset`), and the gradient text moves out of the way.
 
+## Details along the road
+
+`sceneLife.ts` turns the details of the surroundings ([routes.md](routes.md#details-along-the-road))
+into things with a place; `detailDraw.ts` has their shapes. `planLife` works all of it out once per
+route, scenery and settings:
+
+- **Sights** with a body (church, castle, tower, mill, station) become **buildings of the model**.
+  They are then ordered, culled and hidden exactly like houses. The house that stood there gives
+  way; where a road, water or another sight is in the way, the body moves outwards or is left out
+  and only the plate stays.
+- **A church** has a nave, a tower and a pointed spire (`churchShape`), whether the map has its house
+  or only its place; the height in the map can mean either the nave or all of it (`churchTip`).
+- **A river or stream that crosses** is water beside the road on both sides, with a bridge railing.
+  It counts as a side road for `roadUnder`: nothing stands in it, and a wood has a gap there.
+- **Hedges, vines and guard rails** are drawn in pieces of 4 m, each at its own depth. `pieceFits`
+  leaves a gap for side roads, houses and whatever has a slot.
+- **Mapped trees** go through `treeFits` like all others. The generic roadside trees keep 9 m away
+  from them.
+
+`moversIn` places the traffic: it is a **function of the clock**, not a simulation with a state.
+Everything comes towards the rider at one steady speed per kind, on the oncoming lane. The rider
+and all others in the group stay right of the centre line (`riderLateralM`, `otherLateralM`), so the
+two cannot meet; `sceneLife.test.ts` holds the lanes apart. It fades where its kind of road ends and
+at the junctions the route turns off at. A car nearer than the lens is cut at the near plane.
+Oncoming cars do not stop at the traffic lights. With reduced motion nothing moves by itself.
+
+**Limits** per frame are in `AMOUNT` (setting "Amount of detail"): 90 mapped trees, 180 pieces of
+hedge or rail and 6 cars or people at "Normal". `data-life` on the scene lists what was drawn.
+
+The side view shows the mapped trees, hedges, sights and crossing water on the far (left) side,
+with name plates above the head of the rider (`ownBox`), where nobody on the road can cover them,
+and a line down to what they name. A church keeps its whole spire in the picture. It has no cars, people, animals, street
+furniture or guard rails, and nothing from the right side of the road.
+
 ## Adding something
 
 - **Lies on the road:** draw it in `surface()`.
@@ -65,6 +100,8 @@ and side roads (`treeFits`, `onJunction`), and trees off houses.
 - **Stands at the edge of the road:** give it a `kind` and a `PRIORITY` in `roadside.ts`, ask for
   a slot, and draw it from `Roadside.forEachIn`.
 - **Has a text or a sign's face:** go through `face()`, or `plate()` for a text.
+- **Is as large as a house:** make it a building of the model in `planLife`, so that it takes part in
+  `orderBoxes`.
 - **Is an effect on the rider:** `drawRiderFx` in `rumbleFx.ts`, for own and other riders alike.
 - Call `note(...)` with its box, add it to `e2e/sceneTour.spec.ts`, and `rendering.spec.ts` checks
   it along with the rest.

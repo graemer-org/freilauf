@@ -9,6 +9,7 @@ import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
+import { type LifeOptions, lifeKey, lifeOf } from './sceneLife';
 import { cameraFor, curveLean, ROAD, riderLateralM } from './roadMath';
 import { RoadShape, TurnPace } from './roadTurns';
 import { RoadRenderer, type RoadFrame, type RoadRider } from './roadRender';
@@ -112,7 +113,7 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * (jumps along the route seen; each one cuts to the new place, see CUT_MS), and for power-ups
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
- * data-trees (drawn in the last frame), and for chalk messages data-chalk (texts drawn) and
+ * data-trees (drawn in the last frame), data-life (the details drawn, "tree:12 cow:3 …"), and for chalk messages data-chalk (texts drawn) and
  * data-chalk-ahead (m to the nearest, or ''), and for turns at junctions data-turns (turns laid out
  * on this route), data-turn ('corner' | 'ring' while the view turns, else '') and data-yaw (heading
  * of the camera, degrees). The OSM attribution shows whenever scenery is drawn.
@@ -294,6 +295,16 @@ function startRoadScene(
       dirty = true;
     }
     return shape;
+  };
+  // What of the details along the road is drawn: one object as long as the settings stay.
+  let life: LifeOptions = lifeOf(app.store.getState().settings?.scenery);
+  const lifeNow = (): LifeOptions => {
+    const next = lifeOf(app.store.getState().settings?.scenery);
+    if (lifeKey(next) !== lifeKey(life)) {
+      life = next;
+      dirty = true;
+    }
+    return life;
   };
   // Traffic lights turn green for this rider (greenWave.ts); switched off, they stay green.
   const wave = new GreenWave(track.id);
@@ -487,6 +498,8 @@ function startRoadScene(
     frame.reducedMotion = reducedMotion;
     frame.powerUps = boost.update(distance, t);
     frame.scenery = scenery;
+    frame.life = lifeNow();
+    frame.timeS = t / 1000;
     let lightsKey = '';
     frame.lights = undefined;
     frame.waveNote = null;
@@ -589,6 +602,10 @@ function startRoadScene(
       ds.junctions = String(view.drawnJunctions);
       ds.signs = String(view.drawnSigns);
       ds.lights = String(view.drawnLights);
+      ds.life = Object.entries(view.drawnLife)
+        .filter(([, n]) => n > 0)
+        .map(([k, n]) => `${k}:${n}`)
+        .join(' ');
       // The nearest light: "red@120", and how many were passed.
       const [light] = frame.lights ?? [];
       ds.light = light ? `${light[1]}@${Math.round(light[0] - distance)}` : '';

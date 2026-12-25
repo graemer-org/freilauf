@@ -91,6 +91,8 @@ const ghost = (aheadM: number, more: Obj = {}): Obj => ({
 interface TourShot extends Shot {
   view?: 'side';
   full?: boolean;
+  /** Lets the clock run on until something of this kind is this far from the camera (m). */
+  seek?: { kind: string; from: number; to: number };
   /** Sent first, so that things with a sequence number are seen to change. */
   first?: Record<string, unknown>;
 }
@@ -371,6 +373,53 @@ export function tourShots(p: Stage['places']): Record<string, TourShot> {
       full: true,
       live: { ...riders(rider('b', 'Ben', 18)), ...rumble({ ...hit('chain') }) },
     },
+    // The details along the road.
+    'life-01-avenue': { at: m('approach', 40) },
+    'life-02-church': { at: m('village', 64) },
+    'life-03-bus-stop': { at: m('village', 48) },
+    'life-04-fountain': { at: m('village', 152) },
+    'life-05-parked': { at: m('high-street', 40) },
+    'life-06-watermill': { at: m('mill-road', 130) },
+    'life-07-brook': { at: m('mill-road', 160) },
+    'life-08-hedge': { at: m('meadows', 20) },
+    'life-09-cross-bench': { at: m('meadows', 105) },
+    'life-10-windmill': { at: m('meadows', 160) },
+    'life-11-vineyard': { at: m('fields', 40) },
+    'life-12-shrine': { at: m('fields', 74) },
+    'life-13-ruin': { at: m('back-lane', 95) },
+    'life-14-lake': { at: m('river', 60) },
+    'life-15-river': { at: end('river', -120) },
+    'life-16-chapel': { at: m('climb', 0) },
+    'life-17-castle': { at: m('climb', 130) },
+    'life-18-peak': { at: m('top', -14) },
+    'life-19-viewpoint': { at: m('descent', 98) },
+    'life-20-guard-rail': { at: m('descent', 70) },
+    'life-21-tower': { at: m('descent', 175) },
+    'life-22-station': { at: m('zig', 0) },
+    'life-23-lamps': { at: m('last-village', 70) },
+    'life-24-orchard': { at: m('descent', 30) },
+    'life-25-animals': { at: m('finish', 40) },
+    'life-26-animals-2': { at: m('finish', 130) },
+    'life-27-car-far': { at: open, seek: { kind: 'traffic', from: 45, to: 65 } },
+    'life-28-car': { at: open, seek: { kind: 'traffic', from: 18, to: 26 } },
+    'life-29-car-near': { at: open, seek: { kind: 'traffic', from: 7, to: 9 } },
+    'life-30-car-beside': { at: open, seek: { kind: 'traffic', from: 3, to: 4.5 } },
+    'life-31-car-village-riders': {
+      at: village,
+      live: riders(rider('b', 'Ben', 5), rider('c', 'Clara', 12)),
+      seek: { kind: 'traffic', from: 11, to: 18 },
+    },
+    'life-32-cyclist': { at: m('finish', 100), seek: { kind: 'cyclist', from: 10, to: 16 } },
+    'life-33-walker': { at: m('finish', 100), seek: { kind: 'walker', from: 9, to: 14 } },
+    'side-10-avenue': { view: 'side', at: m('approach', 120) },
+    'side-11-church': { view: 'side', at: m('village', 151) },
+    'side-18-church-ahead': { view: 'side', at: m('village', 125) },
+    'side-12-brook': { view: 'side', at: m('mill-road', 189) },
+    'side-13-hedge': { view: 'side', at: m('meadows', 100) },
+    'side-14-windmill': { view: 'side', at: m('meadows', 224) },
+    'side-15-ruin': { view: 'side', at: m('back-lane', 160) },
+    'side-17-river-ahead': { view: 'side', at: end('river', -88) },
+    'side-16-river': { view: 'side', at: end('river', -70) },
     // The side view.
     'side-01-village': { view: 'side', at: village },
     'side-02-riders': {
@@ -451,7 +500,17 @@ test('scene tour: pictures of everything', async () => {
       if (shot.first) await stage.show({ ...shot, live: shot.first, timeMs: 1_000_000 });
       if (shot.first) await stage.show({ ...shot, timeMs: 1_000_000 });
       await stage.show(shot);
+      if (shot.seek) {
+        const { kind, from, to } = shot.seek;
+        for (let i = 0; i < 1500; i++) {
+          const boxes = await stage.boxes();
+          if (boxes.some((b) => b.kind === kind && b.depth >= from && b.depth <= to)) break;
+          await stage.show({ ...shot, timeMs: 1_000_000 + i * 400 });
+        }
+      }
       await stage.main.waitForTimeout(shot.live && 'powerUps' in shot.live ? 350 : 60);
+      if (name.startsWith('life'))
+        console.info(name, await stage.main.getByTestId('ride-scene').getAttribute('data-life'));
       const target = shot.full ? stage.main : stage.main.getByTestId('ride-scene');
       await target.screenshot({ path: path.join(out!, `${name}.png`), animations: 'disabled' });
     }

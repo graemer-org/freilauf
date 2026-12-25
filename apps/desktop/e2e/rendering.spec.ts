@@ -21,7 +21,7 @@ const across = (a: ProbeBox, b: ProbeBox): number => Math.min(a.x1, b.x1) - Math
 const down = (a: ProbeBox, b: ProbeBox): number => Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
 const overlap = (a: ProbeBox, b: ProbeBox, px = 1): boolean => across(a, b) > px && down(a, b) > px;
 const name = (b: ProbeBox): string => `${b.kind} ${b.id}`;
-const FACES = new Set(['light', 'warning', 'town', 'grade', 'street', 'name']);
+const FACES = new Set(['light', 'warning', 'town', 'grade', 'street', 'sight', 'name']);
 
 const rider = (peerId: string, label: string, gapM: number): Record<string, unknown> => ({
   peerId,
@@ -48,6 +48,8 @@ test('road view: painter’s order, a clear rider and no overlapping faces anywh
   for (let at = 5; at < last - 10; at += 23) {
     await stage.show({
       at,
+      // The clock runs on, so that the traffic is somewhere else every time.
+      timeMs: 1_000_000 + at * 370,
       live: group(rider('b', 'Ben', 3), rider('c', 'Clara', 14), rider('d', 'David', 60)),
     });
     const boxes = await stage.boxes();
@@ -71,6 +73,11 @@ test('road view: painter’s order, a clear rider and no overlapping faces anywh
         )
           wrong.push(`${at} m: ${name(c)} (${c.depth}) over the nearer ${name(b)} (${b.depth})`);
     });
+    // Whoever comes the other way passes beside the riders.
+    for (const b of boxes.filter((q) => q.kind === 'traffic' || q.kind === 'cyclist'))
+      for (const c of boxes.filter((q) => q.kind === 'rider' || q.layer === 'rider'))
+        if (Math.abs(b.depth - c.depth) < 2.5 && overlap(b, c, 3))
+          wrong.push(`${at} m: ${name(b)} runs into ${name(c)}`);
     const faces = boxes.filter((b) => FACES.has(b.kind) && b.layer !== 'hidden' && b.alpha > 0.5);
     faces.forEach((a, i) => {
       for (const b of faces.slice(i + 1))
@@ -78,9 +85,97 @@ test('road view: painter’s order, a clear rider and no overlapping faces anywh
     });
   }
   expect(wrong).toEqual([]);
-  for (const kind of ['building', 'light', 'town', 'street', 'grade', 'rider', 'name'])
+  for (const kind of [
+    ...['building', 'light', 'town', 'street', 'grade', 'rider', 'name'],
+    // The details along the road.
+    ...['sight', 'bench', 'bus_stop', 'cross', 'shrine', 'lamp', 'fountain', 'viewpoint', 'summit'],
+    ...['tree', 'hedge', 'vines', 'guard_rail', 'parked', 'traffic'],
+  ])
     expect(seen, kind).toContain(kind);
   expect(stage.errors).toEqual([]);
+});
+
+test('side view: the names of the sights are over the rider, never behind them', async () => {
+  test.setTimeout(120_000);
+  await stage.main.getByTestId('scene-view-side').click();
+  await expect(scene()).toHaveAttribute('data-view', 'side');
+  const wrong: string[] = [];
+  const seen = new Set<string>();
+  const heads: number[] = [];
+  const box = (await scene().locator('canvas').first().boundingBox())!;
+  const last = Math.max(...Object.values(stage.places).map((p) => p.toM));
+  try {
+    for (let at = 5; at < last - 10; at += 9) {
+      // Flat, then uphill out of the saddle, then downhill; the clock runs on, so that the
+      // figure gets there.
+      const gradePercent = at < 1000 ? 0 : at < 2200 ? 12 : -9;
+      await stage.show({
+        at,
+        timeMs: 1_000_000 + at * 12,
+        lateral: [0, 1, -1][Math.round(at / 27) % 3]!,
+        live: { group: null, ride: { gradePercent, cadenceRpm: gradePercent > 0 ? 55 : 90 } },
+      });
+      const boxes = await stage.boxes();
+      const own = boxes.find((b) => b.layer === 'rider');
+      expect(own, `own rider at ${at} m`).toBeDefined();
+      heads.push(own!.y0);
+      const plates = boxes.filter((b) => b.kind === 'sight');
+      plates.forEach((p, i) => {
+        seen.add(p.id);
+        if (overlap(p, own!, 0) || p.y1 > own!.y0) wrong.push(`${at} m: ${p.id} at the rider`);
+        if (p.x0 < 0 || p.y0 < 0 || p.x1 > box.width) wrong.push(`${at} m: ${p.id} is cut off`);
+        for (const q of plates.slice(i + 1))
+          if (overlap(p, q)) wrong.push(`${at} m: ${p.id} and ${q.id} overlap`);
+      });
+    }
+  } finally {
+    await stage.main.getByTestId('scene-view-road').click();
+  }
+  await expect(scene()).toHaveAttribute('data-view', 'road');
+  expect(wrong).toEqual([]);
+  // The rider did stand up and duck in between.
+  expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(8);
+  for (const id of ['St. Mary’s Church', 'Lime Hill Windmill', 'Old Keep', 'Weir'])
+    expect([...seen], id).toContain(id);
+});
+
+test('the details along the road: each group has its switch, reduced motion stops the traffic', async () => {
+  const el = scene();
+  const life = async (at: number): Promise<string> => {
+    await stage.show({ at, live: { group: null } });
+    return (await el.getAttribute('data-life')) ?? '';
+  };
+  const set = (scenery: Record<string, unknown>) =>
+    stage.main.evaluate((v) => window.freilauf.settings.update({ scenery: v }), scenery);
+  const spots = {
+    trees: { at: stage.places.meadows!.fromM + 20, kinds: ['tree', 'hedge'] },
+    sights: { at: stage.places.meadows!.fromM + 160, kinds: ['sight', 'plate'] },
+    street: { at: stage.places.village!.fromM + 40, kinds: ['bench', 'bus_stop', 'lamp'] },
+    traffic: { at: stage.places.village!.fromM + 60, kinds: ['parked'] },
+    animals: { at: stage.places.finish!.fromM + 40, kinds: ['animal'] },
+  };
+  for (const [group, { at, kinds }] of Object.entries(spots)) {
+    for (const k of kinds) expect(await life(at), group).toContain(`${k}:`);
+    await set({ [group]: false });
+    for (const k of kinds) await expect.poll(() => life(at)).not.toContain(`${k}:`);
+    await set({ [group]: true });
+    for (const k of kinds) await expect.poll(() => life(at)).toContain(`${k}:`);
+  }
+  // Something comes the other way sooner or later, but not when motion is to be reduced.
+  const comes = async (): Promise<boolean> => {
+    for (let i = 0; i < 60; i++) {
+      const at = stage.places.meadows!.fromM + 60;
+      await stage.show({ at, timeMs: 2_000_000 + i * 5000, live: { group: null } });
+      if ((await stage.boxes()).some((b) => b.kind === 'traffic')) return true;
+    }
+    return false;
+  };
+  expect(await comes()).toBe(true);
+  await stage.main.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(el).toHaveAttribute('data-motion', 'reduced');
+  expect(await comes()).toBe(false);
+  await stage.main.emulateMedia({ reducedMotion: null });
+  await expect(el).toHaveAttribute('data-motion', 'full');
 });
 
 test('a light round a bend stays behind the houses on its inside, and comes out early', async () => {

@@ -4,7 +4,9 @@
  * fork, a very sharp one; roundabouts ridden straight over, to the left and to the right; two
  * turns 45 m apart; a bend, a hairpin (no junctions); a crest with a traffic light behind it; a
  * village, an old town with houses on the inside of a bend
- * and a light behind it, woods, fields, water, a bridge, a level crossing and town signs.
+ * and a light behind it, woods, fields, water, a bridge, a level crossing and town signs. And the
+ * details: an avenue, hedges, a vineyard, sights with names, street furniture, a guard rail, a
+ * river and a brook under the road; the last piece of the route is a cycle path.
  *
  * The route is laid out in metres (x east, y north), written as GPX, and the surroundings as an
  * Overpass answer that shares its nodes. Nothing here comes from OpenStreetMap.
@@ -193,14 +195,30 @@ export function makeTown(): TownFixture {
 
   // The ridden road, broken at the rings (which are ways of their own).
   const ringNames = ['ring-straight', 'ring-left', 'ring-right'];
+  const main = { highway: 'secondary', ref: 'L 7' };
+  const pieces: [number, Record<string, string> | null][] = [
+    [place('village').fromM, main],
+    [place('high-street').toM, { ...main, lit: 'yes' }],
+    ...ringNames.flatMap((n): [number, Record<string, string> | null][] => [
+      // The village road goes on up to the last ring (below).
+      ...(n === 'ring-right' ? [] : [[place(n).fromM, main] as [number, Record<string, string>]]),
+      [place(n).toM, null],
+    ]),
+    [place('last-village').fromM, main],
+    [place('last-village').toM, { ...main, lit: 'yes' }],
+    [place('finish').fromM, main],
+    [place('finish').toM, { highway: 'cycleway' }],
+  ];
+  pieces.sort((a, b) => a[0] - b[0]);
   let from = 0;
-  for (const n of [...ringNames, 'finish']) {
-    const until = n === 'finish' ? place(n).toM : place(n).fromM;
-    way(
-      { highway: 'secondary', ref: 'L 7' },
-      pts.filter((q) => q.s >= from - 0.01 && q.s <= until + 0.01).map((q) => ll(q.x, q.y)),
-    );
-    from = n === 'finish' ? 0 : place(n).toM;
+  for (const [until, tags] of pieces) {
+    const line = pts.filter((q) => q.s >= from - 0.01 && q.s <= until + 0.01);
+    if (tags && line.length > 1)
+      way(
+        tags,
+        line.map((q) => ll(q.x, q.y)),
+      );
+    from = until;
   }
   rings.forEach((r, i) => {
     const b0 = r.inDeg + 180;
@@ -284,6 +302,8 @@ export function makeTown(): TownFixture {
             rand() < 0.12
               ? { building: 'apartments', 'building:levels': '4' }
               : { building: 'house', 'building:levels': String(1 + Math.floor(rand() * 3)) };
+          // The church stands on an open square.
+          if (side < 0 && Math.abs(m - village.fromM - 115) < 50) continue;
           way(tags, rect(m - len / 2, m + len / 2, off - 4.5, off + 4.5, 100));
         }
   };
@@ -319,6 +339,82 @@ export function makeTown(): TownFixture {
   node({ railway: 'level_crossing' }, p(place('between-bends').fromM + 45));
   const climb = place('climb');
   way({ landuse: 'forest' }, rect(climb.fromM + 60, climb.toM - 40, -110, -10));
+
+  // ── the details ──
+  const line = (a0: number, a1: number, off: number, step = 15) => {
+    const n = Math.max(1, Math.ceil((a1 - a0) / step));
+    return [...Array(n + 1).keys()].map((k) => p(a0 + ((a1 - a0) * k) / n, off));
+  };
+  /** A line square across the road at `m`. */
+  const over = (m: number, reach = 90) => [-reach, -30, 0, 30, reach].map((o) => p(m, o));
+  const meadows = place('meadows');
+  const mill = place('mill-road');
+  const descent = place('descent');
+  const finish = place('finish');
+  // An avenue before the village; single trees; hedges.
+  for (const side of [-1, 1]) way({ natural: 'tree_row' }, line(20, 235, side * 6.4));
+  for (const [m, off] of [
+    [30, -14],
+    [75, -20],
+    [84, 11],
+    [190, 16],
+    [240, 24],
+  ] as const)
+    node(
+      { natural: 'tree', leaf_type: off === 11 ? 'needleleaved' : 'broadleaved' },
+      p(meadows.fromM + m, off),
+    );
+  way({ barrier: 'hedge' }, line(meadows.fromM + 15, meadows.fromM + 165, -6.5));
+  way({ barrier: 'hedge' }, line(finish.fromM + 30, finish.fromM + 150, 7));
+  way({ landuse: 'vineyard' }, rect(fields.fromM + 20, fields.toM - 60, 6, 90));
+  way({ landuse: 'orchard' }, rect(descent.fromM + 30, descent.toM - 40, -80, -7));
+  way({ landuse: 'meadow' }, rect(finish.fromM + 20, finish.toM - 10, -100, -5));
+  way({ landuse: 'farmland' }, rect(20, 240, 12, 100));
+  // Sights.
+  const sight = (tags: Record<string, string>, m: number, off: number): void =>
+    node(tags, p(m, off));
+  sight(
+    { amenity: 'place_of_worship', religion: 'christian', name: 'St. Mary’s Church' },
+    village.fromM + 143,
+    -41,
+  );
+  sight({ man_made: 'watermill', name: 'Old Mill' }, mill.fromM + 205, 24);
+  sight({ man_made: 'windmill', name: 'Lime Hill Windmill' }, meadows.fromM + 215, -32);
+  sight({ historic: 'castle', name: 'High Rock Castle' }, climb.fromM + 190, 38);
+  sight({ historic: 'castle', ruins: 'yes', name: 'Old Keep' }, back.fromM + 150, -26);
+  sight({ natural: 'peak', name: 'Round Top', ele: '612' }, top.fromM + 45, 34);
+  sight({ tourism: 'viewpoint' }, descent.fromM + 115, 9);
+  sight(
+    { man_made: 'tower', 'tower:type': 'observation', name: 'Lookout Tower' },
+    descent.fromM + 240,
+    30,
+  );
+  sight({ railway: 'station', name: 'Unterlinden am See' }, place('zig').fromM + 45, 24);
+  sight(
+    { amenity: 'place_of_worship', religion: 'christian', name: 'Chapel by the Lake' },
+    climb.fromM + 40,
+    22,
+  );
+  // Water: the lake has a name, a river and a brook pass under the road.
+  way({ natural: 'water', name: 'Long Lake' }, rect(river.fromM + 60, river.toM - 180, 14, 120));
+  way({ waterway: 'river', name: 'Weir', width: '16' }, over(river.toM - 80));
+  way({ waterway: 'stream', name: 'Mill Brook' }, over(mill.fromM + 180));
+  // At the road.
+  const furniture: [Record<string, string>, number, number][] = [
+    [{ highway: 'bus_stop', name: 'Oberlinden' }, village.fromM + 62, 4.6],
+    [{ amenity: 'bench' }, village.fromM + 68, 5.4],
+    [{ amenity: 'fountain' }, village.fromM + 170, -8],
+    [{ amenity: 'bench' }, meadows.fromM + 118, 5.5],
+    [{ historic: 'wayside_cross' }, meadows.fromM + 126, 6.5],
+    [{ historic: 'wayside_shrine' }, place('fields').fromM + 90, 6],
+    [{ amenity: 'bench' }, river.fromM + 100, 6],
+    [{ highway: 'bus_stop' }, last.fromM + 90, 4.8],
+    [{ highway: 'street_lamp' }, place('old-town').fromM + 30, 4.4],
+    [{ highway: 'street_lamp' }, place('old-town').fromM + 65, 4.4],
+    [{ amenity: 'bench' }, finish.fromM + 200, 5],
+  ];
+  for (const [tags, m, off] of furniture) node(tags, p(m, off));
+  way({ barrier: 'guard_rail' }, line(descent.fromM + 60, descent.toM - 60, 3.8));
 
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="freilauf-tests" xmlns="http://www.topografix.com/GPX/1/1">
