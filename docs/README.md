@@ -66,6 +66,7 @@ The rest of this page is technical: decisions, protocols and how features are bu
 | [0017](adr/0017-ride-recap-block.md)             | The ride recap block for Freilauf Wrap: optional versioned counters, names, FIT        |
 | [0018](adr/0018-sound-cues.md)                   | Sound cues: synthesised signals plus a small set of freely licensed samples            |
 | [0019](adr/0019-robust-surroundings-import.md)   | Surroundings import as a background queue, fallback servers, junctions, green wave     |
+| [0020](adr/0020-details-along-the-road.md)       | Trees, sights and street furniture from the map; made-up traffic and animals           |
 
 New decisions get the next number; an accepted ADR is superseded by a new
 one rather than rewritten.

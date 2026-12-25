@@ -60,25 +60,38 @@ export { MATCH_TOLERANCE_M, MIN_MATCH_M, matchTrackToRoute } from './match';
 export type {
   BuildingKind,
   DecodeSceneryResult,
+  DetailLayerId,
+  FurnitureKind,
   GroundKind,
   PlaceKind,
   JunctionArm,
   JunctionKind,
+  LineKind,
+  RiddenRoad,
   RoadClass,
   RoadFeatureKind,
   SceneryBuilding,
+  SceneryDetails,
+  SceneryFurniture,
   SceneryJunction,
   SceneryModel,
   SceneryPlace,
+  SceneryRoad,
   SceneryRoadFeature,
+  ScenerySight,
   SceneryStretch,
   SceneryStructure,
   ScenerySummary,
+  SceneryTree,
+  SightKind,
   StructureKind,
+  TreeKind,
   WaterKind,
 } from './scenery';
 export {
   BUILDING_KINDS,
+  DETAIL_LAYERS,
+  FURNITURE_KINDS,
   GROUND_KINDS,
   MAX_SCENERY_BUILDINGS,
   MAX_SCENERY_BYTES,
@@ -89,9 +102,11 @@ export {
   SCENERY_CORRIDOR_M,
   SCENERY_FORMAT,
   SCENERY_FORMAT_VERSION,
+  SIGHT_KINDS,
   WATER_KINDS,
   boundScenery,
   decodeScenery,
+  emptyDetails,
   emptyScenery,
   encodeScenery,
   forEachBuildingIn,
@@ -162,7 +177,7 @@ export {
 } from './sceneryFetch';
 
 export type { Collector, SceneryLayer, SceneryLayerId } from './sceneryLayers';
-export { ChunkList, SCENERY_LAYERS, isSceneryLayerId } from './sceneryLayers';
+export { ChunkList, SCENERY_LAYERS, SCENERY_LAYER_ORDER, isSceneryLayerId } from './sceneryLayers';
 
 export type { RouteTimes } from './times';
 export {

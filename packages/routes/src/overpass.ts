@@ -259,7 +259,7 @@ export function uncoveredStretches(
   return out.filter((r) => r.toM > r.fromM);
 }
 
-const bboxText = (b: Bbox): string => `${b.south},${b.west},${b.north},${b.east}`;
+export const bboxText = (b: Bbox): string => `${b.south},${b.west},${b.north},${b.east}`;
 
 /** Land cover and water tags asked for (and understood by sceneryBuild.ts). */
 export const LANDUSE_VALUES = [
@@ -277,7 +277,7 @@ export const NATURAL_VALUES = ['wood', 'water', 'grassland', 'heath', 'scrub'] a
 export const WATERWAY_VALUES = ['riverbank', 'river', 'stream', 'canal'] as const;
 export const PLACE_VALUES = ['city', 'town', 'village', 'hamlet'] as const;
 
-const alt = (values: readonly string[]): string => `^(${values.join('|')})$`;
+export const alt = (values: readonly string[]): string => `^(${values.join('|')})$`;
 
 /** Overpass QL for one chunk. */
 export function overpassQuery(
@@ -415,6 +415,14 @@ export function parseOverpassJson(text: string): OverpassParseResult {
 
 function readElements(list: readonly unknown[]): OsmElement[] {
   const elements: OsmElement[] = [];
+  /**
+   * Asked for with `out center`, a way or relation is a point. It becomes a node whose number no
+   * real one has: negative, odd for a way and even for a relation.
+   */
+  const pushCentre = (id: number, kind: -1 | -2, at: unknown, tags: OsmTags): void => {
+    const [p] = readGeometry([at]) ?? [];
+    if (p) elements.push({ type: 'node', id: -2 * id + (kind === -1 ? 1 : 0), ...p, tags });
+  };
   for (const e of list) {
     if (typeof e !== 'object' || e === null) continue;
     const o = e as Record<string, unknown>;
@@ -425,9 +433,11 @@ function readElements(list: readonly unknown[]): OsmElement[] {
       elements.push({ type: 'node', id: o.id, lat: o.lat, lon: o.lon, tags });
     } else if (o.type === 'way') {
       const geometry = readGeometry(o.geometry);
+      if (!geometry && o.center) pushCentre(o.id, -1, o.center, tags);
       if (!geometry || geometry.length < 2) continue;
       elements.push({ type: 'way', id: o.id, tags, geometry });
     } else if (o.type === 'relation') {
+      if (o.center) pushCentre(o.id, -2, o.center, tags);
       if (!Array.isArray(o.members)) continue;
       const members: { type: string; role: string; geometry: LatLon[] }[] = [];
       for (const m of o.members as unknown[]) {
@@ -471,21 +481,36 @@ export interface SceneryPart {
 
 /** Tags sceneryBuild.ts reads; everything else in an answer is dropped before it is stored. */
 const KEPT_TAGS = new Set([
+  'access',
+  'amenity',
+  'barrier',
   'bridge',
   'building',
   'building:levels',
   'city_limit',
   'crossing',
+  'ele',
   'height',
   'highway',
+  'historic',
   'junction',
   'landuse',
   'layer',
+  'leaf_type',
+  'lit',
+  'man_made',
+  'motor_vehicle',
   'name',
   'natural',
+  'oneway',
   'place',
   'railway',
   'ref',
+  'religion',
+  'ruins',
+  'station',
+  'tourism',
+  'tower:type',
   'traffic_sign',
   'tunnel',
   'type',
@@ -527,9 +552,10 @@ function unpackLine(v: unknown): { lat: number; lon: number }[] | null {
 
 function slimTags(tags: OsmTags): OsmTags {
   const out: OsmTags = {};
+  const house = tags.building && !(tags.amenity || tags.historic || tags.man_made || tags.tourism);
   for (const [k, v] of Object.entries(tags)) {
-    // Names matter on roads and places only.
-    if (KEPT_TAGS.has(k) && !((k === 'name' || k === 'ref') && tags.building)) out[k] = v;
+    // Names matter on roads, places and sights only.
+    if (KEPT_TAGS.has(k) && !((k === 'name' || k === 'ref') && house)) out[k] = v;
   }
   return out;
 }

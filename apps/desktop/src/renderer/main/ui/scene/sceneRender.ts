@@ -7,12 +7,17 @@
 
 import {
   forEachBuildingIn,
+  forEachPointIn,
   forEachStretchIn,
   type SceneryBuilding,
   type SceneryModel,
+  type SightKind,
 } from '@freilauf/routes';
 import { css, mix, parseColor, type ScenePalette } from './palette';
+import { churchShape, churchTip, drawSight } from './detailDraw';
 import { roofOf } from './roadScenery';
+import type { ProbeBox } from './sceneProbe';
+import { AMOUNT, type LifeOptions, type LifePlan, type SightBuilding } from './sceneLife';
 import type { ChalkStyle } from '@freilauf/p2p';
 import { chalkColour } from './chalkRoad';
 import { GATE_DRAW_M, type PowerUpSceneFrame } from './powerUpScene';
@@ -65,6 +70,11 @@ export interface SceneFrame {
   otherAngles: ReadonlyMap<string, { wheel: number; crank: number }>;
   /** Power-up gates ahead and the effect in progress (absent: none). */
   powerUps?: PowerUpSceneFrame;
+  /** What the details add to it (sceneLife.ts), and which of them are drawn. */
+  plan?: LifePlan | null;
+  life?: LifeOptions | null;
+  /** The clock of what moves by itself (s). */
+  timeS?: number;
   /** Stored scenery of the route and the rider's route position (unwrapped, m). */
   scenery?: SceneryModel | null;
   routeM?: number;
@@ -160,12 +170,23 @@ export class SceneRenderer {
     trees: string[];
     water: string[];
     cover: string[];
+    meadowLive: string[];
+    farmland: string[];
+    leaf: string[];
+    leafDark: string[];
+    bark: string[];
+    hedge: string[];
+    rock: string[];
+    plaster: string[];
+    window: string[];
   } | null = null;
   /** Scenery drawn in the last frame (test hooks). */
   drawnBuildings = 0;
   /** Chalk marks drawn in the last frame (test hook data-chalk). */
   drawnChalk = 0;
   sceneryShown = false;
+  /** Test hook (sceneProbe.ts): what was drawn and where. */
+  probe: ProbeBox[] | null = null;
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -214,6 +235,15 @@ export class SceneRenderer {
       trees: levels(p.treesFar),
       water: levels(p.waterSurface),
       cover: levels(p.meadow),
+      meadowLive: levels(p.meadowLive),
+      farmland: levels(p.farmlandLive),
+      leaf: levels(p.leaf1),
+      leafDark: levels(p.leafDark),
+      bark: levels(p.bark),
+      hedge: levels(p.hedge),
+      rock: levels(p.rock),
+      plaster: levels(p.plaster),
+      window: levels(p.window),
     };
     this.local = {
       frame: p.frame,
@@ -286,11 +316,12 @@ export class SceneRenderer {
     // Level fields up to the horizon.
     ctx.fillStyle = p.field;
     ctx.fillRect(0, this.horizonY, w, h - this.horizonY);
+    if (this.probe) this.probe.length = 0;
     this.drawnBuildings = 0;
     this.sceneryShown = !!f.scenery;
     if (f.scenery) {
-      this.sideScenery(f.scenery, f.routeM ?? 0, p);
-      this.trees(d, LAYERS.trees, p.trees, 53, 3.4, 0.75);
+      this.sideScenery(f, f.plan?.model ?? f.scenery, f.routeM ?? 0, p);
+      this.trees(d, LAYERS.trees, f.life?.trees ? p.leaf1 : p.trees, 53, 3.4, 0.75);
     } else {
       this.trees(d, LAYERS.treesFar, p.treesFar, 41, 2.6);
       this.trees(d, LAYERS.trees, p.trees, 53, 3.4);
@@ -432,7 +463,7 @@ export class SceneRenderer {
    * as bands up to the horizon, woods as rows of trees, buildings as house silhouettes, each
    * moving with the parallax of its distance from the road.
    */
-  private sideScenery(m: SceneryModel, routeM: number, p: ScenePalette): void {
+  private sideScenery(f0: SceneFrame, m: SceneryModel, routeM: number, p: ScenePalette): void {
     const ctx = this.ctx;
     const hz = this.haze;
     if (!hz) return;
@@ -474,7 +505,13 @@ export class SceneRenderer {
         ctx.fill();
       }
     };
-    bands(m.ground, hz.cover, 'meadow');
+    const live = f0.life?.trees === true;
+    bands(m.ground, live ? hz.meadowLive : hz.cover, 'meadow');
+    if (live) {
+      bands(m.ground, hz.farmland, 'farmland');
+      bands(m.ground, hz.farmland, 'vineyard');
+      bands(m.ground, hz.meadowLive, 'orchard');
+    }
     bands(m.water, hz.water);
     // Woods: tree rows at the forest's edge.
     forEachStretchIn(m.ground, m, wideFrom, wideTo, (s, shift) => {
@@ -508,10 +545,11 @@ export class SceneRenderer {
             base - hgt,
           );
         }
-        ctx.fillStyle = hz.trees[haze(f)]!;
+        ctx.fillStyle = (live ? hz.leafDark : hz.trees)[haze(f)]!;
         ctx.fill();
       }
     });
+    if (live) this.sideGreen(f0, m, routeM, wideFrom, wideTo, factor, yAt, haze);
     // Buildings on the far side, farthest from the road first.
     const list = this.sideBuildings;
     list.length = 0;
@@ -535,19 +573,14 @@ export class SceneRenderer {
       const top = base - b.heightM * k;
       const roof = roofOf(b) * k;
       const level = haze(f);
+      const sight = (b as SightBuilding).sight ?? (b.kind === 'church' ? 'church' : undefined);
+      if (sight) {
+        this.sideSight(f0, b, sight, x0, base, k, level);
+        this.drawnBuildings++;
+        continue;
+      }
       ctx.fillStyle = hz.wall[level]!;
       ctx.fillRect(x0, top, x1 - x0, base - top);
-      if (b.kind === 'church') {
-        const tw = Math.min(6, b.lengthM / 3) * k;
-        const th = (b.heightM * 2 + 4) * k;
-        ctx.fillRect(x0, base - th, tw, th);
-        ctx.beginPath();
-        ctx.moveTo(x0, base - th);
-        ctx.lineTo(x0 + tw / 2, base - th - tw * 1.5);
-        ctx.lineTo(x0 + tw, base - th);
-        ctx.fillStyle = hz.roof[level]!;
-        ctx.fill();
-      }
       if (roof > 0.5) {
         // Ridge along the road: the long side's roof slope seen from the side.
         ctx.beginPath();
@@ -561,7 +594,223 @@ export class SceneRenderer {
       }
       this.drawnBuildings++;
     }
-    void p;
+    if (f0.plan && f0.life?.sights) this.sideNames(m, f0, routeM, factor, yAt, p);
+  }
+
+  /** Mapped trees and hedges on the far side of the road, the farthest first. */
+  private sideGreen(
+    f: SceneFrame,
+    m: SceneryModel,
+    routeM: number,
+    from: number,
+    to: number,
+    factor: (offset: number) => number,
+    yAt: (f: number) => number,
+    haze: (f: number) => number,
+  ): void {
+    const { ctx, px, riderX, w } = this;
+    const hz = this.haze!;
+    const items: { k: number; draw: () => void }[] = [];
+    const most = AMOUNT[f.life!.density].trees;
+    forEachPointIn(m.details?.trees ?? [], m, from, to, (t, at) => {
+      if (t.offsetM >= 0 || items.length >= most) return;
+      const q = factor(t.offsetM);
+      const k = px * q;
+      const x = riderX + (at - routeM) * k;
+      if (x < -40 || x > w + 40) return;
+      const size = 0.95 + hash01(Math.round(t.alongM), 3) * 0.45;
+      items.push({
+        k: q,
+        draw: () => {
+          const base = yAt(q);
+          const conifer = t.kind === 'conifer';
+          const tall = (conifer ? 9 : 7) * size * k;
+          const r = 2.2 * size * k;
+          ctx.fillStyle = hz.bark[haze(q)]!;
+          ctx.fillRect(x - 0.18 * k, base - tall * 0.6, 0.36 * k, tall * 0.6);
+          ctx.fillStyle = (conifer ? hz.leafDark : hz.leaf)[haze(q)]!;
+          ctx.beginPath();
+          if (conifer) ctx.ellipse(x, base - tall * 0.54, r * 0.5, tall * 0.46, 0, 0, TAU);
+          else ctx.arc(x, base - tall + r, r, 0, TAU);
+          ctx.fill();
+        },
+      });
+    });
+    const total = m.totalDistanceM;
+    const shift = m.loop && total > 0 ? Math.floor(routeM / total) * total : 0;
+    for (const e of f.plan?.edgings ?? []) {
+      if (e.kind === 'guard_rail' || e.lat >= 0) continue;
+      const q = factor(e.lat);
+      const k = px * q;
+      const x0 = Math.max(-2, riderX + (e.fromM + shift - routeM) * k);
+      const x1 = Math.min(w + 2, riderX + (e.toM + shift - routeM) * k);
+      if (x1 <= x0) continue;
+      items.push({
+        k: q,
+        draw: () => {
+          ctx.fillStyle = (e.kind === 'hedge' ? hz.hedge : hz.leaf)[haze(q)]!;
+          ctx.fillRect(x0, yAt(q) - 1.35 * k, x1 - x0, 1.35 * k);
+        },
+      });
+    }
+    items.sort((a, b) => a.k - b.k);
+    for (const i of items) i.draw();
+  }
+
+  /** The body of a sight, seen square to the road (the sails of a mill turned to the viewer). */
+  private sideSight(
+    f: SceneFrame,
+    b: SceneryBuilding,
+    kind: SightKind,
+    x0: number,
+    base: number,
+    k: number,
+    level: number,
+  ): void {
+    const { ctx } = this;
+    const hz = this.haze!;
+    const turned = kind === 'windmill';
+    const path = (pts: readonly (readonly [number, number, number])[]): void => {
+      ctx.beginPath();
+      pts.forEach(([X, up], i) =>
+        i === 0 ? ctx.moveTo(x0 + X * k, base - up * k) : ctx.lineTo(x0 + X * k, base - up * k),
+      );
+    };
+    drawSight(
+      {
+        length: b.lengthM,
+        depth: b.depthM,
+        height: this.sideTip(b, base, k),
+        at: (a, out, up) => (turned ? [out, up, a] : [a, up, out]),
+        eye: { X: b.lengthM / 2, Z: -1e4 },
+        fill: (colour, pts) => {
+          path(pts);
+          ctx.fillStyle = colour;
+          ctx.fill();
+        },
+        line: (colour, width, pts) => {
+          path(pts);
+          ctx.lineWidth = Math.max(0.75, width * k);
+          ctx.strokeStyle = colour;
+          ctx.stroke();
+        },
+      },
+      kind,
+      {
+        wall: hz.plaster[level]!,
+        wallSide: hz.plaster[level]!,
+        roof: hz.roof[level]!,
+        roofSide: hz.roof[level]!,
+        rock: hz.rock[level]!,
+        rockSide: hz.rock[level]!,
+        wood: hz.roof[level]!,
+        window: hz.window[level]!,
+      },
+      b.kind === 'church',
+      f.reducedMotion ? 0.5 : (f.timeS ?? 0) * 0.5,
+    );
+  }
+
+  /**
+   * Where the own rider is in the side view (CSS px), as high as they ever get: out of the saddle,
+   * at the near edge of the lane. The same in every frame, so that plates do not bob with them.
+   */
+  private get ownBox(): { x0: number; y0: number; x1: number; y1: number } {
+    const { riderX, roadY0, px, halfDepth } = this;
+    return {
+      x0: riderX - 1.05 * px,
+      x1: riderX + 1.05 * px,
+      y0: roadY0 - halfDepth * 0.62 - 1.88 * px,
+      y1: roadY0 + halfDepth * 0.62 + 0.05 * px,
+    };
+  }
+
+  /**
+   * Names of the sights and rivers on the far side, on plates over them and always above the
+   * rider's head, where nobody on the road can cover them; a thin line leads down to what they
+   * name. One that finds no room is left out.
+   */
+  private sideNames(
+    m: SceneryModel,
+    f: SceneFrame,
+    routeM: number,
+    factor: (offset: number) => number,
+    yAt: (f: number) => number,
+    p: ScenePalette,
+  ): void {
+    const { ctx, px, riderX, w } = this;
+    const taken: [number, number][] = [];
+    // The state of the ride has its place there, too.
+    if (f.state !== 'riding') taken.push([w / 2 - 50, w / 2 + 50]);
+    const reach = w / (px * factor(200));
+    ctx.font = this.nameFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const h = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12') * 1.55;
+    const lowest = this.ownBox.y0 - 4;
+    forEachPointIn(m.details?.sights ?? [], m, routeM - reach, routeM + reach, (s, at) => {
+      if (!s.name || s.offsetM > 0) return;
+      const body = this.sideBuildings.find(
+        (q) =>
+          Math.abs(q.at - at) < 30 &&
+          ((q.b as SightBuilding).sight === s.kind ||
+            (q.b.kind === 'church' && (s.kind === 'church' || s.kind === 'chapel'))),
+      );
+      let x = riderX + (at - routeM) * px * factor(Math.max(8, Math.abs(s.offsetM)));
+      let foot = yAt(factor(Math.max(8, Math.abs(s.offsetM))));
+      let bottom = lowest;
+      let left = 4;
+      if (body) {
+        const k = px * body.k;
+        const { b } = body;
+        x = riderX + (body.at - routeM) * k;
+        foot = yAt(body.k);
+        if (b.kind === 'church') {
+          // Over the nave, beside the spire.
+          const shape = churchShape(b.lengthM, b.depthM, this.sideTip(b, foot, k));
+          if (b.depthM <= b.lengthM * 1.2) left = x - (b.lengthM / 2 - shape.width) * k + 4;
+          foot -= shape.ridge * k;
+        } else {
+          // With the sails of a mill, and the roof of a house.
+          const more = s.kind === 'windmill' ? 3.5 : b.kind === 'house' ? 2 : 0;
+          foot -= (s.kind === 'ruin' ? 3.4 : b.heightM + more) * k;
+          bottom = Math.min(lowest, yAt(body.k) - (b.heightM + more) * k - 5);
+        }
+      }
+      const half = ctx.measureText(s.name).width / 2 + h * 0.4;
+      if (left > 4) x = Math.max(x, left + half);
+      const y0 = Math.max(4, bottom - h);
+      if (y0 + h > lowest + 0.5) return;
+      if (x - half < 4 || x + half > w - 4) return;
+      if (taken.some(([a, b]) => x - half < b + 6 && x + half > a - 6)) return;
+      taken.push([x - half, x + half]);
+      // Right over its body it needs no line.
+      if (foot > y0 + h + 24) {
+        ctx.fillStyle = p.sightPlate;
+        ctx.fillRect(x - 0.75, y0 + h, 1.5, foot - y0 - h);
+      }
+      ctx.fillStyle = p.sightPlate;
+      ctx.beginPath();
+      ctx.roundRect(x - half, y0, half * 2, h, h * 0.2);
+      ctx.fill();
+      ctx.fillStyle = p.sightInk;
+      ctx.fillText(s.name, x, y0 + h / 2 + 1);
+      this.note('label', 'sight', s.name, { x0: x - half, y0, x1: x + half, y1: y0 + h });
+    });
+  }
+
+  /** Height of a church (m) with its whole spire in the picture. */
+  private sideTip(b: SceneryBuilding, base: number, k: number): number {
+    return Math.min(churchTip(b), (base - 6) / k - 1.4);
+  }
+
+  private note(
+    layer: string,
+    kind: string,
+    id: string,
+    b: { x0: number; y0: number; x1: number; y1: number },
+  ): void {
+    this.probe?.push({ layer, kind, id, ...b, depth: 0, alpha: 1 });
   }
 
   // ─────────── road ───────────
@@ -1257,6 +1506,19 @@ export class SceneRenderer {
       true,
       damage,
     );
+    if (this.probe) {
+      const k = this.px * scale;
+      const t = Math.atan(slope);
+      const { head } = this.pose;
+      const wheels = BIKE.wheelRadius * k;
+      const [xr, xf] = [BIKE.rear.x * k * Math.cos(t), BIKE.front.x * k * Math.cos(t)];
+      this.note('rider', 'rider', 'own', {
+        x0: this.tmp.x + xr - wheels,
+        x1: this.tmp.x + xf + wheels,
+        y0: this.tmp.y - (head.y * Math.cos(t) + head.x * Math.sin(t) + BODY.headRadius * 1.3) * k,
+        y1: this.tmp.y,
+      });
+    }
   }
 
   private others(f: SceneFrame, slope: number, lat: number): void {

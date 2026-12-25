@@ -3,7 +3,9 @@
  * importing it in the background when the rider asks for it, keeping it next to the route
  * (FreilaufApi.scenery), and handing the selected route's model to the ride scenes.
  *
- * An import is a job: route + layer (packages/routes sceneryLayers.ts) + list of chunks. Jobs
+ * An import is a job: route + layer (packages/routes sceneryLayers.ts) + list of chunks, and the
+ * layers to load after that one. The surroundings come first and can be ridden with before the
+ * details (trees, sights, street furniture) are there. Jobs
  * wait in a persisted queue and one request is in flight at a time across all of them. A busy or
  * unreachable server only makes the job wait, longer each time, for as long as the app is open;
  * every answer is stored, so after a restart (or a pause) an import goes on where it stopped.
@@ -24,6 +26,7 @@ import {
   judgeAnswer,
   OVERPASS_TIMEOUT_S,
   type RouteTrack,
+  SCENERY_LAYER_ORDER,
   SCENERY_LAYERS,
   type SceneryFeatures,
   type SceneryLayerId,
@@ -102,6 +105,10 @@ export interface SceneryServiceDeps {
 interface Job {
   routeId: string;
   layer: SceneryLayerId;
+  /** Loaded after `layer`, in this order. */
+  then: SceneryLayerId[];
+  /** Sections of the layers this job has finished. */
+  before: number;
   /** Null: as in the parts already stored, else the default. */
   features: SceneryFeatures | null;
   state: 'active' | 'paused' | 'failed';
@@ -117,6 +124,8 @@ interface OpenJob {
   collector: Collector;
   /** A complete older import stays in use until this one is complete too. */
   keepOld: boolean;
+  /** Sections of the layers still to come. */
+  after: number;
   /** Answers collected but not built into the stored scenery yet. */
   dirty: boolean;
   builtAt: number;
@@ -146,6 +155,11 @@ function readJobs(storage: KeyValueStorage | null): Job[] {
             {
               routeId: j.routeId,
               layer: j.layer,
+              // A queue from before there were details: they come after the surroundings.
+              then: Array.isArray(j.then)
+                ? j.then.filter(isSceneryLayerId)
+                : SCENERY_LAYER_ORDER.slice(SCENERY_LAYER_ORDER.indexOf(j.layer) + 1),
+              before: typeof j.before === 'number' && j.before > 0 ? Math.floor(j.before) : 0,
               features: j.features
                 ? {
                     junctions: j.features.junctions !== false,
@@ -183,6 +197,8 @@ export class SceneryService {
   /** Ends whatever the loop is doing right now (a request, a wait). */
   #step = new CancelSource();
   #rev = 0;
+  /** Routes whose surroundings were announced; their details follow without a word. */
+  readonly #announced = new Set<string>();
 
   constructor(deps: SceneryServiceDeps) {
     this.#deps = deps;
@@ -308,17 +324,26 @@ export class SceneryService {
   /**
    * Imports a route's scenery in the background: a new job at the end of the queue, or the
    * route's paused or failed one again. Sections stored by an earlier attempt are not asked for
-   * again. Without `features`: as in that attempt, else everything.
+   * again. Without `features`: as in that attempt, else everything. `layers`: only those, for a
+   * route whose surroundings were loaded without them.
    */
-  load(track: RouteTrack, features: SceneryFeatures | null = null): void {
+  load(
+    track: RouteTrack,
+    features: SceneryFeatures | null = null,
+    layers: readonly SceneryLayerId[] = SCENERY_LAYER_ORDER,
+  ): void {
     const known = this.#jobs.find((j) => j.routeId === track.id);
     if (known) {
       this.resume(track.id);
       return;
     }
+    const [layer, ...then] = SCENERY_LAYER_ORDER.filter((l) => layers.includes(l));
+    if (!layer) return;
     this.#jobs.push({
       routeId: track.id,
-      layer: 'surroundings',
+      layer,
+      then,
+      before: 0,
       features,
       state: 'active',
       reason: null,
@@ -361,6 +386,7 @@ export class SceneryService {
     if (!job) return;
     // Parts of an import that was to replace a complete one are of no use any more.
     const replacing = this.#open?.job === job && this.#open.keepOld;
+    this.#announced.delete(routeId);
     this.#drop(job);
     if (replacing || !this.status(routeId).stored) void this.#removeParts(routeId);
     this.#deps.log.info('import cancelled', { routeId });
@@ -465,7 +491,10 @@ export class SceneryService {
     if (signal.cancelled) return;
     const open = this.#open;
     const { list } = open;
-    const at = { done: list.done.length, total: list.total };
+    const at = {
+      done: job.before + list.done.length,
+      total: job.before + list.total + open.after,
+    };
     const item = list.next();
     if (!item) return this.#finish(open);
 
@@ -597,7 +626,9 @@ export class SceneryService {
       features,
       list,
       collector,
-      keepOld: stored !== null && stored.missing.length === 0,
+      // Details are added when they are all there, and never take the place of the surroundings.
+      keepOld: job.layer !== 'surroundings' || (stored !== null && stored.missing.length === 0),
+      after: job.then.reduce((n, l) => n + SCENERY_LAYERS[l].plan(track).chunks.length, 0),
       dirty: false,
       builtAt: 0,
       buildMs: 0,
@@ -624,6 +655,7 @@ export class SceneryService {
 
   async #finish(open: OpenJob): Promise<void> {
     const { job, track } = open;
+    const { layer } = job;
     let summary: ScenerySummary | null;
     try {
       summary = await this.#build(open, true);
@@ -632,10 +664,18 @@ export class SceneryService {
       return this.#fail(job, 'they could not be saved on this computer.');
     }
     if (!summary) return;
-    this.#drop(job);
+    const [next, ...then] = job.then;
+    if (next) {
+      job.before += open.list.total;
+      job.layer = next;
+      job.then = then;
+      this.#open = null;
+      this.#saveJobs();
+    } else this.#drop(job);
     await this.#removeParts(job.routeId);
     this.#deps.log.info('import complete', {
       routeId: job.routeId,
+      layer,
       sections: open.list.total,
       buildings: summary.buildings,
       junctions: summary.junctions,
@@ -643,6 +683,13 @@ export class SceneryService {
       buildMs: Math.round(open.buildMs),
       truncated: summary.truncated,
     });
+    if (layer !== 'surroundings') {
+      // Said once, at the end, and only when the rider had asked for just this.
+      if (!next && !this.#announced.delete(job.routeId))
+        this.#deps.onNotice('info', `Details along “${track.name}” loaded.`);
+      return;
+    }
+    if (next) this.#announced.add(job.routeId);
     const what =
       summary.buildings > 0 || summary.forestM > 0 || summary.waterM > 0
         ? `${summary.buildings} buildings`

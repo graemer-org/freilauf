@@ -39,6 +39,7 @@ import {
   MAX_GHOST_CHOICES,
   MAX_WIND_CHOICES,
   POWER_SMOOTHING_CHOICES,
+  SCENERY_DENSITIES,
 } from '../shared/contract';
 
 // Records (not arrays) so the compiler flags a missing/extra member when the
@@ -369,6 +370,9 @@ function sanitizeScenery(
     else if (isOverpassUrl(root.overpassUrl)) overpassUrl = root.overpassUrl;
     else problems.push('scenery.overpassUrl: expected an https:// URL (or http://localhost)');
   }
+  const density = SCENERY_DENSITIES.find((d) => d === root.density) ?? fallback.density;
+  if (root.density !== undefined && density !== root.density)
+    problems.push('scenery.density: expected "low", "normal" or "high"');
   return {
     enabled: bool(root.enabled, fallback.enabled, 'scenery.enabled', problems),
     overpassUrl,
@@ -380,6 +384,12 @@ function sanitizeScenery(
     ),
     greenWave: bool(root.greenWave, fallback.greenWave, 'scenery.greenWave', problems),
     turns: bool(root.turns, fallback.turns, 'scenery.turns', problems),
+    trees: bool(root.trees, fallback.trees, 'scenery.trees', problems),
+    sights: bool(root.sights, fallback.sights, 'scenery.sights', problems),
+    street: bool(root.street, fallback.street, 'scenery.street', problems),
+    traffic: bool(root.traffic, fallback.traffic, 'scenery.traffic', problems),
+    animals: bool(root.animals, fallback.animals, 'scenery.animals', problems),
+    density,
   };
 }
 

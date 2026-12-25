@@ -138,6 +138,39 @@ export interface ScenePalette {
   lampRed: string;
   lampAmber: string;
   lampGreen: string;
+  /**
+   * The livelier landscape (setting "Trees and landscape"): foliage, land cover, crops, the rows
+   * in a field and a hedge from its two sides.
+   */
+  leaf1: string;
+  leaf2: string;
+  leafDark: string;
+  /** The canopy behind the trees at the edge of a wood: apart from them. */
+  canopy: string;
+  bark: string;
+  meadowLive: string;
+  farmlandLive: string;
+  forestLive: string;
+  crops: [string, string];
+  furrow: string;
+  vine: string;
+  hedge: string;
+  hedgeSide: string;
+  /** What stands and moves along the road: wood, stone walls, car bodies, glass, animals. */
+  wood: string;
+  /** Rendered walls of the sights: a touch darker than a house, so that they stand out. */
+  plaster: string;
+  plasterSide: string;
+  rock: string;
+  rockSide: string;
+  bodies: [string, string, string, string];
+  glass: string;
+  beam: string;
+  sheep: string;
+  hide: string;
+  hideDark: string;
+  sightPlate: string;
+  sightInk: string;
   /** The panel of a sign that takes something back (the end of a town) and its stroke. */
   signEnd: string;
 }
@@ -256,6 +289,9 @@ export function buildPalette(
 function sceneryTones(surface: Rgb, ink: Rgb, water: Rgb, mud: Rgb, dark: boolean) {
   const tone = (t: number): Rgb => mix(surface, ink, t);
   const leaf: Rgb = { r: 96, g: 136, b: 60, a: 1 };
+  const pine: Rgb = { r: 62, g: 104, b: 66, a: 1 };
+  const olive: Rgb = { r: 122, g: 148, b: 62, a: 1 };
+  const straw: Rgb = { r: 206, g: 172, b: 84, a: 1 };
   const field = tone(dark ? 0.06 : 0.045);
   const wall = dark ? tone(0.2) : tone(0.05);
   const roof = mix(mix(surface, mud, dark ? 0.5 : 0.55), ink, dark ? 0.05 : 0.12);
@@ -279,5 +315,39 @@ function sceneryTones(surface: Rgb, ink: Rgb, water: Rgb, mud: Rgb, dark: boolea
     lampAmber: css({ r: 240, g: 174, b: 52, a: 1 }),
     lampGreen: css({ r: 66, g: 190, b: 112, a: 1 }),
     signEnd: css(tone(dark ? 0.3 : 0.05)),
+    leaf1: css(mix(tone(dark ? 0.2 : 0.17), leaf, dark ? 0.34 : 0.4)),
+    leaf2: css(mix(tone(dark ? 0.24 : 0.14), olive, dark ? 0.3 : 0.36)),
+    leafDark: css(mix(tone(dark ? 0.2 : 0.27), pine, dark ? 0.38 : 0.42)),
+    canopy: css(mix(tone(dark ? 0.15 : 0.34), pine, dark ? 0.32 : 0.42)),
+    bark: css(mix(tone(dark ? 0.26 : 0.32), mud, 0.3)),
+    meadowLive: css(mix(field, leaf, dark ? 0.24 : 0.25)),
+    farmlandLive: css(mix(field, mud, dark ? 0.2 : 0.17)),
+    forestLive: css(mix(mix(field, ink, dark ? 0.08 : 0.07), pine, dark ? 0.22 : 0.24)),
+    crops: [
+      css(mix(field, straw, dark ? 0.24 : 0.36)),
+      css(mix(field, olive, dark ? 0.24 : 0.28)),
+    ] as [string, string],
+    furrow: css(mix(mix(field, mud, dark ? 0.28 : 0.27), ink, 0.04)),
+    vine: css(mix(tone(dark ? 0.2 : 0.2), leaf, dark ? 0.42 : 0.5)),
+    hedge: css(mix(tone(dark ? 0.25 : 0.14), leaf, dark ? 0.4 : 0.48)),
+    hedgeSide: css(mix(tone(dark ? 0.16 : 0.26), pine, dark ? 0.36 : 0.46)),
+    wood: css(mix(mix(surface, mud, dark ? 0.55 : 0.6), ink, dark ? 0.1 : 0.08)),
+    plaster: css(mix(tone(dark ? 0.34 : 0.13), mud, dark ? 0.1 : 0.12)),
+    plasterSide: css(mix(tone(dark ? 0.25 : 0.22), mud, dark ? 0.12 : 0.14)),
+    rock: css(mix(tone(dark ? 0.32 : 0.16), mud, 0.14)),
+    rockSide: css(mix(tone(dark ? 0.22 : 0.26), mud, 0.16)),
+    bodies: [
+      { r: 150, g: 62, b: 54, a: 1 },
+      { r: 70, g: 104, b: 142, a: 1 },
+      { r: 150, g: 154, b: 158, a: 1 },
+      { r: 84, g: 116, b: 98, a: 1 },
+    ].map((c) => css(mix(c, surface, dark ? 0.24 : 0.22))) as [string, string, string, string],
+    glass: css(mix(tone(dark ? 0.12 : 0.62), water, dark ? 0.1 : 0.14)),
+    beam: css({ r: 255, g: 238, b: 190, a: 1 }),
+    sheep: css(dark ? tone(0.62) : mix(surface, mud, 0.09)),
+    hide: css(mix(mix(surface, mud, dark ? 0.7 : 0.75), ink, 0.08)),
+    hideDark: css(dark ? mix(surface, mud, 0.45) : mix(mud, ink, 0.5)),
+    sightPlate: css(mix(mud, dark ? surface : ink, dark ? 0.3 : 0.12)),
+    sightInk: css(dark ? tone(0.9) : surface),
   };
 }

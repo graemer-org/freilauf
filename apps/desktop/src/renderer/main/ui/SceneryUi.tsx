@@ -82,6 +82,8 @@ export function scenerySummaryText(stored: {
   if (s.signals > 0) parts.push(count(s.signals, 'traffic light'));
   if (s.forestM > 0) parts.push(`woods ${km(s.forestM)}`);
   if (s.waterM > 0) parts.push(`water ${km(s.waterM)}`);
+  if (s.trees > 0) parts.push(count(s.trees, 'tree'));
+  if (s.sights.length > 0) parts.push(count(s.sights.length, 'sight'));
   if (s.places.length > 0) parts.push(s.places.slice(0, 4).join(', '));
   parts.push(kb(stored.bytes));
   return parts.join(' · ');
@@ -198,6 +200,7 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
   if (entry.source !== 'imported') return null;
   const summary = stored?.summary ?? null;
   const partial = isPartial(status);
+  const addDetails = !job && !partial && (summary?.detailsMissing.length ?? 0) > 0;
   const state = job ? job.phase : !stored ? 'none' : partial ? 'partial' : 'ready';
   return (
     <div className="rt-scenery" data-testid="route-scenery" data-state={state}>
@@ -213,9 +216,9 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
       {!stored && !job && (
         <>
           <p className="hint">
-            Draw the buildings, woods, fields and water, junctions and town signs along this road in
-            the ride scene. Loaded once in the background, then kept on this device.{' '}
-            {SCENERY_PRIVACY_NOTE}
+            Draw the buildings, woods, fields and water, junctions and town signs, trees and sights
+            along this road in the ride scene. Loaded once in the background, then kept on this
+            device. {SCENERY_PRIVACY_NOTE}
           </p>
           <div className="button-row">
             <button
@@ -243,11 +246,27 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
               Loaded without junctions and traffic lights: “Load again” adds them.
             </p>
           )}
+          {addDetails && (
+            <p className="hint" data-testid="route-scenery-details-upgrade">
+              Loaded without single trees, sights, street furniture and the kind of road (which the
+              traffic needs): “Add details” loads only those.
+            </p>
+          )}
           <p className="hint" data-testid="route-scenery-attribution">
             Map data {OSM_ATTRIBUTION}
             {summary?.truncated ? ' · very dense: the buildings nearest the road are kept' : ''}
           </p>
           <div className="button-row">
+            {addDetails && (
+              <button
+                type="button"
+                className="btn btn-small"
+                data-testid="route-scenery-add-details"
+                onClick={() => actions.loadDetails(entry.id)}
+              >
+                Add details
+              </button>
+            )}
             {!job && (
               <button
                 type="button"

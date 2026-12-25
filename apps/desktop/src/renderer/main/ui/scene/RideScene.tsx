@@ -3,6 +3,7 @@ import type { App } from '../../appStore';
 import type { LiveState } from '../../../../shared/contract';
 import { isEditableTarget, useApp } from '../hooks';
 import { routeTrackOf, sceneScenery } from '../routesApi';
+import { lifeKey, lifeOf, type LifePlan, planLife } from './sceneLife';
 import { OSM_ATTRIBUTION } from '@freilauf/routes';
 import { unwrappedDistance } from './RoadScene';
 import { chalkRouteId } from '@freilauf/p2p';
@@ -289,6 +290,20 @@ function startScene(
     const routeM = track ? unwrappedDistance(track, s.live?.route ?? null) : null;
     routeOffset = routeM === null ? null : routeM - odometer.distanceM;
   };
+  // What of the details along the road is drawn, worked out once per route and settings.
+  let life = lifeOf(app.store.getState().settings?.scenery);
+  let plan: LifePlan | null = null;
+  let planOf: readonly unknown[] = [];
+  const planNow = (): LifePlan | null => {
+    const next = lifeOf(app.store.getState().settings?.scenery);
+    if (lifeKey(next) !== lifeKey(life)) life = next;
+    if (planOf[0] !== scenery || planOf[1] !== track || planOf[2] !== life) {
+      planOf = [scenery, track, life];
+      plan = scenery && track ? planLife(track, scenery, null, life) : null;
+      viewDirty = true;
+    }
+    return plan;
+  };
   const opened = sceneProbe();
   if (opened) opened.store = app.store;
   onLive(app.store.getState().live);
@@ -438,6 +453,9 @@ function startScene(
     frame.lateral = lat.pos;
     frame.lateralVel = lat.vel;
     frame.scenery = scenery && routeOffset !== null ? scenery : null;
+    frame.plan = frame.scenery ? planNow() : null;
+    frame.life = life;
+    frame.timeS = t / 1000;
     frame.routeM = routeOffset !== null ? frame.distanceM + routeOffset : 0;
     frame.powerUps = boost.update(frame.distanceM, t);
     // Chalk messages ahead on this road (ADR 0014): small marks on the road surface.
@@ -465,6 +483,7 @@ function startScene(
       lastDrawn.state !== state;
     if (changed) {
       const t0 = performance.now();
+      if (probe) view.probe = probe.boxes ??= [];
       view.draw(frame);
       if (probe) probe.frames = (probe.frames ?? 0) + 1;
       if (profileDirty) {

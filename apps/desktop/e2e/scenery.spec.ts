@@ -47,18 +47,29 @@ test('scenery: import with surroundings from a fake map server, ride, see buildi
     await main.getByTestId('route-import').setInputFiles(gpxFile);
     await expect(main.getByTestId('route-import-result')).toHaveAttribute('data-ok', 'true');
     const row = main.getByTestId('route-row').filter({ hasText: 'Isar valley test' });
-    await expect(row.getByTestId('route-scenery-badge')).toBeVisible({ timeout: 60_000 });
+    // Said once the surroundings can be used; the details follow before all is complete.
     await expect(
       main.getByTestId('notice-info').filter({ hasText: 'Surroundings of' }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(row.getByTestId('route-scenery-badge')).toBeVisible({ timeout: 60_000 });
 
     // What the map server saw: form-encoded queries with a generic User-Agent, nothing else.
     expect(server.requests.length).toBeGreaterThan(0);
     for (const r of server.requests) {
       expect(r.userAgent).toBe('Freilauf (open-source indoor cycling app)');
       expect(r.contentType).toMatch(/^application\/x-www-form-urlencoded/);
-      expect(decodeURIComponent(r.body.replace(/^data=/, ''))).toContain('way["building"]');
     }
+    // First the surroundings, then their details, layer by layer.
+    const asked = server.requests.map((r) => decodeURIComponent(r.body.replace(/^data=/, '')));
+    const layers = [
+      'way["building"]',
+      'way["natural"="tree_row"]',
+      'place_of_worship',
+      'guard_rail',
+    ];
+    const order = asked.map((q) => layers.findIndex((l) => q.includes(l)));
+    expect(order).toEqual([...order].sort());
+    expect(new Set(order)).toEqual(new Set([0, 1, 2, 3]));
     const fetched = server.requests.length;
 
     // Details: the summary with the attribution.

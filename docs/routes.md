@@ -186,8 +186,9 @@ that attribution in its bottom edge.
 The road view draws the houses at their real distance and side, in the scene's own flat style
 (light and dark), with less detail further away; the side view shows the houses and woods on
 the far side as background silhouettes. Out-and-back routes see each house twice, on the left
-one way and on the right the other. Why it works this way: [ADR 0011](adr/0011-osm-scenery.md)
-and [ADR 0019](adr/0019-robust-surroundings-import.md).
+one way and on the right the other. Why it works this way: [ADR 0011](adr/0011-osm-scenery.md),
+[ADR 0019](adr/0019-robust-surroundings-import.md) and
+[ADR 0020](adr/0020-details-along-the-road.md).
 
 ### Junctions, traffic lights and town signs
 
@@ -218,6 +219,37 @@ Routes → Turn off at junctions** (on) brings back the rounded bend. A turn tha
 a bend on a route loaded earlier may appear after **Load again**.
 
 Level crossings are always open. The side view does not show any of this.
+
+### Details along the road
+
+After the houses, woods and junctions the import goes on with three lighter rounds of questions to
+the map server, one after the other in the same queue. The surroundings can be used before they are
+done.
+
+- **Trees and landscape:** single trees and avenues, hedges, vineyards.
+- **Sights:** churches and chapels, castles and ruins, towers, viewpoints, windmills and watermills,
+  summits with their height, railway stations, and the names of lakes, rivers and streams, each on a
+  small brown plate. Only what has a name (windmills and viewpoints also without) and lies within
+  about 150 m of the road, at most one every 120 m; the more notable one stays.
+- **At the road:** benches, wayside crosses and shrines, bus stops, street lamps, fountains, guard
+  rails, and what kind of road it is.
+
+Two things are filled in where the map is silent: lamps along streets that are marked as lit, and
+guard rails on the outside of tight bends of a steep road outside towns.
+
+Some things are **made up** and only for the picture: now and then a car comes the other way, or
+stands at the kerb in a town; on cycle paths and paths, cyclists and walkers; cows, sheep and horses
+in meadows; birds. Cars come only where the map says that cars may drive, more often on a main road
+than in a side street, never on one-way roads, tracks, paths or cycle paths. They keep to the other
+lane, slow nobody down and are not sent to anybody. The same route has the same herds every time.
+
+**Settings → Routes** has a switch for each group (**Trees and landscape**, **Sights**, **Street
+furniture**, **Traffic**, **Animals**, all on) and **Amount of detail** (Sparse, Normal, Rich), which
+also limits how much is drawn at once. With **Trees and landscape** off the scene keeps its plain grey
+trees.
+
+Surroundings loaded by an older version have none of these details. They are not fetched unasked:
+**Add details** in the route's details loads just them.
 
 > **Status:** tested against made-up map data and a pretend server only. Loading from the real
 > public servers, the two fallback servers included, has not been tried from the development

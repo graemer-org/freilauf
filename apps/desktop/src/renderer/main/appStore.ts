@@ -1442,6 +1442,15 @@ export class App {
     return true;
   }
 
+  /** Adds the details that stored surroundings were loaded without (trees, sights, …). */
+  loadSceneryDetails(id: string): boolean {
+    const found = this.#routes.get(id);
+    const missing = this.#scenery.status(id).stored?.summary?.detailsMissing ?? [];
+    if (!found || found.entry.source !== 'imported' || missing.length === 0) return false;
+    this.#scenery.load(found.track, null, missing);
+    return true;
+  }
+
   cancelScenery(id: string): void {
     this.#scenery.cancel(id);
   }

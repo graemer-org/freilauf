@@ -13,12 +13,14 @@ import {
   forEachPointIn,
   forEachStretchIn,
   type GroundKind,
+  lowerBound,
   type SceneryBuilding,
   type SceneryJunction,
   type SceneryModel,
   type SceneryPlace,
   type SceneryRoadFeature,
   type SceneryStretch,
+  type SightKind,
   type WaterKind,
 } from '@freilauf/routes';
 import {
@@ -30,8 +32,9 @@ import {
   type Viewport,
   type WorldPoint,
 } from './roadMath';
+import { churchShape, churchTip } from './detailDraw';
 import { type OrderedBox, orderBoxes, sightSpan } from './roadOrder';
-import type { RoadShape, Turn } from './roadTurns';
+import { insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
 
 /** Junctions, lights and signs are drawn up to this far ahead (m). */
 export const ROADSIDE_FAR_M = 420;
@@ -63,7 +66,7 @@ const TURN_REACH_M = 45;
 export type Lod = 0 | 1 | 2;
 
 export interface PlacedBuilding extends OrderedBox {
-  b: SceneryBuilding;
+  b: SceneryBuilding & { sight?: SightKind };
   /** Unwrapped route distances of the near and far wall (clipped to what is ahead). */
   a0: number;
   a1: number;
@@ -142,6 +145,33 @@ export function placeArms(j: SceneryJunction, atM: number): PlacedArm[] {
       major: j.major,
     };
   });
+}
+
+/** Whether a side road, or a road of a junction the route turns at, runs there. */
+export function roadUnder(
+  arms: readonly PlacedArm[],
+  shape: RoadShape | null,
+  atM: number,
+  lat: number,
+  marginM: number,
+): boolean {
+  const away = Math.abs(lat);
+  for (let i = lowerBound(arms, atM - 160, (a) => a.atM); i < arms.length; i++) {
+    const a = arms[i]!;
+    if (a.atM > atM + 160) break;
+    if (
+      a.side > 0 === lat > 0 &&
+      away <= a.reachM &&
+      Math.abs(atM - a.atM - a.slope * away) < a.halfM + marginM
+    )
+      return true;
+  }
+  for (const t of shape?.turns ?? []) {
+    if (atM < t.atM - 120 || atM > t.atM + 120) continue;
+    if (onJunction(t, atM, lat, marginM)) return true;
+    if (away > insideReach(t, atM, lat > 0 ? 1 : -1)) return true;
+  }
+  return false;
 }
 
 /** The part of a convex polygon (pairs of route distance, lateral) with from ≤ distance ≤ to. */
@@ -238,6 +268,13 @@ export class SceneryFrame {
       at = Math.max(at, g1);
     }
     if (at < to) fn(at, to);
+  }
+
+  /** Whether water passes under the road there (with a margin). */
+  onWater(s: number, side: 1 | -1, marginM: number): boolean {
+    return this.water.some(
+      (w) => w.s.side === side && s > w.from - marginM && s < w.to + marginM && w.s.nearM === 0,
+    );
   }
 
   missingAt(s: number): boolean {
@@ -455,9 +492,11 @@ export function roofOf(b: SceneryBuilding): number {
     case 'farm':
     case 'other':
       return Math.min(b.depthM * 0.42, 5.5);
-    case 'church':
-      return Math.min(b.depthM * 0.6, 9);
     default:
       return 0;
   }
 }
+
+/** Up to where a building hides what is behind it across its whole width (m). */
+export const solidHeight = (b: SceneryBuilding): number =>
+  b.kind === 'church' ? churchShape(b.lengthM, b.depthM, churchTip(b)).nave : b.heightM;

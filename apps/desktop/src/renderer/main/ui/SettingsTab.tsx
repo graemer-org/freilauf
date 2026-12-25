@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { OVERPASS_FALLBACK_URLS, serverHost } from '@freilauf/routes';
-import type { OverlayTile, StatId } from '../../../shared/contract';
+import type { OverlayTile, SceneryDensity, StatId } from '../../../shared/contract';
 import {
   ALL_STATS,
   DEFAULT_OVERPASS_URL,
@@ -9,7 +9,7 @@ import {
 import { isOverpassUrl, isWeatherArchiveUrl } from '../../../main/settings';
 import { BoardSettings } from './BoardUi';
 import { RiderEnergyFields } from './EnergyUi';
-import { NumberField, RangeField, TextField, Toggle } from './fields';
+import { NumberField, RangeField, SelectField, TextField, Toggle } from './fields';
 import { PowerUpSettings } from './PowerUpSettings';
 import { RideSettings } from './RideSettings';
 import { SoundSettings } from './SoundSettings';
@@ -443,6 +443,41 @@ export function OverlaySettings() {
   );
 }
 
+/** What is drawn of the details along a route, group by group (docs/rendering.md). */
+const DETAIL_GROUPS = [
+  {
+    id: 'trees',
+    label: 'Trees and landscape',
+    hint: 'Single trees and avenues, hedges, vineyards and the rows in the fields, in colour. Off: the plain roadside trees.',
+  },
+  {
+    id: 'sights',
+    label: 'Sights',
+    hint: 'Churches, castles, towers, mills, summits, stations, and the names of rivers and lakes on small plates.',
+  },
+  {
+    id: 'street',
+    label: 'Street furniture',
+    hint: 'Benches, wayside crosses, bus stops, street lamps, fountains and guard rails.',
+  },
+  {
+    id: 'traffic',
+    label: 'Traffic',
+    hint: 'Now and then a car comes the other way or stands at the kerb, only on roads open to cars; on cycle paths, other people. Made up: it never gets in your way or slows you down.',
+  },
+  {
+    id: 'animals',
+    label: 'Animals',
+    hint: 'Cows, sheep and horses in the meadows, sometimes birds in the sky. Made up as well.',
+  },
+] as const;
+
+const DENSITIES: { id: SceneryDensity; label: string }[] = [
+  { id: 'low', label: 'Sparse' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'high', label: 'Rich' },
+];
+
 /** Surroundings from OpenStreetMap along routes (docs/routes.md). */
 function ScenerySettings() {
   const app = useApp();
@@ -470,6 +505,24 @@ function ScenerySettings() {
         checked={scenery.turns}
         hint="In the road view, ride up to a junction, see the roads that meet there and turn into yours. Off: a turn looks like a bend. Distance, speed and gradient are the same either way."
         onChange={(turns) => void app.updateSettings({ scenery: { turns } })}
+      />
+      {DETAIL_GROUPS.map((g) => (
+        <Toggle
+          key={g.id}
+          label={g.label}
+          testId={`settings-scenery-${g.id}`}
+          checked={scenery[g.id]}
+          hint={g.hint}
+          onChange={(on) => void app.updateSettings({ scenery: { [g.id]: on } })}
+        />
+      ))}
+      <SelectField
+        label="Amount of detail"
+        testId="settings-scenery-density"
+        value={scenery.density}
+        options={DENSITIES}
+        hint="How many trees, sights, cars and animals are drawn at most. Choose Sparse if the road view does not run smoothly."
+        onChange={(density) => void app.updateSettings({ scenery: { density } })}
       />
       <TextField
         label="Map server for surroundings"

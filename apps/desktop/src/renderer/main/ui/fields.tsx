@@ -271,3 +271,44 @@ export function RangeField(props: {
     </div>
   );
 }
+
+/** One of a few choices. */
+export function SelectField<T extends string>({
+  label,
+  value,
+  options,
+  hint,
+  testId,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { id: T; label: string }[];
+  hint?: string;
+  testId?: string;
+  onChange: (v: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <div className="field-text">
+        <label htmlFor={id}>{label}</label>
+        {hint && <span className="field-hint">{hint}</span>}
+      </div>
+      <div className="field-control">
+        <select
+          id={id}
+          data-testid={testId}
+          value={value}
+          onChange={(e) => onChange(e.currentTarget.value as T)}
+        >
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}

@@ -302,7 +302,19 @@ export interface ScenerySettings {
   greenWave: boolean;
   /** The road view turns off at junctions as they are (off: a turn looks like a bend). */
   turns: boolean;
+  /** What the ride scenes draw of the details along a route (docs/rendering.md), by group. */
+  trees: boolean;
+  sights: boolean;
+  street: boolean;
+  /** Cars, and people on cycle paths: made up, for the picture only. */
+  traffic: boolean;
+  animals: boolean;
+  /** How much of all that at most. */
+  density: SceneryDensity;
 }
+
+export const SCENERY_DENSITIES = ['low', 'normal', 'high'] as const;
+export type SceneryDensity = (typeof SCENERY_DENSITIES)[number];
 
 export const DEFAULT_OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 
@@ -427,6 +439,12 @@ export const DEFAULT_SETTINGS: Settings = {
     useFallbackServers: true,
     greenWave: true,
     turns: true,
+    trees: true,
+    sights: true,
+    street: true,
+    traffic: true,
+    animals: true,
+    density: 'normal',
   },
   weather: { archiveUrl: DEFAULT_WEATHER_ARCHIVE_URL, rideWithWind: {} },
   episode: DEFAULT_EPISODE,

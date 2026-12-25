@@ -19,6 +19,9 @@ const road = (lon0: number, km = 1) =>
     hasElevation: true,
   });
 
+/** Only the first layer: how the queue behaves does not depend on what it asks for. */
+const ONE = ['surroundings'] as const;
+
 const EMPTY = '{"elements":[]}';
 const ok = (text = EMPTY): OverpassReply => ({ status: 200, text, retryAfterS: null });
 const status = (n: number, retryAfterS: number | null = null): OverpassReply => ({
@@ -113,9 +116,9 @@ describe('SceneryService: the background import queue', () => {
     const [a, b] = [road(9, 7), road(10, 7)];
     const t = setup([a, b], () => new Promise((r) => setTimeout(() => r(ok()), 400)));
     await t.service.init();
-    t.service.load(a);
-    t.service.load(b);
-    t.service.load(a); // already queued: ignored
+    t.service.load(a, null, ONE);
+    t.service.load(b, null, ONE);
+    t.service.load(a, null, ONE); // already queued: ignored
     await run(100);
     expect(t.job(a)).toMatchObject({ phase: 'loading', done: 0, total: 3 });
     expect(t.job(b)).toMatchObject({ phase: 'queued' });
@@ -140,7 +143,7 @@ describe('SceneryService: the background import queue', () => {
     let free = false;
     const t = setup([a], () => (free ? ok() : status(504)));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(1000);
     expect(t.job(a)).toMatchObject({ phase: 'waiting', reason: 'HTTP 504' });
     expect(t.job(a)!.retryAt! - Date.now()).toBe(4000); // 5 s, one of them gone
@@ -163,7 +166,7 @@ describe('SceneryService: the background import queue', () => {
     const t = setup([a], (_q, _s, n) => (n === 1 ? status(429, 90) : n === 2 ? status(429) : ok()));
     t.setStatusPage('Slot available after: 2026-11-26T00:05:00Z, in 200 seconds.\n');
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(10 * MIN);
     expect(t.seen.at.slice(1).map((x, i) => x - t.seen.at[i]!)).toEqual([90_000, 200_000]);
     expect(t.job(a)).toBeNull();
@@ -175,7 +178,7 @@ describe('SceneryService: the background import queue', () => {
       servers: () => ['https://a.example/api', 'https://b.example/api'],
     });
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(1500);
     expect(t.history.some((h) => h[a.id]?.job?.server === 'b.example')).toBe(true);
     await run(20_000);
@@ -188,7 +191,7 @@ describe('SceneryService: the background import queue', () => {
     const heavy = JSON.stringify({ elements: [], remark: 'runtime error: Query timed out in q' });
     const t = setup([a], (_q, _s, n) => ok(n === 1 ? heavy : EMPTY));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(1500);
     expect(t.job(a)!.total).toBe(2);
     await run(10_000);
@@ -201,7 +204,7 @@ describe('SceneryService: the background import queue', () => {
     const on = disk();
     const t = setup([a], (_q, _s, n) => (n <= 2 ? ok() : new Promise(() => undefined)), on);
     await t.service.init();
-    t.service.load(a, { junctions: false, townSigns: true });
+    t.service.load(a, { junctions: false, townSigns: true }, ONE);
     await run(5000);
     expect(t.job(a)).toMatchObject({ phase: 'loading', done: 2, total: 4 });
     // Usable with what is there.
@@ -245,8 +248,8 @@ describe('SceneryService: the background import queue', () => {
     const [a, b] = [road(9, 10), road(10)];
     const t = setup([a, b], () => ok());
     await t.service.init();
-    t.service.load(a);
-    t.service.load(b);
+    t.service.load(a, null, ONE);
+    t.service.load(b, null, ONE);
     await run(1100);
     t.service.pause(a.id);
     await run(5000);
@@ -269,7 +272,7 @@ describe('SceneryService: the background import queue', () => {
     const a = road(9, 10);
     const t = setup([a], (_q, _s, n) => (n === 2 ? new Promise(() => undefined) : ok()));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(3000);
     t.service.cancel(a.id);
     expect(t.job(a)).toBeNull();
@@ -278,7 +281,7 @@ describe('SceneryService: the background import queue', () => {
     expect(t.service.status(a.id).stored!.summary!.missingM).toBeGreaterThan(0);
     await run(MIN);
     expect(t.seen.at).toHaveLength(2);
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(20_000);
     expect(t.seen.at).toHaveLength(5); // three more sections of four
     expect(t.service.status(a.id).stored!.summary!.missingM).toBe(0);
@@ -288,7 +291,7 @@ describe('SceneryService: the background import queue', () => {
     const a = road(9);
     const t = setup([a], () => new Promise(() => undefined));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(100);
     t.service.cancel(a.id);
     await run(100);
@@ -301,7 +304,7 @@ describe('SceneryService: the background import queue', () => {
     let bad = true;
     const t = setup([a, b], () => (bad ? status(400) : ok()));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(100);
     expect(t.job(a)).toMatchObject({ phase: 'failed' });
     expect(t.notices).toEqual([
@@ -310,7 +313,7 @@ describe('SceneryService: the background import queue', () => {
     await run(60 * MIN);
     expect(t.seen.at).toHaveLength(1);
     bad = false;
-    t.service.load(b); // the next one still gets its chance
+    t.service.load(b, null, ONE); // the next one still gets its chance
     await run(5000);
     expect(t.job(b)).toBeNull();
     t.service.resume(a.id);
@@ -323,7 +326,7 @@ describe('SceneryService: the background import queue', () => {
     let hang = false;
     const t = setup([a], () => (hang ? new Promise(() => undefined) : ok()));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(100);
     hang = true;
     await run(2000);
@@ -347,10 +350,10 @@ describe('SceneryService: the background import queue', () => {
     const a = road(9, 10);
     const t = setup([a], (_q, _s, n) => (n > 6 ? new Promise(() => undefined) : ok()));
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(20_000);
     const { rev } = t.service.status(a.id).stored!;
-    t.service.load(a); // "Load again"
+    t.service.load(a, null, ONE); // "Load again"
     await run(20_000);
     expect(t.job(a)).toMatchObject({ done: 2, total: 4 });
     expect(t.service.status(a.id).stored).toMatchObject({ rev, summary: { missingM: 0 } });
@@ -369,12 +372,88 @@ describe('SceneryService: the background import queue', () => {
       servers: () => [url],
     });
     await t.service.init();
-    t.service.load(a);
+    t.service.load(a, null, ONE);
     await run(5000);
     expect(t.job(a)!.phase).toBe('waiting');
     url = 'https://mine.example/api';
     t.service.serversChanged();
     await run(100);
     expect(t.job(a)).toBeNull();
+  });
+
+  /** What a query is about. */
+  const about = (q: string): string =>
+    q.includes('"building"')
+      ? 'surroundings'
+      : q.includes('"tree_row"')
+        ? 'nature'
+        : q.includes('place_of_worship')
+          ? 'sights'
+          : 'street';
+
+  it('loads the details after the surroundings, which can be used before', async () => {
+    const a = road(9);
+    const asked: string[] = [];
+    const t = setup([a], (q) => {
+      asked.push(about(q));
+      return new Promise((r) => setTimeout(() => r(ok()), 400));
+    });
+    await t.service.init();
+    t.service.load(a);
+    await run(100);
+    expect(t.job(a)).toMatchObject({ done: 0, total: 4 });
+    await run(1500);
+    expect(asked).toEqual(['surroundings', 'nature']);
+    expect(t.job(a)).toMatchObject({ done: 1, total: 4 });
+    expect(t.service.status(a.id).stored).not.toBeNull();
+    expect(t.notices).toHaveLength(1);
+    await run(20_000);
+    expect(asked).toEqual(['surroundings', 'nature', 'sights', 'street']);
+    expect(t.job(a)).toBeNull();
+    expect(t.notices).toHaveLength(1);
+    expect(t.on.parts.size).toBe(0);
+    expect(t.service.status(a.id).stored!.summary!.detailsMissing).toEqual([]);
+  });
+
+  it('adds only the details to surroundings loaded without, also after a restart', async () => {
+    const a = road(9);
+    const asked: string[] = [];
+    const first = setup([a], () => ok());
+    await first.service.init();
+    first.service.load(a, null, ONE);
+    await run(20_000);
+    const missing = first.service.status(a.id).stored!.summary!.detailsMissing;
+    expect(missing).toEqual(['nature', 'sights', 'street']);
+    const reply: Reply = (q) => {
+      asked.push(about(q));
+      return ok();
+    };
+    const second = setup([a], reply, first.on);
+    await second.service.init();
+    second.service.load(a, null, missing);
+    await run(1000);
+    second.service.dispose();
+    const third = setup([a], reply, first.on);
+    await third.service.init();
+    await run(20_000);
+    expect(asked).toEqual(['nature', 'sights', 'street']);
+    expect(third.service.status(a.id).stored!.summary!.detailsMissing).toEqual([]);
+    expect(third.notices).toEqual([`Details along “${a.name}” loaded.`]);
+  });
+
+  it('completes a queue kept from a version without details', async () => {
+    const a = road(9);
+    const on = disk();
+    on.storage.setItem(
+      SCENERY_JOBS_KEY,
+      JSON.stringify([
+        { routeId: a.id, layer: 'surroundings', features: null, state: 'active', reason: null },
+      ]),
+    );
+    const t = setup([a], () => ok(), on);
+    await t.service.init();
+    await run(20_000);
+    expect(t.seen.at).toHaveLength(4);
+    expect(t.service.status(a.id).stored!.summary!.detailsMissing).toEqual([]);
   });
 });

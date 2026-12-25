@@ -104,6 +104,12 @@ describe('scenery settings', () => {
       useFallbackServers: true,
       greenWave: true,
       turns: true,
+      trees: true,
+      sights: true,
+      street: true,
+      traffic: true,
+      animals: true,
+      density: 'normal',
     });
     expect(DEFAULT_OVERPASS_URL).toBe(ROUTES_DEFAULT);
     expect(sanitizeSettings({}).scenery).toEqual(DEFAULT_SETTINGS.scenery);
@@ -125,6 +131,9 @@ describe('scenery settings', () => {
           overpassUrl: 'http://evil.example',
           greenWave: false,
           turns: false,
+          trees: false,
+          animals: false,
+          density: 'crowded',
         },
       },
       DEFAULT_SETTINGS,
@@ -136,7 +145,15 @@ describe('scenery settings', () => {
       useFallbackServers: true,
       greenWave: false,
       turns: false,
+      trees: false,
+      sights: true,
+      street: true,
+      traffic: true,
+      animals: false,
+      density: 'normal',
     });
+    expect(problems.join(' ')).toMatch(/scenery.density/);
+    expect(sanitizeSettings({ scenery: { density: 'low' } }).scenery.density).toBe('low');
     expect(problems.join(' ')).toMatch(/scenery.overpassUrl/);
     expect(sanitizeSettings({ scenery: { overpassUrl: '' } }).scenery.overpassUrl).toBe(
       DEFAULT_OVERPASS_URL,
