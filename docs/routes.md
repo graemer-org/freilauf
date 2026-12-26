@@ -194,14 +194,24 @@ one way and on the right the other. Why it works this way: [ADR 0011](adr/0011-o
 
 Two options below **Load surroundings from OpenStreetMap**, both on: **Junctions and traffic
 lights**, and **Town signs**. A route whose surroundings were loaded by an older version shows
-none until you choose **Load again** in its details.
+none until you choose **Load again** in its details. One that has them from before the rules
+below shows fewer lights than it did, but not yet the right ones, and straight side roads. **Update
+junctions** in its details loads the junctions and houses again; trees, sights and the other details
+stay. The app does not do this by itself.
 
 - **Junctions:** the side roads leave the road at their real place, side and angle, through
-  roads wider than streets, with the road's name or number on a small plate. Tracks, driveways,
+  roads wider than streets, with the road's name or number on a small plate. They follow their
+  real course, bends included, for up to 90 m, and end where the real road ends. No house, hedge or
+  tree stands on them: a house in the way is moved a few metres, made smaller or, if nothing else
+  helps, left out. Tracks, driveways,
   cycle paths and footpaths are left out, and so are roads that only pass over or under yours.
   In a dense street grid the smaller junctions are thinned out.
-- **On the road:** traffic lights with a stop line, zebra crossings, rails with the crossed
-  boards, a roundabout sign.
+- **Traffic lights** stand where you would meet one on this road: one per intersection, however
+  many the map has there, and at least 110 m apart. Lights of a road beside yours, for example next
+  to a cycle path, and lights on a bridge above do not count; a signalled road that your cycle path
+  crosses does. A push-button light for pedestrians between two junctions is drawn as a crossing.
+- **On the road:** a stop line at the lights, zebra crossings, rails with the crossed boards, a
+  roundabout sign.
 - **Town signs:** a yellow sign with the name where the road enters a place, and the same name
   struck through where it leaves. They stand at the mapped town limit where there is one,
   otherwise at the edge of the built-up area, which is an estimate.

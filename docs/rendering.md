@@ -47,6 +47,21 @@ edge, street furniture, marker post, parked car, animal, tree.
 One that finds no free place is left out (never a light). Trees and posts also keep off junctions
 and side roads (`treeFits`, `onJunction`), and trees off houses.
 
+## Side roads
+
+A side road is a `PlacedArm` in the frame of the ridden road: a straight mouth and, when it bends,
+the rest of its course (`bent`). The roads of a junction the route turns at, and of a roundabout, are
+`PlanArm`s with a `course`; `armPoint` finds the points along it. `onArm` and `onPlan` say whether a
+place lies on one, and everything that stands beside the road asks them (`roadUnder`).
+
+**Houses give way** (`clearRoads.ts`). They are stored as boxes in the frame of the ridden road, larger
+than the house when it stands askew, and moved back when mapped at the very edge of the road, so one
+can end up on a side road. `clearSideRoads` checks the whole footprint with 1 m to spare. A house in
+the way moves by up to 12 m along the road or 9 m outwards, shrinks to 60 % at most, or goes. This
+happens in `planLife`, so it also helps surroundings stored by older versions. `clearRoads.test.ts`
+checks it for all houses of two made-up towns. The boxes on the screen that `rendering.spec.ts` sees
+cannot tell a house on a road from one in front of it.
+
 ## Faces, names and the rider
 
 - Lights, plates and names are **faces**. Far away they are drawn larger than they are, to be
