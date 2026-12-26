@@ -296,12 +296,14 @@ export const SCENE_GROUP_RANGE_M = 100;
 /**
  * Screen offset (as a fraction of the half-width available ahead or
  * behind) for a rider `gapM` ahead (+) or behind (−). The scene shows only a
- * few metres of road, so gaps are compressed: close riders are spread out,
- * 100 m sits near the edge, and the order is always preserved.
+ * few metres of road, so gaps are compressed, by their logarithm: the first metre is almost true
+ * to scale, so that nobody close by hides behind the own rider, 100 m is at the edge, and the
+ * order is always preserved.
  */
 export function groupOffset(gapM: number): number {
   if (!Number.isFinite(gapM)) return 0;
-  return Math.sign(gapM) * (1 - Math.exp(-Math.abs(gapM) / 30));
+  const far = Math.log1p(Math.min(Math.abs(gapM), SCENE_GROUP_RANGE_M) / 0.7);
+  return (Math.sign(gapM) * far) / Math.log1p(SCENE_GROUP_RANGE_M / 0.7);
 }
 
 export interface PlacedRider {
@@ -319,6 +321,65 @@ export interface PlacedRider {
   fx?: RiderFx;
   /** The ghost rider (docs/ghost.md): drawn translucent. */
   ghost?: boolean;
+}
+
+/** From this gap on (m) a rider leaves the picture of the side view, until the range is over. */
+const RIDE_OUT_FROM_M = 80;
+
+/**
+ * Side view: pixels right of the own rider. `roomPx` is there up to the last place where a whole
+ * rider is seen, `outPx` more takes them out of the picture: nobody pops up or fades.
+ */
+export function sideOffsetPx(
+  o: Pick<PlacedRider, 'gapM' | 'offset'>,
+  roomPx: number,
+  outPx: number,
+): number {
+  const far = clamp(
+    (Math.abs(o.gapM) - RIDE_OUT_FROM_M) / (SCENE_GROUP_RANGE_M - RIDE_OUT_FROM_M),
+    0,
+    1,
+  );
+  return o.offset * roomPx + Math.sign(o.gapM) * far * far * outPx;
+}
+
+export interface NameBox {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * Where the names over the heads go, the first ones first: centred at `x` with the lower edge at
+ * `y`, or up to four lines higher where a head or another name is; one with no room is left out.
+ */
+export function placeNames(
+  names: readonly { x: number; y: number; w: number }[],
+  heads: readonly NameBox[],
+  line: number,
+  width: number,
+): { i: number; x: number; y: number }[] {
+  const out: { i: number; x: number; y: number }[] = [];
+  const taken: NameBox[] = [...heads];
+  names.forEach((n, i) => {
+    if (n.x < 0 || n.x > width) return;
+    const half = n.w / 2 + 3;
+    const x = clamp(n.x, half, Math.max(half, width - half));
+    for (let row = 0; row < 5; row++) {
+      const y = n.y - row * line;
+      const box = { x0: x - half, x1: x + half, y0: y - line, y1: y };
+      if (box.y0 < 0) return;
+      const hit = taken.some(
+        (t) => t.x0 < box.x1 && t.x1 > box.x0 && t.y0 < box.y1 && t.y1 > box.y0,
+      );
+      if (hit) continue;
+      taken.push(box);
+      out.push({ i, x, y });
+      return;
+    }
+  });
+  return out;
 }
 
 /**

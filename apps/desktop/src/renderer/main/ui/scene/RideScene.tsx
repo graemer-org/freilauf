@@ -10,6 +10,7 @@ import { chalkRouteId } from '@freilauf/p2p';
 import { chalkInView } from '../../../core/chalk';
 import { buildPalette } from './palette';
 import { sceneNow, sceneProbe } from './sceneProbe';
+import { friendKits } from './friendKit';
 import { climbsInView, GroupSceneState, groupKey } from './groupScene';
 import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
@@ -271,6 +272,7 @@ function startScene(
     boost.setLive(next.powerUps, odometer.distanceM, sceneNow());
     history.add(next.ride.distanceM, next.ride.gradePercent);
     const riders = next.group?.riders;
+    friendKits.update((riders ?? []).map((r) => r.peerId));
     if (riders !== prevGroup)
       group = riders && riders.length > 0 ? placeRiders(riders) : EMPTY_RIDERS;
     placed = withGhost(group, placeGhost(next.ghost));

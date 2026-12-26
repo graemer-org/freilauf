@@ -9,6 +9,7 @@ import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
+import { friendKits } from './friendKit';
 import { GroupSceneState, groupKey, swingOutM } from './groupScene';
 import { EventSceneState, eventKey, eventLight, swerveM } from './eventScene';
 import { type LifeOptions, lifeKey, lifeOf } from './sceneLife';
@@ -258,6 +259,7 @@ function startRoadScene(
     event.setLive(next.events, target ?? 0, targetAt, next.ride.state === 'riding');
     passing.setLive(next.passing?.active, next.ride.speedMps, targetAt);
     const riders = next.group?.riders ?? [];
+    friendKits.update(riders.map((r) => r.peerId));
     const prev = new Map(others.map((o) => [o.id, o.crank]));
     others = riders
       .filter((r) => Number.isFinite(r.gapM) && r.gapM > 0)

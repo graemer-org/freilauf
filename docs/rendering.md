@@ -110,6 +110,19 @@ shapes:
 
 In the side view there is only the card, at the top right.
 
+## Friends in a group ride
+
+- Everyone is **opaque**, with a muted jersey of their own (`friendKit.ts`): by their id, the same in both
+  views and for the whole ride, and no two alike among up to six friends. Two computers may show the same
+  friend in different colours. Helmet as the jersey, skin and bikes neutral.
+- Whoever's signal is lost has no colour: grey, but not see-through. **Only the ghost can be seen through**
+  (and the imaginary wheel ahead of the _Slipstream_ power-up).
+- In the side view they are on the far lane, and the own rider is drawn after them. The first metre is almost
+  true to scale, then gaps are pulled together (`groupOffset`). Between 80 and 100 m they ride out of the
+  picture (`sideOffsetPx`).
+- Their names go over the heads, the nearest rider's first, and higher where a head or another name is
+  (`placeNames`). One with no room is left out.
+
 ## Simulated groups
 
 The riders of a [simulated group](drafting.md) stand like all others (`passingGroup` in
