@@ -1375,7 +1375,11 @@ export class SceneRenderer {
     if (c.hit === 'puddle') drawMudSpatter(ctx, p, x, y, k);
     if (c.hit === 'hornets')
       drawSwarm(ctx, p, x + 0.1 * k, y - 0.8 * k, 0.6 * k, pu.timeS, reduced);
-    if (c.cape) drawCape(ctx, p, x, y, 1.2 * k, 1.08 * k);
+    if (c.cape) {
+      drawCape(ctx, p, x, y, 1.2 * k, 1.08 * k);
+      const [rx, ry] = [1.2 * k, 1.08 * k];
+      this.note('cape', 'rider', 'own', { x0: x - rx, x1: x + rx, y0: y - ry, y1: y + ry });
+    }
     if (c.protection >= 0) drawProtection(ctx, p, x, y, 1.25 * k, 1.12 * k, c.protection);
     // The rear wheel (the bike faces right): where the flat is, and the mini tool works.
     const wx = this.riderX - 0.5 * k;
@@ -1577,6 +1581,7 @@ export class SceneRenderer {
       );
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.groupHeads.push(this.headBox(this.ghostPose, this.tmp.x, this.tmp.y, scale, slope));
+      this.noteParts('group', g.kind, this.ghostPose, this.tmp.x, this.tmp.y, scale, slope);
       const headY = this.tmp.y - 1.62 * this.px * scale;
       this.note('standing', 'group', g.kind, {
         x0: x - 0.8 * this.px,
@@ -1610,6 +1615,40 @@ export class SceneRenderer {
     const hy = y - (head.y * Math.cos(t) + head.x * Math.sin(t)) * k;
     const r = BODY.headRadius * 1.4 * k;
     return { x0: hx - r, x1: hx + r, y0: hy - r, y1: hy + r };
+  }
+
+  /** For the tests: the parts of an opaque rider with `pose` at (x, y), closer than one box. */
+  private noteParts(
+    kind: string,
+    id: string,
+    pose: Pose,
+    x: number,
+    y: number,
+    scale: number,
+    slope: number,
+  ): void {
+    if (!this.probe) return;
+    const k = this.px * scale;
+    const t = Math.atan(slope);
+    const at = (p: { x: number; y: number }): [number, number] => [
+      x + (p.x * Math.cos(t) - p.y * Math.sin(t)) * k,
+      y - (p.y * Math.cos(t) + p.x * Math.sin(t)) * k,
+    ];
+    const box = (points: [number, number][], r: number) => ({
+      x0: Math.min(...points.map((p) => p[0])) - r * k,
+      x1: Math.max(...points.map((p) => p[0])) + r * k,
+      y0: Math.min(...points.map((p) => p[1])) - r * k,
+      y1: Math.max(...points.map((p) => p[1])) + r * k,
+    });
+    this.note('part', kind, `${id} head`, this.headBox(pose, x, y, scale, slope));
+    this.note('part', kind, `${id} rear wheel`, box([at(BIKE.rear)], BIKE.wheelRadius));
+    this.note('part', kind, `${id} front wheel`, box([at(BIKE.front)], BIKE.wheelRadius));
+    this.note(
+      'part',
+      kind,
+      `${id} body`,
+      box([at(pose.hip), at(pose.shoulder), at(pose.hand), ...pose.pedal.map(at)], 0.06),
+    );
   }
 
   /**
@@ -1682,6 +1721,7 @@ export class SceneRenderer {
         o.ghost ? 0.38 : 1,
       );
       this.note('head', kind, o.id, head);
+      if (!o.ghost) this.noteParts(kind, o.id, this.ghostPose, footX, footY, scale, slope);
       names.push({ x: (head.x0 + head.x1) / 2, y: head.y0 - 3, text: o.name });
     }
     // Names above the heads, the nearest rider's first, clear of all heads and of each other.

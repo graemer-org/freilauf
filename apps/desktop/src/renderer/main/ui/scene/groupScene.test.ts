@@ -1,7 +1,8 @@
+import { SLOPE_PLAY } from '../scenePlace';
 import { describe, expect, it } from 'vitest';
 import type { PassingGroupLive } from '../../../../shared/drafting';
 import {
-  climbsInView,
+  NearState,
   drawnSideM,
   GroupSceneState,
   groupLabel,
@@ -86,12 +87,37 @@ describe('side view: in and out of the picture', () => {
     expect(rideOutM(5, 0, 3)).toBe(6);
     expect(rideOutM(-5, 0, 3)).toBe(-6);
   });
-  it('the card changes its place on a climb, and does not flicker between the two', () => {
-    expect(climbsInView(0, false)).toBe(false);
-    expect(climbsInView(1.3, false)).toBe(true);
-    expect(climbsInView(1, true)).toBe(true);
-    expect(climbsInView(1, false)).toBe(false);
-    expect(climbsInView(-6, true)).toBe(false);
+});
+
+describe('side view: what the cards keep clear of', () => {
+  const friend = (gapM: number, over = {}) => ({ gapM, onRoad: true, ...over });
+  it('names the sides where others ride, for a while after they left them; not for the ghost', () => {
+    const n = new NearState();
+    n.update(0, [friend(5, { ghost: true }), friend(200, { onRoad: false })], null, 0, true);
+    expect(n.near).toBe('');
+    n.update(0, [friend(5)], null, 1000, true);
+    expect(n.near).toBe('ahead');
+    n.update(0, [friend(-5)], null, 2000, true);
+    expect(n.near).toBe('ahead behind');
+    n.update(0, [friend(-5)], null, 7000, true);
+    expect(n.near).toBe('behind');
+    n.update(0, [], null, 7000, false);
+    expect(n.near).toBe('');
+  });
+  it('follows the slope in steps, never further off than the places allow, without flicker', () => {
+    const n = new NearState();
+    const steps = new Set<number>();
+    for (let s = -0.38; s <= 0.38; s += 0.001) {
+      n.update(s, [], null, 0, true);
+      expect(Math.abs(n.slope - s)).toBeLessThanOrEqual(SLOPE_PLAY);
+      steps.add(n.slope);
+    }
+    expect(steps.size).toBeLessThan(22);
+    n.update(0.022, [], null, 0, true);
+    const was = n.slope;
+    n.update(0.018, [], null, 0, true);
+    n.update(0.022, [], null, 0, true);
+    expect(n.slope).toBe(was);
   });
 });
 

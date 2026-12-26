@@ -76,26 +76,27 @@ cannot tell a house on a road from one in front of it.
 ## Cards and chips over the scene
 
 No card or chip lies on another, on the own rider (wherever they steer) or on the gradient, at any size
-of window. No card knows of the others: `SceneCards.tsx` measures those that are there, `scenePlace.ts`
+of window. In the road view none is in the middle over the road ahead: only one low row at the very top
+is. In the side view none is on another rider or on the rain cape. No card knows of the others: `SceneCards.tsx` measures those that are there, `scenePlace.ts`
 (pure geometry) says where they go, and `main.css` only has their looks and shorter forms
 (`data-form`).
 
 They are placed in this order. Each takes the first spot that is free, or the nearest place in it beside
 what is in the way:
 
-| Card                     | Road view                                  | Side view                                      | Shorter form                       |
-| ------------------------ | ------------------------------------------ | ---------------------------------------------- | ---------------------------------- |
-| View switch              | bottom left; Rumble: top left              | same                                           | smaller                            |
-| Notice of the map        | bottom, left of the middle, or bottom left | bottom, left of the middle, or by the switch   | none                               |
-| Rumble slots             | bottom corners                             | same                                           | smaller, name only, icon only      |
-| Ghost                    | top right, the gradient under it           | top right                                      | the gap in one line                |
-| Power-up and challenge   | bottom left, over the switch               | bottom right                                   | smaller, no hint                   |
-| Quick event              | left, under the brake                      | right, under the ghost                         | smaller, no button                 |
-| Group and turn question  | as the event, under it                     | over the heads; under the road where it climbs | smaller, no picture for a question |
-| Hits and boosts (Rumble) | left column                                | left column, or right                          | names only, rings only             |
-| Wind                     | top centre                                 | top left                                       | no weather                         |
-| Draft                    | top centre, under the wind                 | top left, under the wind                       | no watts                           |
-| Brake                    | top left                                   | top left, under those                          | none                               |
+| Card                     | Road view                                  | Side view                                           | Shorter form                                                  |
+| ------------------------ | ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------- |
+| View switch              | bottom left; Rumble: top left              | same                                                | smaller                                                       |
+| Notice of the map        | bottom, left of the middle, or bottom left | bottom, left of the middle, or by the switch        | none                                                          |
+| Rumble slots             | bottom corners                             | same                                                | smaller, name only, icon only                                 |
+| Ghost                    | top right, the gradient under it           | top right                                           | the gap in one line                                           |
+| Power-up and challenge   | bottom left, over the switch               | a low row under the road; downhill at the top right | side view: the challenge in one line; at last without the cue |
+| Quick event              | left, under the brake                      | top right; under the road where it climbs           | smaller, no button                                            |
+| Group and turn question  | as the event, under it                     | top right; under the road where it climbs           | smaller, a few words                                          |
+| Hits and boosts (Rumble) | left column                                | left column, or the top row                         | names only, rings only                                        |
+| Wind                     | top left, or the top row                   | top left                                            | no weather                                                    |
+| Draft                    | as the wind, under it                      | top left, under the wind                            | no watts                                                      |
+| Brake                    | top left                                   | top left, under those                               | none                                                          |
 
 - **Shorter before gone.** If not all have room, first the chips take their short forms, then the
   cards, then everything. Only if that is not enough something is left out: wind, brake, draft, hits,
@@ -104,12 +105,21 @@ what is in the way:
 - **What is there for a moment takes what is left**: a Rumble notice, the marker of what flies in, and a
   [reminder](reminders.md). Nothing moves or gets shorter for them.
 - **They stay put.** They are placed anew only when one comes or goes or is about something else (an
-  event that is over, a question), when the scene has another size, or when the side view's road begins
-  or ends to climb. While only numbers change, they stay; if one grows into another, only that one goes aside.
+  event that is over, a question), when the scene has another size, or when others come or leave
+  on one side of the side view. While only numbers change, they stay; if one grows into another, only that one goes aside.
+
+**The other riders in the side view** move with every gap, so it is not they who are kept free but where
+they can be: `othersZone`, a band from their names (heads in a very small scene) to their wheels, on
+the slope of the road, from the own rider to the edge of the picture ahead, behind or both. The scene
+says on which side somebody rides and how steep the road is (`NearState` in `groupScene.ts`, as
+`data-near` and `data-slope`): a side stays taken for 5 s after the last one left it, and the slope
+goes in steps. The cards have what is over the band and under the road. In a Rumble the ring of the rain
+cape is always kept free (`capeZone`), so that nothing moves when it goes on. The ghost can be seen
+through and needs no room, nor does what flies past for a moment.
 
 For a new card: a name and its spots in `scenePlace.ts`, its selector in `SceneCards.tsx`, its forms in
 `main.css`, and a line in `COMPANY` in `rendering.spec.ts`, which compares every pair at six sizes in
-both views. If a scene draws the rider or the gradient elsewhere, change `drawnZones`.
+both views, and with every part of the riders drawn. If a scene draws them elsewhere, change `drawnZones`.
 
 ## Details along the road
 
@@ -161,7 +171,7 @@ shapes:
 - The card (`.ev-card`) lies over the canvas at the left. Its box goes to `declutter` as a place
   to keep out of, so names and signs do not end up half behind it.
 
-In the side view there is only the card, at the top right.
+In the side view there is only the card, at the top right, or under the road where it climbs.
 
 ## Friends in a group ride
 
@@ -197,7 +207,7 @@ of their own:
 - In the side view everyone beside the rider is on the far lane, and the own rider is drawn after all of
   them. Close by it is true to scale; a group further off waits at the edge (`sidePlaces`).
 - The side view's card is one low row over the heads. Where the road climbs, the group ahead gets up
-  there, and the card goes under the road (`climbsInView`), unless a power-up is in that corner. The
+  there, and the card goes under the road, over a power-up if there is one. The
   gradient is on the near verge under the own rider, where nobody rides.
 
 ## Adding something

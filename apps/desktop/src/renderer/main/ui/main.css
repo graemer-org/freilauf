@@ -6470,7 +6470,142 @@ div.server-note {
   }
 }
 
-.pu-dock[data-form='short'] :is(.pu-card:not(.pu-challenge) .pu-hint, .pu-gain) {
+.pu-dock:is([data-form='short'], [data-form='icon'])
+  :is(.pu-card:not(.pu-challenge) .pu-hint, .pu-gain) {
+  display: none;
+}
+
+/*
+ * In the side view the dock is a low row under the road, where nobody rides: the challenge on the
+ * left, the card on the right and a cue over both.
+ */
+.scene[data-view='side'] .pu-dock {
+  --widest: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 0;
+  align-items: end;
+  justify-content: start;
+
+  > * {
+    grid-row: 2;
+  }
+
+  > * + *:not(.pu-cue + *) {
+    margin-inline-start: var(--s-1);
+  }
+
+  .pu-cue {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: end;
+    margin-bottom: 0.125rem;
+  }
+
+  .pu-challenge {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 var(--s-2);
+    padding: var(--s-1) var(--s-3) var(--s-2);
+  }
+
+  .pu-challenge-head {
+    display: contents;
+  }
+
+  .pu-label {
+    display: none;
+  }
+
+  .pu-challenge-goal {
+    order: -1;
+    white-space: nowrap;
+  }
+
+  :is(.pu-meter, .pu-challenge-foot, .pu-progress) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* With less room, the challenge is one line. */
+.scene[data-view='side'] .pu-dock:not([data-form='full']) {
+  .pu-card {
+    min-height: 2.1rem;
+    box-sizing: border-box;
+    padding-block: 0;
+  }
+
+  .pu-badge,
+  .pu-ring {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .pu-card:not(.pu-challenge) .pu-hint {
+    display: none;
+  }
+
+  .pu-challenge {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-2);
+    width: auto;
+    padding: 0 var(--s-2);
+    white-space: nowrap;
+  }
+
+  .pu-dismiss {
+    order: 1;
+  }
+
+  .pu-meter {
+    flex: none;
+    width: 3rem;
+    margin: 0;
+  }
+
+  .pu-progress {
+    position: absolute;
+    inset: auto var(--s-2) 0;
+  }
+
+  .pu-challenge-foot .pu-long {
+    display: none;
+  }
+}
+
+/* The numbers alone, and the item without its name. */
+.scene[data-view='side'] .pu-dock:is([data-form='short'], [data-form='icon']) {
+  .pu-challenge {
+    gap: var(--s-1);
+    padding-inline: var(--s-2) var(--s-1);
+  }
+
+  .pu-meter {
+    width: 2rem;
+  }
+
+  :is(.pu-now, .pu-long, .pu-gain) {
+    display: none;
+  }
+
+  .pu-challenge + .pu-card {
+    padding-inline-end: var(--s-1);
+
+    .pu-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+}
+
+/* The cue goes before anything else of the dock does. */
+.pu-dock[data-form='icon'] .pu-cue {
   display: none;
 }
 
@@ -7031,6 +7166,7 @@ div.server-note {
 }
 
 .rb-notice[data-form='compact'] {
+  line-height: 1.2;
   padding: 0.125rem var(--s-3);
   border-radius: var(--r-md);
   font-size: var(--text-xs);
@@ -8565,6 +8701,52 @@ div.server-note {
   }
 }
 
+/* Where no more fits: the question and one answer, or a word. */
+.scene .ev-card.grp-card[data-form='icon'][data-phase] {
+  :is(.ev-line, .ev-badge, .grp-no) {
+    display: none !important;
+  }
+
+  padding: 0.125rem var(--s-2);
+
+  .ev-text {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .ev-title {
+    font-size: var(--text-sm);
+  }
+
+  .ev-dodge {
+    min-height: 1.5rem;
+    padding: 0 var(--s-2);
+    font-size: var(--text-sm);
+  }
+}
+
+/* And there the quick event is as low as its two lines. */
+@container scene-view (max-width: 500px) {
+  .scene[data-view='side'] .ev-card[data-form='short'][data-phase]:not(.grp-card) {
+    padding-block: 0.0625rem;
+
+    .ev-badge {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+
+    .ev-icon {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+
+    .ev-text {
+      line-height: 1.1;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ev-card {
     animation: none;
@@ -8671,7 +8853,13 @@ div.server-note {
 
 .rem-hud[data-form='short'] .rem-chip.in-scene {
   min-height: 0;
-  padding-block: 0.125rem;
+  padding-block: 0.0625rem;
+  line-height: 1.1;
+
+  .rem-icon {
+    width: 2rem;
+    height: 2rem;
+  }
 }
 
 .rem-hud[data-form='short'] .rem-chip.in-scene .rem-text {

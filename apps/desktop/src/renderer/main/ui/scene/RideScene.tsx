@@ -11,7 +11,7 @@ import { chalkInView } from '../../../core/chalk';
 import { buildPalette } from './palette';
 import { sceneNow, sceneProbe } from './sceneProbe';
 import { friendKits } from './friendKit';
-import { climbsInView, GroupSceneState, groupKey } from './groupScene';
+import { GroupSceneState, groupKey, NearState } from './groupScene';
 import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
 import {
@@ -28,6 +28,7 @@ import {
   steeringInput,
   stepLateral,
   tuckTarget,
+  visualSlope,
   wheelRate,
   withGhost,
 } from './sceneMath';
@@ -388,7 +389,7 @@ function startScene(
   let lastAttr = 0;
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
-  let climbs = false;
+  const near = new NearState();
   let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '' };
 
   const tick = (now: number): void => {
@@ -457,9 +458,6 @@ function startScene(
       frame.crank = pose.crank ?? frame.crank;
     }
     if (pose) frame.grade = grade;
-    // Where the card of a simulated group finds room (main.css).
-    const up = climbsInView(frame.grade, climbs);
-    if (up !== climbs) root.dataset.climbs = String((climbs = up));
     frame.lateral = lat.pos;
     frame.lateralVel = lat.vel;
     frame.scenery = scenery && routeOffset !== null ? scenery : null;
@@ -469,6 +467,11 @@ function startScene(
     frame.routeM = routeOffset !== null ? frame.distanceM + routeOffset : 0;
     frame.powerUps = boost.update(frame.distanceM, t);
     frame.group = passing.update(t, dt, reducedMotion || !riding || !!pose);
+    // What the cards over the scene keep clear of (SceneCards.tsx).
+    near.update(visualSlope(frame.grade), placed, frame.group, t, !pose);
+    const steep = near.slope.toFixed(2);
+    if (root.dataset.slope !== steep) root.dataset.slope = steep;
+    if (root.dataset.near !== near.near) root.dataset.near = near.near;
     frame.groupCard = !!frame.group && root.querySelector('.ev-card') !== null;
     // Chalk messages ahead on this road (ADR 0014): small marks on the road surface.
     const chalkRoute = app.store.getState().companion?.chalk?.route;

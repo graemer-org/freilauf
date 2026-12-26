@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Around, Card, Form, Measure, Rect, SceneShape } from './scenePlace';
+import type { Around, Card, Form, Measure, Near, Rect, SceneShape } from './scenePlace';
 import {
   CARDS,
   FORMS,
@@ -16,11 +16,18 @@ const shape = (over: Partial<SceneShape> = {}): SceneShape => ({
   width: 655,
   height: 380,
   rem: 16,
-  grade: 0,
   topRight: 0,
   ...over,
 });
-const plain: Around = { rumble: false, climbs: false };
+const plain: Around = { rumble: false };
+const near = (over: Partial<Near> = {}): Near => ({
+  slope: 0,
+  ahead: false,
+  behind: false,
+  line: false,
+  cape: false,
+  ...over,
+});
 
 describe('the place of a reminder in the scene', () => {
   const pick = (s: SceneShape, cards: Rect[] = []): { name: string; card: Rect } | null => {
@@ -47,19 +54,25 @@ describe('the place of a reminder in the scene', () => {
   });
 
   it('side view: at the bottom right, or over the rider', () => {
-    const s = shape({ view: 'side' });
+    const s = shape({ view: 'side', near: near({ ahead: true, line: true }) });
     expect(pick(s)).toMatchObject({ name: 'bottom', card: { x1: 643, y1: 368 } });
     const group = { x0: 400, x1: 643, y0: 310, y1: 368 };
     expect(pick(s, [group])).toMatchObject({ name: 'top', card: { y0: 12 } });
     // Beside the chips that are up there.
     const chips = { x0: 12, x1: 170, y0: 12, y1: 40 };
-    expect(pick(s, [group, chips])).toMatchObject({ name: 'top', card: { x0: 178 } });
+    const tall = { ...group, y0: 190 };
+    expect(pick(shape({ view: 'side' }), [tall, chips])).toMatchObject({
+      name: 'top',
+      card: { x0: 178 },
+    });
     const ghost = { x0: 400, x1: 643, y0: 12, y1: 70 };
     expect(pick(s, [group, chips, ghost])).toBeNull();
   });
 
   it('side view downhill: over the rider first, as the riders ahead are lower', () => {
-    expect(pick(shape({ view: 'side', grade: -6 }))).toMatchObject({ name: 'top' });
+    expect(pick(shape({ view: 'side', near: near({ slope: -0.16 }) }))).toMatchObject({
+      name: 'top',
+    });
   });
 
   it('none in a small scene', () => {
@@ -95,6 +108,7 @@ const SIZES: Record<Card, [number, number][]> = {
     [17, 4],
     [12, 3],
     [9, 2.6],
+    [9, 2.6],
   ],
   event: [
     [22, 5],
@@ -105,6 +119,7 @@ const SIZES: Record<Card, [number, number][]> = {
     [21, 5],
     [16, 3.6],
     [11, 2.6],
+    [8, 1.8],
   ],
   middle: [
     [14, 8],
@@ -146,11 +161,18 @@ describe('the cards and chips over the scene', () => {
   const all = (s: SceneShape, cards: readonly Card[], around = plain) =>
     placeCards(cards, s, around, measureAt(s.rem));
 
+  /** With nobody, a group ahead and friends all round, on the level, up and down. */
+  const NEAR = [
+    near(),
+    ...[-0.2, 0, 0.24].map((slope) => near({ slope, ahead: true, line: true })),
+    near({ ahead: true, behind: true }),
+  ];
+
   it('never lie on each other or on what is drawn, whatever is there', () => {
     const optional: Card[] = CARDS.filter((c) => c !== 'switch' && c !== 'attribution');
     for (const [width, height, rem] of SCENES)
       for (const view of ['road', 'side'] as const)
-        for (const climbs of view === 'side' ? [false, true] : [false])
+        for (const beside of view === 'side' ? NEAR : [undefined])
           for (let bits = 0; bits < 1 << optional.length; bits++) {
             const cards = CARDS.filter(
               (c) => !optional.includes(c) || bits & (1 << optional.indexOf(c)),
@@ -159,8 +181,14 @@ describe('the cards and chips over the scene', () => {
             // The slots come in a pair, and never with the dock.
             if (rumble !== cards.includes('itemRight') || (rumble && cards.includes('dock')))
               continue;
-            const s = shape({ view, width, height, rem });
-            const plan = all(s, cards, { rumble, climbs });
+            const s = shape({
+              view,
+              width,
+              height,
+              rem,
+              ...(beside ? { near: { ...beside, cape: rumble } } : {}),
+            });
+            const plan = all(s, cards, { rumble });
             const placed = [...plan].flatMap(([card, p]) => (p ? [{ card, rect: p.rect }] : []));
             const ghost = plan.get('ghost');
             const zones = drawnZones({ ...s, topRight: ghost ? ghost.rect.y1 + 6 : 0 });
@@ -179,7 +207,7 @@ describe('the cards and chips over the scene', () => {
             );
             if (!free) expect.fail(`${width} ${view} ${cards.join()}: ${JSON.stringify(placed)}`);
           }
-  });
+  }, 60_000);
 
   it('get shorter before one is left out: the chips first', () => {
     const cards: Card[] = ['switch', 'attribution', 'ghost', 'group', 'wind', 'draft'];
@@ -189,11 +217,7 @@ describe('the cards and chips over the scene', () => {
     };
     expect(forms(shape({ width: 990, height: 487, rem: 17.76 }))).toEqual(['full', 'full', 'full']);
     expect(forms(shape({ view: 'side', width: 990, height: 487, rem: 17.76 }))[0]).toBe('full');
-    expect(forms(shape({ width: 459, height: 234, rem: 15 }))).toEqual([
-      'compact',
-      'short',
-      'short',
-    ]);
+    expect(forms(shape({ width: 459, height: 234, rem: 15 }))).toEqual(['short', 'short', 'short']);
   });
 
   it('are left out by priority in a tiny scene, the event never', () => {
@@ -214,12 +238,24 @@ describe('the cards and chips over the scene', () => {
 
   it('put the group under the road where the side view climbs, and over the heads else', () => {
     const s = shape({ view: 'side' });
-    const at = (climbs: boolean, cards: Card[]) =>
-      all(s, cards, { rumble: false, climbs }).get('group')?.spot.name;
-    expect(at(false, ['group'])).toBe('over');
-    expect(at(true, ['group'])).toBe('under');
-    // Unless the power-ups are there.
-    expect(at(true, ['dock', 'group'])).toBe('over');
+    const at = (slope: number) =>
+      all({ ...s, near: near({ slope, ahead: true, line: true }) }, ['group']).get('group')!;
+    expect(at(0).spot.name).toBe('right');
+    expect(at(0).rect.y0).toBeLessThan(0.05 * s.height);
+    expect(at(0.24).spot.name).toBe('under');
+    expect(at(0.24).rect.y1).toBeGreaterThan(0.95 * s.height);
+  });
+
+  it('keep the road ahead free up to the horizon in the road view', () => {
+    const cards: Card[] = CARDS.filter((c) => c !== 'itemLeft' && c !== 'itemRight');
+    for (const [width, height, rem] of SCENES) {
+      const s = shape({ width, height, rem });
+      for (const p of all(s, cards).values())
+        if (p && p.rect.x1 > 0.43 * width && p.rect.x0 < 0.6 * width)
+          expect(p.rect.y1, `${width} ${p.spot.name}`).toBeLessThanOrEqual(
+            Math.max(0.22 * height, 3.2 * rem),
+          );
+    }
   });
 
   it('go beside what is in the way, or nowhere', () => {

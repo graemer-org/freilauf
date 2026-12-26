@@ -18,11 +18,28 @@ export interface SceneShape {
   height: number;
   /** One rem (px). */
   rem: number;
-  /** Side view: the slope shown (%). */
-  grade: number;
+  /** Side view: what is there beside the own rider; nothing if absent. */
+  near?: Near;
   /** Road view: the bottom of what is at the top right, above the gradient (px); 0 without. */
   topRight: number;
 }
+
+/** The side view's picture as far as cards must know it (groupScene.ts `NearState`). */
+export interface Near {
+  /** The slope of the road as drawn, up to the right; within SLOPE_PLAY. */
+  slope: number;
+  /** Others ride ahead (to the right) or behind; not the ghost, which one can see through. */
+  ahead: boolean;
+  behind: boolean;
+  /** Some of them are in line with the rider: lower in the picture than those on the far side. */
+  line: boolean;
+  /** The own rider may wear the rain cape: a Freilauf Rumble. */
+  cape: boolean;
+}
+const NOBODY: Near = { slope: 0, ahead: false, behind: false, line: false, cape: false };
+
+/** The real slope is that near to the one the cards are placed for. */
+export const SLOPE_PLAY = 0.027;
 
 /** A smaller scene keeps its room for the ride: a reminder goes to the row above it. */
 export const SCENE_MIN = { width: 520, height: 300 } as const;
@@ -84,9 +101,9 @@ const FORMS_OF: Record<Card | PassingCard, readonly Form[]> = {
   itemRight: ['full', 'compact', 'short', 'icon'],
   itemLeft: ['full', 'compact', 'short', 'icon'],
   ghost: ['full', 'short'],
-  dock: ['full', 'compact', 'short'],
+  dock: ['full', 'compact', 'short', 'icon'],
   event: ['full', 'compact', 'short'],
-  group: ['full', 'compact', 'short'],
+  group: ['full', 'compact', 'short', 'icon'],
   middle: ['full', 'compact', 'short'],
   wind: ['full', 'short'],
   draft: ['full', 'short'],
@@ -116,7 +133,7 @@ function formsOf(card: Card | PassingCard, s: SceneShape, level: number): readon
   const all = FORMS_OF[card];
   const least =
     level === 4 || (level === 3 && !SLOTS.includes(card))
-      ? all.length - 1
+      ? all.length - (level === 3 && (card === 'group' || card === 'dock') ? 2 : 1)
       : level >= 2 || (level === 1 && CHIPS.includes(card as Card))
         ? 1
         : 0;
@@ -148,22 +165,100 @@ function riderZone({ view, width: w, height: h }: SceneShape): Rect {
     : { x0: 0.43 * w, x1: 0.8 * w, y0: 0.44 * h, y1: 0.95 * h };
 }
 
+/** The measures of the side view (sceneRender.ts `resize`). */
+function sideMeasures({ width: w, height: h }: SceneShape) {
+  const px = Math.max(8, Math.min(h * 0.32, w * 0.17));
+  return { px, x: 0.4 * w, y: 0.77 * h, half: Math.max(4, Math.min(0.085 * h, 0.5 * px)) };
+}
+
 /**
- * What the scenes draw themselves and no card may cover: the own rider and the gradient
+ * Side view: where other riders can be, from their names down to their wheels. All the way to the
+ * edge ahead or behind and not where they are right now, so that no card moves with a gap; in
+ * columns, as the road tilts.
+ */
+function othersZone(s: SceneShape, n: Near): Rect[] {
+  const { px, x: own, y, half } = sideMeasures(s);
+  const far = 0.682 * half;
+  const name = 1.2 * Math.max(10, Math.min(16, 0.035 * s.height)) + 4;
+  // Too small for them: a card may be on a name there, never on a head.
+  const names = s.height >= SCENE_MIN.height ? name : 0;
+  const columns = 15;
+  const column = s.width / columns;
+  const zones: Rect[] = [];
+  for (let i = 0; i < columns; i++) {
+    const [x0, x1] = [i * column, (i + 1) * column];
+    if (!(x0 >= own - 1 ? n.ahead : n.behind)) continue;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const slope of [n.slope - SLOPE_PLAY, n.slope + SLOPE_PLAY])
+      for (const x of [x0, x1]) {
+        bottom = Math.max(bottom, y - slope * (x - own));
+        // The head leans back with the bike on a climb, and forward downhill.
+        for (const r of [-0.2, 0.2]) {
+          const wheels = x - (HEAD.x - HEAD.y * slope + r) * px;
+          top = Math.min(top, y - slope * (wheels - own));
+        }
+      }
+    zones.push({
+      x0,
+      x1,
+      y0: top - far - HEAD.top * 0.924 * px - names,
+      y1: bottom + 1 - (n.line ? 0 : far),
+    });
+  }
+  return zones;
+}
+/** The head over the contact point of a rider's bike (m, riderPose.ts), and its highest point. */
+const HEAD = { x: 0.26, y: 1.5, top: 1.7 } as const;
+
+/** Side view: the rain cape round the own rider in every steering position, in slices. */
+function capeZone(s: SceneShape): Rect[] {
+  const { px, x, y, half } = sideMeasures(s);
+  const cx = x + 0.05 * px;
+  const cy = y - 0.85 * px;
+  const [rx, ry] = [1.25 * px + 2, 1.12 * px + 2];
+  const steer = 0.62 * half;
+  const wide = (dy: number): number => {
+    const t = Math.max(0, Math.abs(dy) - steer) / ry;
+    return t < 1 ? rx * Math.sqrt(1 - t * t) : 0;
+  };
+  const slices = 10;
+  const tall = (2 * (ry + steer)) / slices;
+  return Array.from({ length: slices }, (_, i) => {
+    const a = -ry - steer + i * tall;
+    const half = Math.max(wide(a), wide(a + tall), a < 0 && a + tall > 0 ? rx : 0);
+    return { x0: cx - half, x1: cx + half, y0: cy + a, y1: cy + a + tall };
+  });
+}
+
+/** Road view: the road ahead up to the horizon. Only at the very top is there room over it. */
+const overRoad = ({ height, rem }: SceneShape): number => Math.max(0.22 * height, 3.2 * rem);
+const roadZone = (s: SceneShape): Rect => ({
+  x0: 0.43 * s.width,
+  x1: 0.6 * s.width,
+  y0: overRoad(s),
+  y1: s.height,
+});
+
+/**
+ * What the scenes draw themselves and no card may cover: the own rider and the gradient, the road
+ * ahead, and in the side view the other riders and the rain cape
  * (rendering.spec.ts compares them with the pictures).
  */
 export function drawnZones(s: SceneShape): Rect[] {
   const { width: w, height: h } = s;
+  if (s.view === 'road') return [riderZone(s), gradientZone(s), roadZone(s)];
+  const near = s.near ?? NOBODY;
   return [
     riderZone(s),
-    s.view === 'side'
-      ? { x0: 0.33 * w, x1: 0.47 * w, y0: 0.83 * h, y1: 0.92 * h }
-      : gradientZone(s),
+    { x0: 0.33 * w, x1: 0.47 * w, y0: 0.83 * h, y1: 0.92 * h },
+    ...(near.ahead || near.behind ? othersZone(s, near) : []),
+    ...(near.cape ? capeZone(s) : []),
   ];
 }
 
-/** Below this (%) the riders ahead are lower than the own one: the bottom is theirs. */
-const DOWNHILL = -3;
+/** Steeper than this (as drawn), the riders ahead are up where the cards are, or down there. */
+const STEEP = 0.05;
 
 /** A reminder keeps out of the place of a quick event, which may come while it is there. */
 const eventPlace = ({ width: w, rem }: SceneShape): Rect => ({
@@ -176,8 +271,6 @@ const eventPlace = ({ width: w, rem }: SceneShape): Rect => ({
 export interface Around {
   /** Freilauf Rumble: the item slots have the bottom corners. */
   rumble: boolean;
-  /** Side view: the road climbs to where the group ahead is (`climbsInView`). */
-  climbs: boolean;
 }
 
 /** The spots of a card, the best first. */
@@ -197,12 +290,18 @@ export function spotsOf(card: Card | PassingCard, s: SceneShape, around: Around)
     at: { x, y },
   });
   const all: [number, number, number, number] = [pad, pad, right, low];
+  const road = s.view === 'road';
   /** Free from top to bottom: left of the rider. */
-  const left: typeof all = [pad, pad, (s.view === 'road' ? 0.43 : 0.25) * w - 2, low];
+  const left: typeof all = [pad, pad, (road ? 0.43 : 0.25) * w - 2, low];
   const topLeft = spot('top left', left, 0, 0);
   const bottomLeft = spot('bottom left', left, 0, 1);
-  /** Over the rider, from the left edge to the right one. */
-  const over: typeof all = [pad, pad, right, riderZone(s).y0];
+  /** Along the top edge, over the road and the riders. */
+  const over: typeof all = [pad, pad, right, road ? overRoad(s) : riderZone(s).y0];
+  /** Side view, right of the rider: over the riders ahead, or under the road. */
+  const slope = s.near?.slope ?? 0;
+  const high = spot('right', [0.47 * w + 0.5 * rem, pad, right, 0.5 * h], 1, 0);
+  const under = spot('under', [0.47 * w + 0.5 * rem, 0.5 * h, right, low], 1, 1);
+  const upOrDown = slope > STEEP ? [under, high] : [high, under];
 
   switch (card) {
     case 'switch':
@@ -210,59 +309,73 @@ export function spotsOf(card: Card | PassingCard, s: SceneShape, around: Around)
     case 'attribution':
       // Left of the middle, where the rider's wheel is not; else over what is at the left.
       return [
-        spot('bottom', [pad, h - 2 * rem, 0.5 * w, h - 1], 1, 1),
+        spot('bottom', [pad, h - 2 * rem, (road ? 0.43 : 0.5) * w, h - 1], 1, 1),
         spot('left', [pad, pad, left[2], h - 1], 0, 1),
         spot('beside', [pad, h - 2 * rem, right, h - 1], 0, 1),
         spot('top', all, 0, 0),
       ];
     case 'itemLeft':
-      return [bottomLeft];
+      return road ? [bottomLeft] : [bottomLeft, topLeft];
     case 'itemRight':
-      return [spot('right', [(s.view === 'road' ? 0.8 : 0.56) * w, pad, right, low], 1, 1)];
+      return road ? [spot('right', [0.8 * w, pad, right, low], 1, 1)] : [under];
     case 'ghost':
       // The road view writes the gradient under it.
-      return s.view === 'road'
-        ? [spot('right', [pad, pad, right, 0.4 * h], 1, 0)]
-        : [spot('right', [0.56 * w, pad, right, low], 1, 0), topLeft];
+      return road
+        ? [spot('right', [0.6 * w, pad, right, 0.4 * h], 1, 0)]
+        : [high, spot('over', over, 1, 0), topLeft];
     case 'dock':
-      return s.view === 'road'
+      return road
         ? [bottomLeft, spot('right', [0.8 * w, 0.4 * h, right, low], 1, 1)]
-        : [spot('right', [0.5 * w + pad, pad, right, low], 1, 1)];
+        : slope < -STEEP
+          ? [high, under]
+          : [under, high];
     case 'event': {
       // The brake is over it, at the top left.
       const down = h < SCENE_MIN.height ? 0 : 2.5 * rem;
-      return s.view === 'road'
+      return road
         ? [
             { ...spot('left', left, 0, 0), down },
-            { ...spot('wide', all, 0, 0), down, aside: true },
+            { ...spot('wide', over, 0, 0), down, aside: true },
           ]
-        : [spot('right', [0.56 * w, pad, right, low], 1, 0), spot('over', over, 1, 0)];
+        : [...upOrDown, spot('over', over, 1, 0)];
     }
-    case 'group': {
-      if (s.view === 'road') return spotsOf('event', s, around);
-      // A low row over the heads; where the road climbs up to it, under the road.
-      const top = spot('over', over, 1, 0);
-      const under = spot('under', [0.5 * w + 0.5 * rem, 0.74 * h, right, low], 1, 1);
-      return around.climbs ? [under, top] : [top, under];
-    }
+    case 'group':
+      return road ? spotsOf('event', s, around) : [...upOrDown, spot('over', over, 1, 0)];
     case 'middle':
-      return s.view === 'road'
-        ? [topLeft]
-        : [topLeft, spot('right', [0.56 * w, pad, right, low], 1, 0)];
+      return road ? [topLeft] : [topLeft, spot('over', over, 0, 0), high];
     case 'wind':
     case 'draft':
+      return road
+        ? [topLeft, spot('over', over, 0.5, 0)]
+        : [spot('over', over, 0, 0), topLeft, high, under];
     case 'brake':
-      if (s.view === 'side') return [spot('left', over, 0, 0), topLeft];
-      return card === 'brake' ? [topLeft] : [spot('centre', over, 0.5, 0), topLeft];
-    case 'notice':
-      return [spot('centre', over, 0.5, 0), topLeft];
+      return road
+        ? [topLeft, spot('over', over, 0, 0)]
+        : [spot('over', over, 0, 0), topLeft, high, under];
+    case 'notice': {
+      const centre = spot('centre', over, 0.5, 0);
+      if (road) return [centre, topLeft];
+      // In more lines beside what is there: at the right, or left of the rain cape.
+      return [
+        centre,
+        topLeft,
+        high,
+        spot('corner', [0.73 * w, pad, right, 0.5 * h], 1, 0),
+        spot('side', [pad, pad, 0.2 * w, low], 0, 0),
+        under,
+      ];
+    }
     case 'incoming':
       return [spot('left', left, 0, 0.45)];
     case 'reminder': {
-      if (s.view === 'road') return [topLeft, spot('right', [0.6 * w, pad, right, 0.44 * h], 1, 0)];
-      const bottom = spot('bottom', [0.5 * w + pad, 0.77 * h, right, low], 1, 1);
+      if (road) return [topLeft, spot('right', [0.6 * w, pad, right, 0.44 * h], 1, 0)];
       const top = spot('top', over, 0.35, 0);
-      return s.grade < DOWNHILL ? [top, bottom] : [bottom, top];
+      const bottom = [
+        { ...under, name: 'bottom' },
+        // Narrower and with more lines, right of the rider.
+        spot('bottom', [0.56 * w, 0.5 * h, right, low], 1, 1),
+      ];
+      return slope < -STEEP ? [top, ...bottom] : [...bottom, top];
     }
   }
 }
@@ -294,26 +407,30 @@ export function placeIn(
     x: area.x0 + roomX * at.x,
     y: area.y0 + Math.min(roomY, roomY * at.y + (spot.down ?? 0)),
   };
-  const xs = [wish.x];
-  const ys = [wish.y];
+  // Only what reaches into the spot can be in the way.
+  const near = cards.filter((r) => hits(area, r, gap));
+  const drawn = zones.filter((r) => hits(area, r, 0));
+  const xs = new Set([wish.x]);
+  const ys = new Set([wish.y]);
   for (const [list, g] of [
-    [cards, gap],
-    [zones, 0],
+    [near, gap],
+    [drawn, 0],
   ] as const)
     for (const r of list) {
-      xs.push(r.x1 + g, r.x0 - g - size.width);
-      ys.push(r.y1 + g, r.y0 - g - size.height);
+      for (const x of [r.x1 + g, r.x0 - g - size.width])
+        if (x >= area.x0 && x <= area.x0 + roomX) xs.add(x);
+      for (const y of [r.y1 + g, r.y0 - g - size.height])
+        if (y >= area.y0 && y <= area.y0 + roomY) ys.add(y);
     }
   let best: Rect | null = null;
   let bestAway = Infinity;
   for (const x of xs)
     for (const y of ys) {
       if (spot.aside && x !== wish.x) continue;
-      if (x < area.x0 || x > area.x0 + roomX || y < area.y0 || y > area.y0 + roomY) continue;
       const away = Math.abs(x - wish.x) + Math.abs(y - wish.y);
       if (away >= bestAway) continue;
       const card = { x0: x, x1: x + size.width, y0: y, y1: y + size.height };
-      if (!isFree(card, cards, zones, gap)) continue;
+      if (!isFree(card, near, drawn, gap)) continue;
       best = card;
       bestAway = away;
     }
@@ -348,9 +465,13 @@ function place<C extends Card | PassingCard>(
   const spots = spotsOf(card, s, around);
   const tries: [Form, Spot][] = [];
   for (const form of formsOf(card, s, level)) for (const spot of spots) tries.push([form, spot]);
-  // Rather short than on the heads of the riders ahead.
-  if (card === 'middle' || (card === 'group' && s.view === 'side'))
-    tries.sort((a, b) => spots.indexOf(a[1]) - spots.indexOf(b[1]));
+  // Rather short at the edge where it belongs than long at another one.
+  if (card === 'middle' || (s.view === 'side' && ['group', 'wind', 'draft'].includes(card)))
+    tries.sort(
+      (a, b) =>
+        Number(a[0] === 'icon') - Number(b[0] === 'icon') ||
+        spots.indexOf(a[1]) - spots.indexOf(b[1]),
+    );
   for (const [form, spot] of tries) {
     const size = widthOf(spot) > 0 ? measure(card, form, widthOf(spot)) : null;
     const rect = size && placeIn(spot, size, cards, zones, 0.5 * s.rem);
@@ -373,7 +494,7 @@ function plan(
   let zones = drawnZones(shape);
   const put = (card: Card): void => {
     const rects = [...found.values()].flatMap((p) => (p ? [p.rect] : []));
-    const free = card === 'ghost' ? [riderZone(shape)] : zones;
+    const free = card === 'ghost' && shape.view === 'road' ? [riderZone(shape)] : zones;
     let placed = place(card, shape, around, level, rects, free, measure);
     if (card === 'ghost' && placed) {
       // It moves the gradient down, which needs the room then.

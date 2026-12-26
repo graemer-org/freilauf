@@ -6,6 +6,7 @@
 import type { GroupKind, PassingGroupLive } from '../../../../shared/drafting';
 import { GROUP_LABEL } from '../../../../shared/drafting';
 import { RIGHT_M } from '../../../core/passingGroups';
+import { SLOPE_PLAY } from '../scenePlace';
 import { crankRate, integrateAngle, wheelRate } from './sceneMath';
 
 export interface GroupSceneRider {
@@ -146,12 +147,44 @@ export function rideOutM(gapM: number, alpha: number, edgeM: number): number {
   return (gapM < 0 ? -1 : 1) * out * out * (edgeM + 3);
 }
 
+const SLOPE_STEP = 0.04;
+/** A side stays taken that long (s) after the last one left it. */
+const LINGER_S = 5;
+
 /**
- * The side view's road climbs to the right, so far that the group ahead gets to where the card is
- * (then there is room under the road): from 1.2 %, until it is below 0.8 %.
+ * Side view: who rides ahead and behind, and how steep the road is drawn, for the cards over the
+ * scene (scenePlace.ts `Near`). In steps and with some delay, so that the cards do not move with
+ * every gap and every change of the slope.
  */
-export const climbsInView = (gradePercent: number, was: boolean): boolean =>
-  gradePercent > (was ? 0.8 : 1.2);
+export class NearState {
+  slope = 0;
+  /** Of `ahead`, `behind` and `line` (in line with the rider), those that are so. */
+  near = '';
+  readonly #until = new Map<string, number>();
+
+  update(
+    slope: number,
+    friends: readonly { gapM: number; onRoad: boolean; ghost?: boolean }[],
+    group: GroupSceneFrame | null,
+    t: number,
+    linger: boolean,
+  ): void {
+    if (Math.abs(slope - this.slope) > SLOPE_PLAY - 0.002)
+      this.slope = Math.round(slope / SLOPE_STEP) * SLOPE_STEP;
+    const until = this.#until;
+    const seen = (gapM: number): void => {
+      if (gapM >= 0) until.set('ahead', t);
+      if (gapM <= 0) until.set('behind', t);
+    };
+    if (!linger) until.clear();
+    for (const o of friends) if (o.onRoad && !o.ghost) seen(o.gapM);
+    for (const r of group?.riders ?? []) seen(r.gapM);
+    if (group) until.set('line', t);
+    this.near = ['ahead', 'behind', 'line']
+      .filter((k) => t - (until.get(k) ?? -Infinity) <= LINGER_S * 1000)
+      .join(' ');
+  }
+}
 
 /**
  * Side view: metres right of the own rider (as drawn, at the rider's scale) for each rider of

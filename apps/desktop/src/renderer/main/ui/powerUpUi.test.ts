@@ -98,9 +98,9 @@ describe('power-up dock (SSR)', () => {
       }),
     );
     expect(offered).toContain('data-testid="powerup-challenge"');
-    expect(offered).toMatch(/Hold <strong>250 W<\/strong> for 30 s/);
+    expect(offered).toMatch(/Hold <\/span><strong>250 W<\/strong> for 30 s/);
     expect(offered).toMatch(/data-testid="powerup-challenge-power">212 W</);
-    expect(offered).toContain('Reach it within 15 s');
+    expect(offered).toMatch(/Reach it within <\/span>15 s/);
     expect(offered).toContain('data-testid="powerup-challenge-dismiss"');
     const holding = dock(
       pu({
@@ -114,7 +114,7 @@ describe('power-up dock (SSR)', () => {
         },
       }),
     );
-    expect(holding).toContain('Holding · 18 s to go');
+    expect(holding).toMatch(/Holding · <\/span>18 s to go/);
     expect(holding).toContain('pu-meter is-on');
     expect(holding).toContain('class="pu-progress"');
   });

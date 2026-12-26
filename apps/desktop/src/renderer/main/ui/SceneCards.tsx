@@ -4,7 +4,6 @@
  * writes the place and the form (`data-form`) on them, before anything is painted.
  */
 import { useLayoutEffect, useRef } from 'react';
-import { useApp } from './hooks';
 import { reminderPlaced } from './ReminderUi';
 import type { Around, Card, Form, PassingCard, Placed, Rect, SceneShape, Size } from './scenePlace';
 import {
@@ -101,8 +100,9 @@ const shown = (els: Iterable<HTMLElement>): HTMLElement[] =>
  * about something else, and when the scene has another size; while only their numbers change they
  * stay where they are; if one grows into another, only that one moves.
  */
-function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) {
+function keepPlaces(scene: HTMLElement, root: HTMLElement) {
   let last = '';
+  let slope: string | undefined;
   let cards = new Map<Card, HTMLElement>();
   const passing = new Map<PassingCard, { el: HTMLElement; id: string; placed: boolean }>();
 
@@ -113,14 +113,20 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const around: Around = {
       rumble: scene.querySelector('.rb-layer') !== null,
-      climbs: root.dataset.climbs === 'true',
     };
+    const near = (root.dataset.near ?? '').split(' ');
     const shape: SceneShape = {
       view: root.dataset.view === 'side' ? 'side' : 'road',
       width,
       height,
       rem,
-      grade: grade(),
+      near: {
+        slope: Number(root.dataset.slope ?? 0),
+        ahead: near.includes('ahead'),
+        behind: near.includes('behind'),
+        line: near.includes('line'),
+        cape: around.rumble,
+      },
       topRight: 0,
     };
     const inside = (r: Rect): boolean => r.x0 >= 0 && r.y0 >= 0 && r.x1 <= width && r.y1 <= height;
@@ -140,7 +146,7 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
     // What stays.
     const now = find(CARDS);
     const seen = [
-      [width, height, rem, shape.view, around.climbs].join(),
+      [width, height, rem, shape.view, ...near].join(),
       ...[...now].map(([c, el]) => `${c} ${about(el)}`),
     ].join('\n');
     const same = seen === last && [...now].every(([c, el]) => cards.get(c) === el);
@@ -149,6 +155,10 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
     last = seen;
     const measure = (c: Card, form: Form, max: number): Size | null =>
       measured(now.get(c)!, form, max);
+    // On another slope there may be room for what was left out.
+    const tilted = root.dataset.slope !== slope;
+    slope = root.dataset.slope;
+    const again = tilted && [...now.values()].some((el) => el.dataset.form === 'none');
     /** Whether all can stay, but for those that have to go aside a little. */
     const stay = (): boolean => {
       topRight();
@@ -167,7 +177,7 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
       }
       return true;
     };
-    if (!same || !stay()) {
+    if (!same || again || !stay()) {
       const plan = placeCards([...now.keys()], shape, around, measure);
       for (const [c, el] of now) put(el, plan.get(c) ?? null, width, height);
       topRight();
@@ -210,7 +220,7 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
     attributes: true,
     attributeFilter: ['hidden', 'class', 'data-seq', ...ABOUT],
   });
-  observer.observe(root, { attributes: true, attributeFilter: ['data-climbs'] });
+  observer.observe(root, { attributes: true, attributeFilter: ['data-near', 'data-slope'] });
   const size = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
   size?.observe(scene);
   return () => {
@@ -221,13 +231,12 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement, grade: () => number) 
 
 /** Among the cards in the scene, after all others. */
 export function SceneCards() {
-  const app = useApp();
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const scene = ref.current?.parentElement;
     const root = scene?.closest<HTMLElement>('.scene');
     if (!scene || !root) return;
-    return keepPlaces(scene, root, () => app.store.getState().live?.ride.gradePercent ?? 0);
-  }, [app]);
+    return keepPlaces(scene, root);
+  }, []);
   return <span ref={ref} hidden />;
 }

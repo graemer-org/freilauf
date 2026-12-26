@@ -377,7 +377,7 @@ test('simulated groups: beside or in line, never through the rider or each other
   expect(stage.errors).toEqual([]);
 });
 
-test('simulated groups in the side view: opaque, behind the rider, no card or label on a head', async () => {
+test('simulated groups in the side view: opaque, behind the rider, no card on any of them', async () => {
   test.setTimeout(240_000);
   await stage.main.getByTestId('scene-view-side').click();
   await expect(scene()).toHaveAttribute('data-view', 'side');
@@ -436,7 +436,6 @@ test('simulated groups in the side view: opaque, behind the rider, no card or la
                   const r = e.getBoundingClientRect();
                   return {
                     id: e.className.split(' ').at(-2) ?? e.className,
-                    card: e.matches('.grp-card'),
                     x0: r.x - o.x,
                     x1: r.right - o.x,
                     y0: r.y - o.y,
@@ -444,7 +443,6 @@ test('simulated groups in the side view: opaque, behind the rider, no card or la
                   };
                 });
             });
-            const card = overlays.find((o) => o.card);
             const hit = (a: Rect, b: Rect): boolean =>
               Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2 &&
               Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 2;
@@ -453,20 +451,9 @@ test('simulated groups in the side view: opaque, behind the rider, no card or la
               for (const b of overlays.slice(i + 1))
                 if (hit(a, b)) wrong.push(`${where}: ${a.id} on ${b.id}`);
             });
-            if (!card) continue;
-            if (hit(card, boxes[own]!)) wrong.push(`${where}: the card on the own rider`);
-            for (const r of riders) {
-              const h = r.y1 - r.y0;
-              const mid = (r.x0 + r.x1) / 2;
-              // Head and shoulders, in front of the saddle.
-              const head = {
-                x0: mid - 0.05 * h,
-                x1: mid + 0.22 * h,
-                y0: r.y0,
-                y1: r.y0 + 0.25 * h,
-              };
-              if (hit(card, head)) wrong.push(`${where}: the card on a head`);
-            }
+            for (const r of [boxes[own]!, ...boxes.filter((b) => b.layer === 'part')])
+              for (const o of overlays)
+                if (hit(o, r)) wrong.push(`${where}: ${o.id} on ${r.kind} ${r.id}`);
           }
     }
   } finally {
@@ -694,7 +681,7 @@ const COMPANY: Record<string, () => Record<string, unknown>> = {
     ghost: GHOST,
     wind: WIND,
     braking: 0.5,
-    powerUps: dock(),
+    powerUps: { ...dock(), event: cue() },
     ...groupLive('touring', 'asked'),
   }),
   'a question in a Rumble': () => ({
@@ -707,6 +694,24 @@ const COMPANY: Record<string, () => Record<string, unknown>> = {
     ...group(rider('b', 'Ben', 18)),
     wind: WIND,
     powerUps: { ...rumble(), event: cue() },
+  }),
+  'uphill with everything': () => ({
+    ghost: GHOST,
+    wind: WIND,
+    powerUps: dock(),
+    ...groupLive('touring', 'in'),
+    ride: { gradePercent: 9 },
+  }),
+  'downhill in a group with power-ups': () => ({
+    wind: WIND,
+    powerUps: dock(),
+    ...groupLive('touring', 'in'),
+    ride: { gradePercent: -8 },
+  }),
+  'friends all round': () => ({
+    ...group(rider('b', 'Ben', 12), rider('c', 'Cleo', 2.5), rider('d', 'Dora', -5)),
+    wind: WIND,
+    powerUps: dock(),
   }),
   'downhill with a ghost': () => ({ ghost: GHOST, ride: { gradePercent: -8 } }),
   Rumble: () => ({ ...group(rider('b', 'Ben', 18)), powerUps: rumble() }),
@@ -747,10 +752,31 @@ test('the cards in the scene stay put while only their numbers change', async ()
   const wide = await places();
   const rest = (all: string[]) => all.filter((p) => !p.startsWith('wind-chip'));
   expect(rest(wide)).toEqual(rest(before));
-  expect(wide.find((p) => p.startsWith('wind-chip'))).toContain('full centre');
+  expect(wide.find((p) => p.startsWith('wind-chip'))).toMatch(/ full (over|top left) /);
   for (const numbers of [live(-8, 9, 2.6), live(-12.4, 51, 4), live(-9, 44, 3)]) {
     await stage.show({ at, live: numbers });
     expect(await places()).toEqual(wide);
+  }
+  // Side view: nor while a friend ahead comes closer and goes, or the slope changes a little.
+  await stage.main.getByTestId('scene-view-side').click();
+  try {
+    const seen = new Set<string>();
+    for (const [i, gapM] of [70, 30, 12, 4, 1, 25].entries()) {
+      await stage.show({
+        at,
+        live: {
+          ...group(rider('b', 'Ben', gapM)),
+          ghost: GHOST,
+          wind: WIND,
+          powerUps: dock(),
+          ride: { gradePercent: i % 2 ? 0.4 : -0.3 },
+        },
+      });
+      seen.add((await places()).join('\n'));
+    }
+    expect([...seen]).toHaveLength(1);
+  } finally {
+    await stage.main.getByTestId('scene-view-road').click();
   }
 });
 
@@ -809,6 +835,7 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
         width: o.width,
         height: o.height,
         top: o.top,
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
       };
     });
   // Only where things come to rest is compared.
@@ -868,10 +895,31 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
             if (view === 'road')
               for (const a of cards)
                 if (overlap(a, grade)) wrong.push(`${where}: ${a.what} on the gradient`);
+            // The road ahead up to the horizon, and the sky over it but for one row.
+            const over = Math.max(0.22 * after.height, 3.2 * after.rem) + 1;
+            if (view === 'road')
+              for (const a of cards)
+                if (a.x1 > 0.43 * after.width + 1.5 && a.x0 < 0.6 * after.width && a.y1 > over)
+                  wrong.push(`${where}: ${a.what} in the middle, down to ${a.y1}`);
             for (const lateral of [-1, 0, 1]) {
               await show(active, lateral);
               for (const b of await stage.boxes())
-                if (b.layer === 'rider' || (b.layer === 'label' && b.kind === 'grade'))
+                if (b.layer === 'cape') {
+                  // An ellipse: its corners are free.
+                  const [rx, ry] = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2];
+                  const [x, y] = [b.x0 + rx, b.y0 + ry];
+                  const to = (at: number, lo: number, hi: number) => Math.max(lo - at, at - hi, 0);
+                  for (const a of cards)
+                    if (
+                      view === 'side' &&
+                      Math.hypot(to(x, a.x0, a.x1) / rx, to(y, a.y0, a.y1) / ry) < 1
+                    )
+                      wrong.push(`${where}: ${a.what} on the cape at ${lateral}`);
+                } else if (
+                  b.layer === 'rider' ||
+                  (view === 'side' && b.layer === 'part') ||
+                  (b.layer === 'label' && b.kind === 'grade')
+                )
                   for (const a of cards)
                     if (overlap(a, b))
                       wrong.push(`${where}: ${a.what} on the ${b.layer} ${b.id} at ${lateral}`);
@@ -892,10 +940,11 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
             const small = after.width < 520 || after.height < 300;
             // A full scene, or long words in a rather small one, may leave no room.
             const full =
-              /Rumble with|everything|question in a Rumble/.test(name) ||
-              (w < 1280 && (active === long || name.startsWith('uphill')));
+              /Rumble|everything|power-ups|all round/.test(name) ||
+              (w < 1920 && active === long && /group/.test(name)) ||
+              (w < 1280 && (active === long || /^uphill|group and wind/.test(name)));
             if (small ? after.place !== 'row' : !full && after.place !== 'scene')
-              wrong.push(`${where}: in the ${after.place}`);
+              wrong.push(`${where}: in the ${after.place}: ${place(after)}`);
           }
       }
     }
