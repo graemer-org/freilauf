@@ -144,6 +144,7 @@ export class CueDetector {
       this.#powerUps(prev, next, out);
       this.#events(prev, next, out);
       this.#drafting(prev, next, nowMs, out);
+      this.#reminders(prev, next, out);
       this.#ghost(prev, next, out);
     } else if (is === 'riding') this.#speakFirst(next, out);
     this.#social(prev, next, out);
@@ -375,6 +376,18 @@ export class CueDetector {
     if (phase === null && e.phase === 'announce') out.push({ type: 'play', cue: cues.announce });
     else if (phase !== e.phase && (e.phase === 'made' || e.phase === 'missed'))
       out.push({ type: 'play', cue: cues[e.phase] });
+  }
+
+  // ───────────── drink and eat ─────────────
+
+  #reminders(prev: CueInput, next: CueInput, out: SoundAction[]): void {
+    const r = next.live.reminders?.active;
+    if (!r || r.seq === prev.live.reminders?.active?.seq || r.sounds.length === 0) return;
+    out.push({
+      type: 'play',
+      cue:
+        r.sounds.length > 1 ? 'remind-both' : r.sounds[0] === 'eat' ? 'remind-eat' : 'remind-drink',
+    });
   }
 
   // ───────────── drafting and simulated groups ─────────────

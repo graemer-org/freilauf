@@ -511,3 +511,22 @@ describe('CueDetector: drafting and simulated groups', () => {
     expect(cues(f.feed(at(0.2), 9_000))).toEqual(['draft-on']);
   });
 });
+
+describe('drink and eat reminders', () => {
+  const at = (active: object | null): CueInput =>
+    input(live('riding', { reminders: { active } } as unknown as Partial<LiveState>));
+  const both = ['drink', 'eat'];
+
+  it('one sound per reminder, for what has its sound on', () => {
+    const { feed } = feeder();
+    feed(at(null));
+    expect(cues(feed(at({ seq: 1, kinds: ['drink'], sounds: ['drink'] })))).toEqual([
+      'remind-drink',
+    ]);
+    expect(cues(feed(at({ seq: 1, kinds: ['drink'], sounds: ['drink'] })))).toEqual([]);
+    expect(cues(feed(at(null)))).toEqual([]);
+    expect(cues(feed(at({ seq: 2, kinds: both, sounds: both })))).toEqual(['remind-both']);
+    expect(cues(feed(at({ seq: 3, kinds: both, sounds: ['eat'] })))).toEqual(['remind-eat']);
+    expect(cues(feed(at({ seq: 4, kinds: both, sounds: [] })))).toEqual([]);
+  });
+});
