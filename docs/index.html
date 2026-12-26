@@ -6,7 +6,7 @@
     <title>Freilauf — indoor cycling without the virtual world</title>
     <meta
       name="description"
-      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, sound cues, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
+      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, drink and eat reminders, sound cues, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
@@ -195,7 +195,7 @@
             <div class="feature-text">
               <h3>Sounds, so you can watch the film</h3>
               <p>
-                61 short sounds in six groups tell you what happens without a look at the screen:
+                64 short sounds in seven groups tell you what happens without a look at the screen:
                 three ticks and a tone when the workout step changes — rising for harder, falling
                 for easier — a power-up collected or used, your ghost passing, a cheer, a lost
                 sensor. Set the volume, switch groups on or off, and play each sound in Settings to
@@ -217,10 +217,10 @@
                 class="shot"
                 src="assets/site/sound-light.webp"
                 width="1280"
-                height="1058"
+                height="1264"
                 loading="lazy"
                 decoding="async"
-                alt="Settings, Sound: a switch for sound cues with the hint that M mutes them during a ride, the volume at 60 %, and switches for Ride and workout, Power-ups and Rumble, Quick events and groups, Ghost rider, Friends and Device warnings, most with ‘Learn these sounds’ below."
+                alt="Settings, Sound: a switch for sound cues with the hint that M mutes them during a ride, the volume at 60 %, and switches for Ride and workout, Power-ups and Rumble, Quick events and groups, Drink and eat reminders, Ghost rider, Friends and Device warnings, each with ‘Learn these sounds’ below."
               />
             </picture>
           </div>
@@ -411,8 +411,114 @@
             />
           </div>
 
-          <section id="drafting" class="spotlight" aria-labelledby="drafting-title">
+          <section id="reminders" class="spotlight" aria-labelledby="reminders-title">
             <p class="eyebrow">New</p>
+            <h3 id="reminders-title" class="spotlight-title">Time to drink, time to eat</h3>
+            <p class="intro">
+              On a trainer it is easy to forget the bottle. Freilauf can remind you to drink and to
+              eat while you ride: a calm card in the ride scene, with a soft sound. After 8 seconds
+              it goes by itself; the R key or a click puts it away sooner.
+            </p>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/reminders-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/reminders-light.webp"
+                  width="1280"
+                  height="671"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Riding a country road: a blue card on the left of the scene shows a bottle and says ‘Time to drink, Bottle’, with the key R; the rider and the gradient stay clear of it."
+              /></picture>
+              <figcaption>
+                The card stays clear of the rider and the gradient. “Bottle” is the rider’s own
+                note. The road is made up, for testing.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>In the scene, out of the way</h3>
+              <p>
+                The card takes a place that is free: in the road view on the left, below a quick
+                event if there is one; in the side view under the road, or at the top when it goes
+                downhill. In a small window it is a short note above the scene instead. The overlay
+                shows it too.
+              </p>
+              <p>
+                If something else wants your attention, such as a quick event, a countdown or a new
+                workout step, the reminder waits, at most 90 seconds. If both are due within about a
+                minute, they come as one. Nothing has to be confirmed or counts as missed, and the
+                ride and the trainer do not notice it.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/reminders-views-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/reminders-views-light.webp"
+                  width="1280"
+                  height="371"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Two views: the side view with the card ‘Time to drink, Bottle’ at the bottom right, under the road; and the road view with one card for both, ‘Drink and eat, Bottle + Gel’, with a bottle and a bar."
+              /></picture>
+              <figcaption>Under the road in the side view; one card when both are due.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Set up your way</h3>
+              <p>
+                Drinking and eating each have their own switch, interval, sound and a few words of
+                your own. Drinking starts at every 15 minutes, eating at every 45. Only ridden time
+                counts, not pauses, and a change counts at once, also during a ride.
+              </p>
+              <p>
+                Eating can also go by energy: after a certain amount of carbohydrate burned, so
+                sooner when you ride hard. That amount is a rough estimate from your power and your
+                FTP, not a measurement and not advice on how much to eat.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/reminders-settings-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/reminders-settings-light.webp"
+                  width="1280"
+                  height="966"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Settings, Reminders: ‘Remind me to drink’ is on, every 15 minutes; ‘Remind me to eat’ is on, by time, every 45 minutes. Each has a field ‘Your words’ and a switch ‘With a sound’."
+              /></picture>
+              <figcaption>Both are on at first; each can be switched off.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>In every kind of ride</h3>
+              <p>
+                Free rides, routes, workouts and group rides have reminders, and everyone sees only
+                their own. In an FTP test there is only the one to drink, and it stays away from the
+                hardest part.
+              </p>
+            </div>
+            <p class="note">
+              <strong>Status:</strong> this has only run with the simulated trainer. Nobody has
+              listened to the sounds yet, and nobody has tried on a long ride whether the intervals
+              and the 8 seconds fit.
+            </p>
+            <p class="links">
+              <a href="https://github.com/graemer-org/freilauf/blob/main/docs/reminders.md"
+                >Drink and eat reminders</a
+              >
+            </p>
+          </section>
+
+          <section id="drafting" class="spotlight" aria-labelledby="drafting-title">
             <h3 id="drafting-title" class="spotlight-title">Drafting, and groups to hang on to</h3>
             <p class="intro">
               Close behind another rider the air is calmer, and now the ride knows it: you go faster
@@ -690,10 +796,10 @@
             </h3>
             <p class="intro">
               On a real road you orient yourself by junctions, lights and signs. Routes with
-              imported surroundings show them: side roads with their name plates, traffic lights,
-              zebra crossings, level crossings, roundabout signs, and town signs where you enter a
-              place and leave it again. What stands behind a house stays hidden until the road
-              opens, and name plates and labels keep out of each other's way.
+              imported surroundings show them: side roads with their name plates, traffic lights on
+              the road you ride, zebra crossings, level crossings, roundabout signs, and town signs
+              where you enter a place and leave it again. What stands behind a house stays hidden
+              until the road opens, and name plates and labels keep out of each other's way.
             </p>
             <figure class="hero-shot">
               <picture>
@@ -708,7 +814,7 @@
                   height="671"
                   loading="lazy"
                   decoding="async"
-                  alt="Riding through a village on an imported route: a green traffic light with a stop line just ahead, a side road leaving to the right with a small name plate ‘Mühlweg’, and simple shaded houses on both sides."
+                  alt="Riding through a village on an imported route: a green traffic light with a stop line just ahead, a side road leaving to the right with a small name plate ‘Mühlweg’ and no house on it, and simple shaded houses on both sides."
                 />
               </picture>
               <figcaption>
@@ -716,6 +822,20 @@
                 testing.
               </figcaption>
             </figure>
+            <div class="feature-text">
+              <h3>Lights where you would meet them</h3>
+              <p>
+                Only lights on the road you ride count, not those of a road beside your cycle path
+                or on a bridge above. A map often has a light for every lane and stop line; here an
+                intersection has one, and two lights are at least 110 metres apart. A pedestrian
+                light between junctions is drawn as a crossing.
+              </p>
+              <p>
+                Side roads follow the course they have on the map, bends included, for up to 90
+                metres. No house, hedge or tree stands on them: a house in the way is moved a
+                little, made smaller or left out.
+              </p>
+            </div>
             <div class="feature-text">
               <h3>Turning off for real</h3>
               <p>
@@ -739,7 +859,7 @@
                   height="423"
                   loading="lazy"
                   decoding="async"
-                  alt="Three moments of a right turn: the rider heads straight for a junction with a green traffic light and the road sign ‘L 9’; leans into the corner in the middle of the junction; and comes out on a street lined with houses and street lamps, with a parked blue car."
+                  alt="Three moments of a right turn: the rider heads straight for a junction with a green traffic light and the road sign ‘L 9’; leans into the corner in the middle of the junction; and comes out on a street lined with houses, with a street lamp and a parked blue car."
                 />
               </picture>
               <figcaption>
@@ -769,7 +889,7 @@
                   height="423"
                   loading="lazy"
                   decoding="async"
-                  alt="Three moments at one traffic light: it is red while the rider approaches round a bend, green just before the rider reaches the stop line, and once it is passed the scene says ‘Green wave ×3’."
+                  alt="Three moments at one traffic light: it is red while the rider is still some way off, green as the rider reaches the stop line, and once it is passed, in the turn behind it, the scene says ‘Green wave ×3’."
                 />
               </picture>
               <figcaption>Red on the approach, green just in time, three in a row.</figcaption>
@@ -783,8 +903,11 @@
                   are two options of the surroundings import, both on.
                 </p>
                 <p>
-                  Only routes with imported surroundings have landmarks. If you imported them with
-                  an earlier version, choose “Load again” in the route's details.
+                  Only routes with imported surroundings have landmarks. If a route was imported
+                  before there were any, choose “Load again” in its details. If it has them from
+                  before the light rules above, it shows fewer lights than it did, but not yet the
+                  right ones, and straight side roads; “Update junctions” in its details loads the
+                  junctions and houses again and keeps the rest. The app never does this unasked.
                 </p>
               </div>
               <picture>
@@ -805,9 +928,9 @@
             </div>
 
             <p class="note">
-              <strong>Status:</strong> tested only with a made-up map and fake servers. Which
-              junctions are drawn, where the road turns off and where a town sign stands has not
-              been tried with real map data yet.
+              <strong>Status:</strong> tested only with made-up map extracts and fake servers. Which
+              lights count, which junctions are drawn, where the road turns off and where a town
+              sign stands has not been tried with real map data yet.
             </p>
             <p class="links">
               <a
@@ -1458,7 +1581,7 @@
           <p>
             Freilauf is <strong>early</strong> and has <strong>no published releases yet</strong>;
             you build it from source, or build the installers with the release workflow. Everything
-            on this page works and is tested end to end against simulated devices — over 2,500 unit
+            on this page works and is tested end to end against simulated devices — over 2,600 unit
             tests plus Playwright end-to-end tests of the desktop app and the browser build. Some of
             it has met real hardware; much has not.
           </p>
@@ -1514,8 +1637,9 @@
             </li>
             <li class="open">
               The background import, junctions and the turns at them, traffic lights and town signs:
-              tested with a made-up map and fake servers only. The two fallback map servers are
-              unverified, and the rules behind the landmarks have never seen real map data.
+              tested with made-up map extracts and fake servers only. The two fallback map servers
+              are unverified, and the rules behind the landmarks, the newer ones for traffic lights
+              and side roads included, have never seen real map data.
             </li>
             <li class="open">
               Details along the road — trees, sights, street furniture, and the made-up traffic and
@@ -1531,9 +1655,13 @@
               on a real trainer.
             </li>
             <li class="open">
-              Sound cues, those of the quick events and groups included: checked by measurement only
-              — nobody has listened to them yet. Spoken workout changes are tested with fake voices
-              only.
+              Drink and eat reminders: run with the simulated trainer only. Nobody has listened to
+              their sounds yet.
+            </li>
+            <li class="open">
+              Sound cues, those of the quick events, groups and reminders included: checked by
+              measurement only — nobody has listened to them yet. Spoken workout changes are tested
+              with fake voices only.
             </li>
             <li class="open">Workouts fitted to an episode, including “hard now”.</li>
             <li class="open">
@@ -1702,6 +1830,12 @@
                     >Quick events</a
                   >
                   — the ten events, points and streaks, when they come, switching them off
+                </li>
+                <li>
+                  <a href="https://github.com/graemer-org/freilauf/blob/main/docs/reminders.md"
+                    >Drink and eat reminders</a
+                  >
+                  — by time or by energy, your own words, when they come, where they are
                 </li>
                 <li>
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/sound.md"
