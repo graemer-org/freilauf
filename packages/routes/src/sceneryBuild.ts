@@ -14,7 +14,8 @@
  *   rows of houses) that belongs to a place node; moved onto a mapped town-limit sign nearby.
  * - Junctions: nodes of other roads on the route from which a way leads away from it. Bridges,
  *   tunnels and other layers never make one. Close ones merge; dense ones are thinned.
- * - Traffic lights, crossings, level crossings, roundabouts: mapped nodes (ways) on the route.
+ * - Traffic lights and crossings: those on the ridden way, one light per intersection
+ *   (sceneryLights.ts). Level crossings, roundabouts: mapped nodes (ways) on the route.
  * - Bridges and tunnels: highway ways tagged so that run along the route for a while.
  *
  * Everything beyond the corridor is dropped; counts and size are bounded (boundScenery).
@@ -44,6 +45,7 @@ import {
   type RoadClass,
   type RoadFeatureKind,
   SCENERY_CORRIDOR_M,
+  MAX_ARM_BENDS,
   type SceneryBuilding,
   type SceneryJunction,
   type SceneryModel,
@@ -52,8 +54,16 @@ import {
   type SceneryStretch,
   type SceneryStructure,
   type StructureKind,
+  thin,
   type WaterKind,
 } from './scenery';
+import {
+  type LightJunction,
+  lightKind,
+  type LightNode,
+  placeLights,
+  type Way,
+} from './sceneryLights';
 import type { RouteTrack } from './types';
 
 /** Spacing of the probes across the route (m). */
@@ -94,9 +104,17 @@ const LONE_NODE_M = 5;
 /** A side road is followed this far to tell it from the ridden road (and for its angle). */
 const ARM_PROBE_M = 28;
 const ARM_MIN_M = 10;
-/** Drawn length at most, and when the way ends at another junction. */
+/** Drawn length at most, and where the route goes on without a mapped road. */
 const ARM_MAX_M = 90;
 const ARM_OPEN_M = 50;
+/** A side road this near to a straight line (m) is one; else its bends are kept. */
+const ARM_BEND_M = 1.5;
+/** Its mouth is straight for this long at least (m). */
+const ARM_MOUTH_M = 14;
+/** At the end of a mapped way, the road goes on along another one up to this turn (degrees). */
+const ARM_ON_DEG = 120;
+/** A side road that comes back this near to the route (m) ends there. */
+const ARM_BACK_M = 12;
 /** Junction nodes closer than this along the route are one junction. */
 const JUNCTION_MERGE_M = 22;
 /** Least distance (m) between two junctions the route turns off at. */
@@ -130,6 +148,31 @@ function isStructure(t: OsmTags): boolean {
   const yes = (v: string | undefined): boolean => !!v && v !== 'no';
   return yes(t.bridge) || yes(t.tunnel);
 }
+/** OSM ways that meet share a node, and with it these exact coordinates. */
+const keyOf = (p: LatLon): string => `${p.lat},${p.lon}`;
+
+/**
+ * A way that is no road but may be ridden on: how much less likely than a road at the same
+ * distance (m). Null: not one to ride a bike on.
+ */
+function pathPenalty(t: OsmTags): number | null {
+  switch (t.highway) {
+    case 'cycleway':
+      return 1;
+    case 'path':
+    case 'footway':
+      if (t.bicycle === 'designated') return 1;
+      return t.highway === 'path' || t.bicycle === 'yes' ? 3 : null;
+    case 'track':
+    case 'pedestrian':
+      return 2;
+    case 'service':
+      return 3;
+    default:
+      return null;
+  }
+}
+
 /** On a bridge, in a tunnel or on another layer: never at grade with the ridden road. */
 const atGrade = (t: OsmTags): boolean =>
   !isStructure(t) && !(t.layer && Number.parseFloat(t.layer) !== 0);
@@ -141,8 +184,13 @@ interface Leg {
   headingDeg: number;
   ridden: boolean;
   road: Road;
-  arm: Pick<JunctionArm, 'angleDeg' | 'widthM' | 'lengthM'>;
+  /** Identity of the node it leaves the route at. */
+  key: string;
+  arm: Pick<JunctionArm, 'angleDeg' | 'widthM' | 'lengthM' | 'bends'>;
 }
+type Point = { x: number; y: number };
+/** The mapped roads at each node. */
+type Net = ReadonlyMap<string, readonly { road: Road; i: number }[]>;
 
 export const headingOf = (dx: number, dy: number): number => (Math.atan2(dx, dy) * 180) / Math.PI;
 /** An angle in degrees brought into (−180, 180]. */
@@ -174,18 +222,22 @@ interface Road {
   keys: string[];
 }
 
-/** Items at least `gapM` apart along the route, better ones (lower rank) first. */
-export function thin<T extends { alongM: number }>(
-  list: readonly T[],
-  gapM: (t: T) => number,
-  rank: (t: T) => number = () => 0,
-): T[] {
-  const kept: T[] = [];
-  for (const t of [...list].sort((a, b) => rank(a) - rank(b) || a.alongM - b.alongM)) {
-    if (kept.every((k) => Math.abs(k.alongM - t.alongM) >= Math.min(gapM(t), gapM(k))))
-      kept.push(t);
+/** A line with fewer points, none of the others further than `tol` from it (Douglas-Peucker). */
+function simplify(line: readonly Point[], tol: number): Point[] {
+  const a = line[0]!;
+  const b = line[line.length - 1]!;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  let far = 0;
+  let at = 0;
+  for (let i = 1; i < line.length - 1; i++) {
+    const p = line[i]!;
+    const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len);
+    const u = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(p.x - a.x - (b.x - a.x) * u, p.y - a.y - (b.y - a.y) * u);
+    if (d > far) [far, at] = [d, i];
   }
-  return kept.sort((a, b) => a.alongM - b.alongM);
+  if (far <= tol) return [a, b];
+  return [...simplify(line.slice(0, at + 1), tol).slice(0, -1), ...simplify(line.slice(at), tol)];
 }
 
 const STOREY_M = 3;
@@ -374,7 +426,13 @@ export class SceneryBuilder {
   readonly #structureAlongs: { kind: StructureKind; along: number[] }[] = [];
   readonly #features: SceneryFeatures;
   readonly #roads: Road[] = [];
-  readonly #roadNodes: { kind: RoadFeatureKind; x: number; y: number }[] = [];
+  /** Level crossings. */
+  readonly #rails: Point[] = [];
+  /** Traffic lights and crossings, and the ways the route may run on. */
+  readonly #lights: LightNode[] = [];
+  readonly #ways: Way[] = [];
+  /** The junctions of the last build before any were thinned out. */
+  #met: LightJunction[] = [];
   readonly #limits: { x: number; y: number; name: string }[] = [];
   /** Per probe: 1 where residential land use reaches the road. */
   readonly #builtUp: Uint8Array;
@@ -525,7 +583,7 @@ export class SceneryBuilder {
   #addOne(e: OsmElement): void {
     const t = e.tags;
     if (e.type === 'node') {
-      this.#addNode(project(this.proj, e.lat, e.lon), t);
+      this.#addNode(e, t);
       return;
     }
     if (e.type === 'way' && t.highway) {
@@ -565,7 +623,8 @@ export class SceneryBuilder {
     this.#probeArea(segmentsOf(this.proj, rings), area);
   }
 
-  #addNode(p: { x: number; y: number }, t: OsmTags): void {
+  #addNode(ll: LatLon, t: OsmTags): void {
+    const p = project(this.proj, ll.lat, ll.lon);
     if (this.#features.townSigns) {
       const kind = t.place as PlaceKind | undefined;
       const name = cleanText(t.name ?? '', MAX_PLACE_NAME);
@@ -575,23 +634,32 @@ export class SceneryBuilder {
         this.#limits.push({ name: t.city_limit === 'end' ? '' : name, x: p.x, y: p.y });
     }
     if (!this.#features.junctions) return;
-    const kind: RoadFeatureKind | null =
-      t.highway === 'traffic_signals' || t.crossing === 'traffic_signals'
-        ? 'signals'
-        : t.railway === 'level_crossing'
-          ? 'level_crossing'
-          : t.highway === 'crossing' && t.crossing !== 'unmarked' && t.crossing !== 'no'
-            ? 'crossing'
-            : null;
-    if (kind) this.#roadNodes.push({ kind, x: p.x, y: p.y });
+    if (t.railway === 'level_crossing') this.#rails.push(p);
+    const zebra = t.highway === 'crossing' && t.crossing !== 'unmarked' && t.crossing !== 'no';
+    const kind = lightKind(t) ?? (zebra ? 'crossing' : null);
+    if (!kind) return;
+    const said = t['traffic_signals:direction'];
+    const facing = said === 'forward' ? 1 : said === 'backward' ? -1 : 0;
+    this.#lights.push({ kind, ...p, key: keyOf(ll), facing });
   }
 
   #addRoad(geometry: readonly LatLon[], tags: OsmTags): void {
     const cls = (tags.highway ?? '').replace(/_link$/, '') as RoadClass;
     const rank = ROAD_CLASSES.indexOf(cls);
-    if (rank < 0) return;
+    const penaltyM = rank < 0 ? pathPenalty(tags) : 0;
+    if (penaltyM === null) return;
     const pts = geometry.map((p) => project(this.proj, p.lat, p.lon));
     if (!pts.some((p) => this.passes(p.x, p.y, ROAD_REACH_M).length > 0)) return;
+    const keys = geometry.map(keyOf);
+    this.#ways.push({
+      path: rank < 0,
+      penaltyM,
+      oneway:
+        tags.oneway === '-1' ? -1 : tags.oneway === 'yes' || tags.junction === 'roundabout' ? 1 : 0,
+      pts,
+      keys,
+    });
+    if (rank < 0) return;
     this.#roads.push({
       rank,
       widthM: ROAD_WIDTH_M[cls],
@@ -599,7 +667,7 @@ export class SceneryBuilder {
       ref: cleanText(tags.ref ?? '', MAX_ROAD_NAME),
       roundabout: tags.junction === 'roundabout' || tags.junction === 'circular',
       pts,
-      keys: geometry.map((p) => `${p.lat},${p.lon}`),
+      keys,
     });
   }
 
@@ -1032,29 +1100,21 @@ export class SceneryBuilder {
    * The road leaving node i of `road` in one direction, seen from the route at `pass`: `ridden`
    * when it stays with the route; null when it is too short to tell.
    */
-  #leg(
-    road: Road,
-    i: number,
-    dir: 1 | -1,
-    pass: Pass,
-    shared: (key: string) => boolean,
-  ): Leg | null {
+  #leg(road: Road, i: number, dir: 1 | -1, pass: Pass, net: Net): Leg | null {
     const p0 = road.pts[i]!;
-    const line: { x: number; y: number; len: number }[] = [];
-    let probe: { x: number; y: number } | null = null;
+    let probe: Point | null = null;
     let len = 0;
     let end = i;
-    for (let k = i + dir; k >= 0 && k < road.pts.length && len < ARM_MAX_M; k += dir) {
+    for (let k = i + dir; !probe && k >= 0 && k < road.pts.length; k += dir) {
       const a = road.pts[k - dir]!;
       const b = road.pts[k]!;
       const seg = Math.hypot(b.x - a.x, b.y - a.y);
-      if (!probe && len + seg >= ARM_PROBE_M) {
+      if (len + seg >= ARM_PROBE_M) {
         const t = (ARM_PROBE_M - len) / seg;
         probe = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
       }
       len += seg;
       end = k;
-      line.push({ ...b, len });
     }
     if (!probe && len < ARM_MIN_M) return null;
     const probeLen = probe ? ARM_PROBE_M : len;
@@ -1066,13 +1126,6 @@ export class SceneryBuilder {
     const pl = Math.hypot(probe.x - p0.x, probe.y - p0.y) || 1;
     const ux = (probe.x - p0.x) / pl;
     const uy = (probe.y - p0.y) / pl;
-    // As far as the way keeps to a straight line from the junction.
-    let straight = 0;
-    for (const q of line) {
-      if (Math.abs((q.x - p0.x) * uy - (q.y - p0.y) * ux) > 8) break;
-      straight = q.len;
-    }
-    if (straight === len && len < ARM_OPEN_M && shared(road.keys[end]!)) straight = ARM_OPEN_M;
     // The route's direction there: the mean over a few samples, as the scene lays it out.
     const s0 = Math.max(0, pass.seg - 1);
     const s1 = Math.min(this.#track.count - 1, pass.seg + 2);
@@ -1087,12 +1140,104 @@ export class SceneryBuilder {
       headingDeg: headingOf(ux, uy),
       ridden,
       road,
+      key: road.keys[i]!,
       arm: {
         angleDeg: (deg >= 0 ? 1 : -1) * Math.round(Math.max(30, Math.min(150, Math.abs(deg)))),
         widthM: road.widthM,
-        lengthM: Math.round(Math.max(probeLen, Math.min(ARM_MAX_M, straight))),
+        ...this.#course(road, i, dir, pass, net, ux, uy),
       },
     };
+  }
+
+  /**
+   * How a side road goes on from the junction, for ARM_MAX_M at most: from one mapped way to the
+   * next where they meet, its bends in the frame of its direction (ux, uy).
+   */
+  #course(
+    from: Road,
+    start: number,
+    dir: 1 | -1,
+    pass: Pass,
+    net: Net,
+    ux: number,
+    uy: number,
+  ): Pick<JunctionArm, 'lengthM' | 'bends'> {
+    const p0 = from.pts[start]!;
+    const line: Point[] = [p0];
+    let len = 0;
+    const used = new Set<Road>([from]);
+    let road = from;
+    let k = start;
+    let step = dir;
+    while (len < ARM_MAX_M) {
+      const a = road.pts[k]!;
+      const b = road.pts[k + step];
+      if (b) {
+        const seg = Math.hypot(b.x - a.x, b.y - a.y);
+        const t = Math.min(1, (ARM_MAX_M - len) / (seg || 1));
+        const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        if (len > ARM_PROBE_M && Math.abs(this.#offsetNear(q.x, q.y, pass.alongM)) < ARM_BACK_M)
+          break;
+        line.push(q);
+        len += seg * t;
+        k += step;
+        continue;
+      }
+      // The way ends here; the road usually goes on as another one, or meets one.
+      const c = line[line.length - 2];
+      if (!c) break;
+      const heading = headingOf(a.x - c.x, a.y - c.y);
+      let best: { road: Road; i: number; dir: 1 | -1; off: number } | null = null;
+      for (const n of net.get(road.keys[k]!) ?? [])
+        for (const d of [1, -1] as const) {
+          const q = n.road.pts[n.i + d];
+          if (!q || used.has(n.road) || n.road.roundabout) continue;
+          const off = apart(headingOf(q.x - a.x, q.y - a.y), heading);
+          if (off <= ARM_ON_DEG && (!best || off < best.off))
+            best = { road: n.road, i: n.i, dir: d, off };
+        }
+      if (!best) break;
+      used.add(best.road);
+      road = best.road;
+      k = best.i;
+      step = best.dir;
+    }
+    const lengthM = Math.max(1, Math.round(len));
+    const uv = line.map((q) => {
+      const x = q.x - p0.x;
+      const y = q.y - p0.y;
+      return { x: x * ux + y * uy, y: x * uy - y * ux };
+    });
+    if (len <= ARM_MOUTH_M || uv.every((q) => Math.abs(q.y) <= ARM_BEND_M)) return { lengthM };
+    // Straight through its mouth, then as it is.
+    let at = 0;
+    let first = 1;
+    for (; first < uv.length - 1; first++) {
+      const seg = Math.hypot(uv[first]!.x - uv[first - 1]!.x, uv[first]!.y - uv[first - 1]!.y);
+      if (at + seg >= ARM_MOUTH_M) break;
+      at += seg;
+    }
+    const a = uv[first - 1]!;
+    const b = uv[first]!;
+    const t = Math.min(1, (ARM_MOUTH_M - at) / (Math.hypot(b.x - a.x, b.y - a.y) || 1));
+    const rest = [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, ...uv.slice(first)];
+    let bends = simplify(rest, ARM_BEND_M);
+    for (let tol = 2 * ARM_BEND_M; bends.length > MAX_ARM_BENDS; tol *= 1.5)
+      bends = simplify(rest, tol);
+    return { lengthM, bends: bends.map((q) => ({ u: Math.round(q.x), v: Math.round(q.y) })) };
+  }
+
+  /** Position and direction (unit vector) of the route. */
+  at(alongM: number): { x: number; y: number; ux: number; uy: number } {
+    const n = this.#track.count;
+    const f = Math.max(0, Math.min(n - 1, alongM / this.#track.stepM));
+    const i = Math.min(n - 2, Math.floor(f));
+    const x = this.#x[i]!;
+    const y = this.#y[i]!;
+    const dx = this.#x[i + 1]! - x;
+    const dy = this.#y[i + 1]! - y;
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: x + dx * (f - i), y: y + dy * (f - i), ux: dx / len, uy: dy / len };
   }
 
   /** The route's compass heading from one distance to another; null where there is no route. */
@@ -1174,7 +1319,10 @@ export class SceneryBuilder {
   }
 
   /** Roundabouts on the route: where it enters and leaves the ring, and the roads around it. */
-  #roundabouts(structures: readonly SceneryStructure[]): (SceneryJunction & { rank: number })[] {
+  #roundabouts(
+    structures: readonly SceneryStructure[],
+    net: Net,
+  ): (SceneryJunction & { rank: number })[] {
     const out: (SceneryJunction & { rank: number })[] = [];
     // A ring is often mapped as several ways.
     const ring = this.#roads.filter((r) => r.roundabout);
@@ -1199,7 +1347,7 @@ export class SceneryBuilder {
           if (!here.has(key)) return;
           for (const dir of [1, -1] as const) {
             const pass = { alongM: mid, offsetM: 0, seg: Math.floor(mid / this.#track.stepM) };
-            const leg = this.#leg(road, i, dir, pass as Pass, () => false);
+            const leg = this.#leg(road, i, dir, pass as Pass, net);
             if (!leg) continue;
             const bearing = turn(leg.headingDeg - route.incoming);
             // The road the route comes in on, and the one it leaves by.
@@ -1226,10 +1374,16 @@ export class SceneryBuilder {
   }
 
   #junctions(structures: readonly SceneryStructure[]): SceneryJunction[] {
-    const use = new Map<string, number>();
-    for (const r of this.#roads) for (const k of new Set(r.keys)) use.set(k, (use.get(k) ?? 0) + 1);
-    const shared = (k: string): boolean => (use.get(k) ?? 0) > 1;
-    const rings = this.#roundabouts(structures);
+    const net = new Map<string, { road: Road; i: number }[]>();
+    for (const road of this.#roads)
+      road.keys.forEach((k, i) => {
+        const list = net.get(k);
+        if (!list) net.set(k, [{ road, i }]);
+        // A closed way has its first node twice.
+        else if (list.every((x) => x.road !== road)) list.push({ road, i });
+      });
+    const shared = (k: string): boolean => (net.get(k)?.length ?? 0) > 1;
+    const rings = this.#roundabouts(structures, net);
     const inRing = (m: number): boolean =>
       rings.some((r) => m > r.alongM - 25 && m < r.alongM + r.exitM + 25);
     const sides: Leg[] = [];
@@ -1241,7 +1395,7 @@ export class SceneryBuilder {
         for (const pass of this.passes(p.x, p.y, reach)) {
           if (onStructure(structures, pass.alongM) || inRing(pass.alongM)) continue;
           for (const dir of [1, -1] as const) {
-            const leg = this.#leg(r, i, dir, pass, shared);
+            const leg = this.#leg(r, i, dir, pass, net);
             if (leg) (leg.ridden ? ridden : sides).push(leg);
           }
         }
@@ -1255,6 +1409,11 @@ export class SceneryBuilder {
       if (g && c.alongM - g[g.length - 1]!.alongM <= JUNCTION_MERGE_M) g.push(c);
       else groups.push([c]);
     }
+    this.#met = groups.map((g) => ({
+      alongM: g[0]!.alongM,
+      rank: Math.min(...g.map((l) => l.road.rank)),
+      keys: new Set(g.map((l) => l.key)),
+    }));
     let first = 0;
     const all = groups.map((g) => {
       const main = g.reduce((a, b) => (b.road.rank < a.road.rank ? b : a));
@@ -1292,21 +1451,13 @@ export class SceneryBuilder {
       .slice(0, MAX_SCENERY_JUNCTIONS);
   }
 
-  #roadFeatures(
-    structures: readonly SceneryStructure[],
-    junctions: readonly SceneryJunction[],
-  ): SceneryRoadFeature[] {
+  #roadFeatures(structures: readonly SceneryStructure[]): SceneryRoadFeature[] {
     type At = { alongM: number };
-    const at: Record<RoadFeatureKind, At[]> = {
-      signals: [],
-      crossing: [],
-      level_crossing: [],
-      roundabout: [],
-    };
-    for (const n of this.#roadNodes) {
-      for (const { alongM } of this.passes(n.x, n.y, n.kind === 'signals' ? SHARED_NODE_M : 8))
-        if (!onStructure(structures, alongM)) at[n.kind].push({ alongM });
-    }
+    const over = (m: number): boolean => onStructure(structures, m);
+    const rails = this.#rails
+      .flatMap((p) => this.passes(p.x, p.y, 8))
+      .filter((p) => !over(p.alongM));
+    const rings: At[] = [];
     for (const r of this.#roads) {
       if (!r.roundabout) continue;
       const alongs = r.pts
@@ -1314,28 +1465,22 @@ export class SceneryBuilder {
         .map((p) => p.alongM)
         .sort((a, b) => a - b);
       alongs.forEach((a, i) => {
-        if (i === 0 || a - alongs[i - 1]! > 100) at.roundabout.push({ alongM: Math.max(0, a - 8) });
+        if (i === 0 || a - alongs[i - 1]! > 100) rings.push({ alongM: Math.max(0, a - 8) });
       });
     }
-    // The lights of one intersection are mapped per approach: one stands for all. It stands
-    // before the junction, not in the middle of it.
-    const signals = thin(at.signals, () => 45).map(({ alongM }) => {
-      const j = junctions.find((q) => Math.abs(q.alongM - alongM) <= 8);
-      return { alongM: j ? Math.max(0, j.alongM - 8) : alongM };
-    });
-    const clear = (x: At, list: readonly At[], m: number): boolean =>
-      list.every((q) => Math.abs(q.alongM - x.alongM) >= m);
-    const kinds: [RoadFeatureKind, At[]][] = [
-      ['signals', signals],
-      [
-        'crossing',
-        thin(at.crossing, () => 40).filter((x) => clear(x, signals, 25) && clear(x, junctions, 6)),
-      ],
-      ['level_crossing', thin(at.level_crossing, () => 30)],
-      ['roundabout', thin(at.roundabout, () => 60)],
-    ];
-    return kinds
-      .flatMap(([kind, list]) => list.map((x) => ({ kind, alongM: Math.round(x.alongM) })))
+    const thinned = (kind: RoadFeatureKind, list: At[], gapM: number): SceneryRoadFeature[] =>
+      thin(list, () => gapM).map((x) => ({ kind, alongM: Math.round(x.alongM) }));
+    const geo = {
+      totalM: this.totalM,
+      loop: this.#track.loop,
+      passes: (x: number, y: number, r: number) => this.passes(x, y, r),
+      at: (m: number) => this.at(m),
+    };
+    return [
+      ...placeLights(geo, this.#ways, this.#lights, this.#met, over),
+      ...thinned('level_crossing', rails, 30),
+      ...thinned('roundabout', rings, 60),
+    ]
       .sort((a, b) => a.alongM - b.alongM)
       .slice(0, MAX_SCENERY_ROAD_FEATURES);
   }
@@ -1406,7 +1551,7 @@ export class SceneryBuilder {
       places: this.#signs(buildings, missing),
       structures,
       junctions,
-      roadFeatures: this.#roadFeatures(structures, junctions ?? []),
+      roadFeatures: this.#roadFeatures(structures),
       missing,
       details: null,
       truncated,

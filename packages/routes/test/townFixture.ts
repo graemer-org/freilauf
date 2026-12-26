@@ -263,15 +263,20 @@ export function makeTown(): TownFixture {
   const lane = at(back.fromM + 150);
   road(lane, lane.h - 60, 90, { highway: 'unclassified', name: 'Forest Track Road' });
 
+  /** A light on the road: like in the map, in a node of it (the nearest one). */
+  const light = (m: number): void => {
+    const q = pts.reduce((a, b) => (Math.abs(b.s - m) < Math.abs(a.s - m) ? b : a));
+    node({ highway: 'traffic_signals' }, ll(q.x, q.y));
+  };
   node({ highway: 'traffic_signals' }, ll(c1.x, c1.y));
   node({ highway: 'traffic_signals' }, ll(mid.x, mid.y));
   node({ highway: 'crossing', crossing: 'marked' }, p(village.fromM + 90));
   const top = place('top');
   // Just behind the crest.
-  node({ highway: 'traffic_signals' }, p(top.toM + 70));
+  light(top.toM + 75);
   const last = place('last-village');
-  node({ highway: 'traffic_signals' }, p(last.fromM + 170));
-  const cross = at(last.fromM + 170);
+  light(last.fromM + 165);
+  const cross = at(last.fromM + 165);
   road(cross, cross.h + 90, 100, { highway: 'tertiary', name: 'Market Street' });
   road(cross, cross.h - 90, 100, { highway: 'tertiary', name: 'Market Street' });
 
@@ -313,7 +318,7 @@ export function makeTown(): TownFixture {
   houses(place('zig').fromM + 20, last.toM - 30);
   houses(place('old-town').fromM + 25, place('old-town-end').toM - 5);
   // Behind the bend, out of sight behind the houses until it opens.
-  node({ highway: 'traffic_signals' }, p(place('old-town-end').fromM + 35));
+  light(place('old-town-end').fromM + 32);
   way({ landuse: 'residential' }, rect(village.fromM, village.toM, -70, 70));
   way({ landuse: 'residential' }, rect(last.fromM, last.toM - 40, -70, 70));
   way(

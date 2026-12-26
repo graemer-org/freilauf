@@ -13,10 +13,11 @@ import { cleanText, utf8ByteLength } from './geo';
 export const SCENERY_FORMAT = 'freilauf-scenery';
 /**
  * 2 adds junctions, road features, town exits and unloaded stretches; 3 adds the details (trees,
- * hedges, sights, street furniture, the class of the ridden road). Older files are still read,
- * without them.
+ * hedges, sights, street furniture, the class of the ridden road); 4 has one traffic light per
+ * intersection of the ridden road and side roads with their bends. Older files are still read,
+ * without what they lack, and with their lights thinned out (`oldLights`).
  */
-export const SCENERY_FORMAT_VERSION = 3;
+export const SCENERY_FORMAT_VERSION = 4;
 /** Required attribution wherever the data is shown (ODbL). */
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
 
@@ -42,6 +43,14 @@ export const MAX_SIGHT_NAME = 30;
 export const MAX_ROAD_NAME = 28;
 /** Roads kept per junction, the one the route goes on along included. */
 export const MAX_JUNCTION_ARMS = 5;
+/** Points kept of a side road that bends. */
+export const MAX_ARM_BENDS = 8;
+/**
+ * Least distance of two traffic lights along the route (m). A wide intersection spans up to about
+ * 100 m from the first stop line to the last light behind it, while signalled intersections of a
+ * town are hardly ever nearer to each other than a block of 120 to 150 m.
+ */
+export const SIGNAL_GAP_M = 110;
 /** Stretches longer than this are split (keeps the lookups by distance cheap). */
 export const MAX_STRETCH_M = 2_000;
 /** Longest place name kept (characters). */
@@ -192,8 +201,13 @@ export interface JunctionArm {
    */
   angleDeg: number;
   widthM: number;
-  /** How far it runs roughly straight (m). */
+  /** How far it is known, or runs roughly straight in files before version 4 (m). */
   lengthM: number;
+  /**
+   * Its course when it bends: points after the junction, `u` metres along the arm's direction
+   * and `v` to the right of it. Absent: straight on for `lengthM`.
+   */
+  bends?: { u: number; v: number }[];
   /** Null when the route goes on where no road is mapped. */
   road: RoadClass | null;
   name: string;
@@ -310,6 +324,11 @@ export interface SceneryModel {
   details: SceneryDetails | null;
   /** True when the caps dropped features (a very dense route). */
   truncated: boolean;
+  /**
+   * Set when the surroundings were loaded before version 4: too many traffic lights were kept
+   * then, and all that can be done without the map data is to thin them out.
+   */
+  oldLights?: true;
 }
 
 /** What the Routes tab shows about a route's stored scenery. */
@@ -321,6 +340,8 @@ export interface ScenerySummary {
   /** Null when loaded without junctions. */
   junctions: number | null;
   signals: number;
+  /** The lights come from an older version; loading the surroundings again corrects them. */
+  oldLights: boolean;
   trees: number;
   /** Names of the sights. */
   sights: string[];
@@ -397,6 +418,7 @@ export function summarizeScenery(m: SceneryModel, bytes: number): ScenerySummary
     places: [...new Set(m.places.map((p) => p.name))].slice(0, 20),
     junctions: m.junctions?.length ?? null,
     signals: m.roadFeatures.filter((x) => x.kind === 'signals').length,
+    oldLights: m.oldLights === true,
     trees: m.details?.trees.length ?? 0,
     sights: [...new Set((m.details?.sights ?? []).map((x) => x.name).filter(Boolean))].slice(0, 20),
     detailsMissing: DETAIL_LAYERS.filter((id) => !m.details?.layers.includes(id)),
@@ -429,6 +451,7 @@ export function encodeScenery(m: SceneryModel): string {
     corridorM: m.corridorM,
     attribution: OSM_ATTRIBUTION,
     truncated: m.truncated,
+    ...(m.oldLights ? { o: 1 } : {}),
     b: m.buildings.map((b) => [
       dm(b.alongM),
       dm(b.offsetM),
@@ -478,6 +501,7 @@ export function encodeScenery(m: SceneryModel): string {
               a.road ? kindIndex(ROAD_CLASSES, a.road) : -1,
               a.name,
               a.ref,
+              ...(a.bends ? [a.bends.flatMap((q) => [m1(q.u), m1(q.v)])] : []),
             ]),
           ]),
         }
@@ -536,7 +560,7 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('not an object');
   const r = raw as Record<string, unknown>;
   if (r.format !== SCENERY_FORMAT) return fail('not a scenery file');
-  if (r.version !== 1 && r.version !== 2 && r.version !== SCENERY_FORMAT_VERSION)
+  if (!isInt(r.version) || r.version < 1 || r.version > SCENERY_FORMAT_VERSION)
     return fail(`unsupported version ${String(r.version)}`);
   if (typeof r.routeId !== 'string' || !ID.test(r.routeId)) return fail('bad route id');
   const total = r.totalDistanceM;
@@ -652,7 +676,7 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
       return fail('bad junction');
     const arms: JunctionArm[] = [];
     for (const u of list as unknown[]) {
-      if (!Array.isArray(u) || u.length !== 8 || !u.slice(0, 6).every(isInt))
+      if (!Array.isArray(u) || u.length < 8 || u.length > 9 || !u.slice(0, 6).every(isInt))
         return fail('bad junction');
       const [bearing, on, angle, width, length, cls] = u as [
         number,
@@ -662,12 +686,14 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
         number,
         number,
       ];
-      const [armName, ref] = u.slice(6) as unknown[];
+      const [armName, ref, course] = u.slice(6) as unknown[];
       const road = cls === -1 ? null : ROAD_CLASSES[cls];
       if (typeof armName !== 'string' || typeof ref !== 'string' || road === undefined)
         return fail('bad junction');
       if (Math.abs(bearing) > 180 || Math.abs(angle) > 180) return fail('bad junction');
       if (width < 10 || width > 300 || length < 1 || length > 500) return fail('bad junction');
+      const bends = course === undefined ? undefined : decodeBends(course);
+      if (bends === null) return fail('bad junction');
       arms.push({
         bearingDeg: bearing,
         continues: on === 1,
@@ -677,6 +703,7 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
         road,
         name: cleanText(armName, MAX_ROAD_NAME),
         ref: cleanText(ref, MAX_ROAD_NAME),
+        ...(bends ? { bends } : {}),
       });
     }
     junctions.push({
@@ -709,6 +736,8 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
     details = decodeDetails(r.d, lo, hi, stretches);
     if (!details) return fail('bad details');
   }
+  // The lights of older files were made with other rules (see `oldLights`).
+  const older = r.version < SCENERY_FORMAT_VERSION && r.j !== undefined;
   const corridor = r.corridorM;
   const fetchedAt = r.fetchedAt;
   return {
@@ -729,12 +758,65 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
       places: places.sort((x, y) => x.alongM - y.alongM),
       structures: structures.sort((x, y) => x.fromM - y.fromM),
       junctions: r.j === undefined ? null : junctions.sort((a, b) => a.alongM - b.alongM),
-      roadFeatures: roadFeatures.sort((a, b) => a.alongM - b.alongM),
+      roadFeatures: older
+        ? thinOldLights(roadFeatures, junctions)
+        : roadFeatures.sort((a, b) => a.alongM - b.alongM),
       missing: missing.sort((a, b) => a.fromM - b.fromM),
       details,
       truncated: r.truncated === true,
+      ...(older || r.o === 1 ? { oldLights: true as const } : {}),
     },
   };
+}
+
+function decodeBends(raw: unknown): { u: number; v: number }[] | null {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 2 * MAX_ARM_BENDS) return null;
+  if (raw.length % 2 !== 0 || !raw.every((v) => isInt(v) && Math.abs(v) <= 500)) return null;
+  const list = raw as number[];
+  return list.flatMap((u, i) => (i % 2 === 0 ? [{ u, v: list[i + 1]! }] : []));
+}
+
+/** Items at least `gapM` apart along the route, better ones (lower rank) first. */
+export function thin<T extends { alongM: number }>(
+  list: readonly T[],
+  gapM: (t: T) => number,
+  rank: (t: T) => number = () => 0,
+): T[] {
+  const kept: T[] = [];
+  for (const t of [...list].sort((a, b) => rank(a) - rank(b) || a.alongM - b.alongM)) {
+    if (kept.every((k) => Math.abs(k.alongM - t.alongM) >= Math.min(gapM(t), gapM(k))))
+      kept.push(t);
+  }
+  return kept.sort((a, b) => a.alongM - b.alongM);
+}
+
+/**
+ * The lights of a file before version 4, which had one for every light mapped near the road: the
+ * map data is gone, so this only goes by what is stored. One without a junction near it was a
+ * pedestrian light and becomes a crossing; the rest keep the distance lights have now.
+ */
+function thinOldLights(
+  features: readonly SceneryRoadFeature[],
+  junctions: readonly SceneryJunction[],
+): SceneryRoadFeature[] {
+  const from = (f: SceneryRoadFeature): number =>
+    Math.min(Infinity, ...junctions.map((j) => Math.abs(j.alongM - f.alongM)));
+  const all = features.filter((f) => f.kind === 'signals').map((f) => ({ ...f, away: from(f) }));
+  const lights = thin(
+    all.filter((f) => f.away <= 70),
+    () => SIGNAL_GAP_M,
+    // The one that stands right before its junction.
+    (f) => (f.away <= 10 ? 0 : 1),
+  );
+  const crossings = thin(
+    [...features.filter((f) => f.kind === 'crossing'), ...all.filter((f) => f.away > 70)],
+    () => 40,
+  ).filter((f) => lights.every((l) => Math.abs(l.alongM - f.alongM) >= 25));
+  return [
+    ...features.filter((f) => f.kind !== 'signals' && f.kind !== 'crossing'),
+    ...lights.map(({ alongM }) => ({ kind: 'signals' as const, alongM })),
+    ...crossings.map(({ alongM }) => ({ kind: 'crossing' as const, alongM })),
+  ].sort((a, b) => a.alongM - b.alongM);
 }
 
 /** Null when anything in it is not as it should be. */

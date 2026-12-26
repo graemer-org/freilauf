@@ -167,6 +167,7 @@ describe('scenery controls (SSR)', () => {
     places: ['Kleinmoos', 'Auhof'],
     junctions: 14,
     signals: 1,
+    oldLights: false,
     trees: 210,
     sights: ['Castle'],
     detailsMissing: [],
@@ -208,6 +209,15 @@ describe('scenery controls (SSR)', () => {
     const full = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
     expect(full).not.toContain('route-scenery-add-details');
     expect(full).toContain('210 trees · 1 sight');
+  });
+
+  it('offers to update junctions stored by an older version', () => {
+    const old = { bytes: 61_000, summary: { ...summary, oldLights: true }, rev: 1 };
+    expect(withStatus({ stored: old })).toContain('data-testid="route-scenery-update"');
+    expect(withStatus({ stored: old, job: job() })).not.toContain('route-scenery-update');
+    const now = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
+    expect(now).not.toContain('route-scenery-update');
+    expect(now).not.toContain('route-scenery-lights-upgrade');
   });
 
   it('shows a background import with pause and cancel, next to what is there already', () => {

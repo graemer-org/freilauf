@@ -27,6 +27,7 @@ import {
   MAX_SCENERY_BYTES,
   OSM_ATTRIBUTION,
   SCENERY_CORRIDOR_M,
+  summarizeScenery,
   type SceneryBuilding,
   type SceneryJunction,
   type SceneryModel,
@@ -442,13 +443,52 @@ describe('scenery model', () => {
     });
   });
 
+  it('thins out the lights of a file from before version 4, and says so', () => {
+    const at = (alongM: number) => ({ ...model().junctions![0]!, alongM });
+    const old = JSON.parse(
+      encodeScenery({
+        ...model(),
+        junctions: [at(300), at(800), at(1000)],
+        roadFeatures: [
+          { kind: 'signals', alongM: 245 }, // its stop line
+          { kind: 'signals', alongM: 292 },
+          { kind: 'signals', alongM: 340 },
+          { kind: 'signals', alongM: 550 }, // no junction far and wide
+          { kind: 'level_crossing', alongM: 700 },
+          { kind: 'signals', alongM: 792 },
+          { kind: 'signals', alongM: 992 },
+        ],
+      }),
+    ) as Record<string, unknown>;
+    const read = (file: unknown) => {
+      const d = decodeScenery(JSON.stringify(file));
+      if (!d.ok) throw new Error(d.error);
+      return d.model;
+    };
+    for (const version of [2, 3]) {
+      const m = read({ ...old, version });
+      expect(m.roadFeatures).toEqual([
+        { kind: 'signals', alongM: 292 },
+        { kind: 'crossing', alongM: 550 },
+        { kind: 'level_crossing', alongM: 700 },
+        { kind: 'signals', alongM: 792 },
+        { kind: 'signals', alongM: 992 },
+      ]);
+      expect(summarizeScenery(m, 1).oldLights).toBe(true);
+      // Still known after it was stored again (details added to it), and nothing changes twice.
+      expect(read(JSON.parse(encodeScenery(m)))).toEqual(m);
+    }
+    expect(read(old).roadFeatures).toHaveLength(7);
+    expect(read(old).oldLights).toBeUndefined();
+  });
+
   it('refuses malformed or foreign files', () => {
     const good = JSON.parse(encodeScenery(model())) as Record<string, unknown>;
     const bad = (patch: Record<string, unknown>) =>
       decodeScenery(JSON.stringify({ ...good, ...patch })).ok;
     expect(bad({})).toBe(true);
     expect(bad({ format: 'x' })).toBe(false);
-    expect(bad({ version: 4 })).toBe(false);
+    expect(bad({ version: 5 })).toBe(false);
     expect(bad({ routeId: '../etc' })).toBe(false);
     expect(bad({ b: [[1, 2, 3]] })).toBe(false);
     expect(bad({ b: [[1, 2, 30, 30, 30, 99]] })).toBe(false);
@@ -665,7 +705,10 @@ describe('junctions, lights and town signs', () => {
     [0, 300],
     [0, 500],
     [0, 540],
+    [0, 990],
     [0, 1000],
+    [0, 1003],
+    [0, 1010],
     [0, 2000],
   ]);
   const build = (els: OsmElement[], features = DEFAULT_SCENERY_FEATURES) =>
@@ -820,7 +863,7 @@ describe('junctions, lights and town signs', () => {
       node(16, 0, 1600, { railway: 'level_crossing' }),
     ]);
     expect(m.roadFeatures).toEqual([
-      { kind: 'signals', alongM: 990 },
+      { kind: 'signals', alongM: 992 },
       { kind: 'level_crossing', alongM: 1600 },
     ]);
   });

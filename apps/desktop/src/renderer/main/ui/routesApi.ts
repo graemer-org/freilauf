@@ -184,6 +184,8 @@ export interface SceneryActions {
   load(id: string): void;
   /** Queues what stored surroundings were loaded without: trees, sights, street furniture. */
   loadDetails(id: string): void;
+  /** Loads junctions, lights and houses again (stored by an older version). */
+  update(id: string): void;
   pause(id: string): void;
   resume(id: string): void;
   cancel(id: string): void;
@@ -196,6 +198,7 @@ export function sceneryActions(app: App): SceneryActions {
   return {
     load: (id) => void fire(app, () => app.loadScenery(id)),
     loadDetails: (id) => void fire(app, () => app.loadSceneryDetails(id)),
+    update: (id) => void fire(app, () => app.updateScenery(id)),
     pause: (id) => void fire(app, () => app.pauseScenery(id)),
     resume: (id) => void fire(app, () => app.resumeScenery(id)),
     cancel: (id) => void fire(app, () => app.cancelScenery(id)),
