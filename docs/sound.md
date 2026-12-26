@@ -11,8 +11,9 @@ click a single sound. The name of the one you hear is highlighted.
 
 - **Sound cues** switches everything on or off.
 - **Volume** is Freilauf's own volume, on top of the system's.
-- Six switches choose what you hear: **Ride and workout**, **Power-ups and Rumble**, **Quick
-  events and groups**, **Ghost rider**, **Friends**, **Device warnings**.
+- Seven switches choose what you hear: **Ride and workout**, **Power-ups and Rumble**, **Quick
+  events and groups**, **Drink and eat reminders**, **Ghost rider**, **Friends**, **Device
+  warnings**.
 - **Say workout changes aloud** is off by default; see [Spoken announcements](#spoken-announcements).
 
 During a ride, <kbd>M</kbd> mutes and unmutes. While muted, a small **Muted** button is in the ride
@@ -98,6 +99,17 @@ at most once in 8 seconds.
 | Out of the draft | The wheel ahead is too far away: back in the wind.             |
 | Your turn?       | The group asks whether you ride at the front for a while.      |
 | Turn done        | Enough at the front: ease off and drop back in line.           |
+
+### Drink and eat reminders
+
+What comes when is under **Settings → Reminders**, with a sound switch for each of the two; see
+[Drink and eat reminders](reminders.md).
+
+| Sound         | When                                                    |
+| ------------- | ------------------------------------------------------- |
+| Time to drink | The drink reminder you set: two drops.                  |
+| Time to eat   | The eat reminder you set: a wrapper and two warm notes. |
+| Drink and eat | Both reminders at once: the drops, then the wrapper.    |
 
 ### Ghost rider
 

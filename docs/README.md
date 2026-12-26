@@ -25,6 +25,8 @@
   a button in time; when they come, switching them off (for good, for a ride, for a workout)
 - [drafting.md](drafting.md) — drafting: less air drag behind friends and behind simulated groups that
   come past; hanging on, a turn at the front, how such rides are marked, switching it off
+- [reminders.md](reminders.md) — reminders to drink and to eat during a ride: how often, by time or by
+  estimated energy, when they wait, switching them off
 - [ghost.md](ghost.md) — the ghost rider: race your best time, your last ride, any earlier ride
   of a route or a friend's ride file; the gap chip, splits, jumps and pauses, laps, the summary,
   what is (not) stored

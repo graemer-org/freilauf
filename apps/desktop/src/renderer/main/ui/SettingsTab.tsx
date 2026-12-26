@@ -13,6 +13,7 @@ import { NumberField, RangeField, SelectField, TextField, Toggle } from './field
 import { DraftingSettingsSection } from './DraftingUi';
 import { EventSettings } from './EventUi';
 import { PowerUpSettings } from './PowerUpSettings';
+import { ReminderSettingsSection } from './ReminderUi';
 import { RideSettings } from './RideSettings';
 import { SoundSettings } from './SoundSettings';
 import { statLabel } from './format';
@@ -273,6 +274,8 @@ export function SettingsTab({ onOpenFtpTests }: { onOpenFtpTests?: () => void })
       </section>
 
       <RideSettings />
+
+      <ReminderSettingsSection />
 
       <SoundSettings />
 

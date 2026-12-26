@@ -104,8 +104,11 @@ import { GhostRace } from './ghost';
 import type { GhostTrace } from '@freilauf/session';
 import { RecapTally, buildRecap } from './wrap/recap';
 import type { DraftLive, DraftingSettings, GroupsOff, PassingLive } from '../../shared/drafting';
-import { DRAFT_SHOWN } from '../../shared/drafting';
+import { DRAFT_SHOWN, groupCard } from '../../shared/drafting';
 import { PassingGroups, groupsConfig } from './passingGroups';
+import { Reminders, reminderConfig } from './reminders';
+import { DEFAULT_REMINDERS } from '../../shared/reminders';
+import type { RemindersLive } from '../../shared/reminders';
 import type { EventsOff, RideEventsLive } from '../../shared/rideEvents';
 import { eventsOnByDefault } from '../../shared/rideEvents';
 import type { BestTimes, EventPlace, RoadMoment } from './rideEvents';
@@ -138,6 +141,13 @@ export const DRAFT_SMOOTHING_S = 2.5;
 export const DRAFT_SEND_STEP = 0.05;
 /** Between a quick event and a simulated group there is at least this much quiet (s). */
 export const ROAD_QUIET_S = 20;
+
+/** No reminder in the last seconds of a workout step (it is announced and counted down) … */
+const STEP_AHEAD_S = 12;
+/** … nor in the first ones of the next. */
+const STEP_SETTLE_S = 5;
+/** FTP test: no reminder in this last part of the 20-minute effort. */
+export const FTP_EFFORT_QUIET_S = 300;
 
 /** The part of a group ride the controller needs; implemented by @freilauf/p2p's GroupRide. */
 export interface GroupLink {
@@ -418,6 +428,9 @@ export class RideController {
   #eventCostM = 0;
   /** The places on the route events can belong to, worked out once per surroundings. */
   #eventPlaces: { of: SceneryModel | null; places: EventPlace[] } = { of: null, places: [] };
+  /** Drink and eat reminders of the current ride (docs/reminders.md); null outside a ride. */
+  #reminders: Reminders | null = null;
+  #reminderTuning: unknown = null;
   /** Simulated groups of the current ride (docs/drafting.md); null outside a ride. */
   #groups: PassingGroups | null = null;
   /** The rider's word for this ride; null: groups come in rides without a workout. */
@@ -533,6 +546,7 @@ export class RideController {
     this.#plan?.runner?.setFtp(settings.rider.ftpW);
     // Display only: applies to the running ride at once.
     this.#session.setPowerSmoothing(this.#powerSmoothingS());
+    if (settings.reminders) this.#reminders?.setSettings(settings.reminders);
     const changed =
       before.rider.massKg !== settings.rider.massKg ||
       before.rider.bikeMassKg !== settings.rider.bikeMassKg ||
@@ -1349,6 +1363,73 @@ export class RideController {
     return groups.toLive(this.groupsOn);
   }
 
+  // ───────────── drink and eat reminders (docs/reminders.md) ─────────────
+
+  /** The rider has seen the reminder; false when there is none. */
+  dismissReminder(source: ShiftSource = 'ui'): boolean {
+    const had = this.#reminders?.dismiss() ?? false;
+    if (had) {
+      this.#log.info(`reminder dismissed (${source})`);
+      const last = this.#lastLive;
+      if (last?.reminders?.active) {
+        this.#lastLive = { ...last, reminders: { active: null } };
+        this.#options.onLive(this.#lastLive);
+      }
+    }
+    return had;
+  }
+
+  /** Intervals and timing of the reminders (tests, simulation mode); null for the defaults. */
+  setReminderTuning(tuning: unknown): void {
+    this.#reminderTuning = tuning ?? null;
+  }
+
+  /**
+   * Only reads the ride. After events and groups, so that it waits for what they just began. They
+   * do not wait for a reminder: a group that came later would be another ride.
+   */
+  #driveReminders(
+    ride: RideSnapshot,
+    workout: WorkoutLive | null,
+    powerUps: PowerUpLive | null,
+    passing: PassingLive | null,
+  ): RemindersLive | null {
+    const reminders = this.#reminders;
+    if (!reminders || ride.state === 'idle') return null;
+    const inWorkout = !!workout?.started && !workout.finished;
+    const group = passing?.active;
+    const came = reminders.update({
+      riding: ride.state === 'riding',
+      elapsedS: ride.elapsedS,
+      clockS: this.#now() / 1000,
+      carbG: this.#session.energy().carbG,
+      busy:
+        this.#roadMoment(ride, workout, null, powerUps).busy ||
+        !!this.#events?.present ||
+        (!!group && groupCard(group, true) !== null) ||
+        (inWorkout &&
+          (workout.segmentElapsedS < STEP_SETTLE_S ||
+            (workout.next !== undefined && workout.segmentRemainingS < STEP_AHEAD_S))),
+      hold: inWorkout && this.#ftpEffortEnds(workout),
+      drinkOnly: inWorkout && !!this.#plan?.ftpTest,
+    });
+    if (came)
+      this.#log.info(`reminder: ${came.kinds.join(' and ')}`, { atS: Math.round(ride.elapsedS) });
+    return { active: reminders.toLive() };
+  }
+
+  /**
+   * The part of an FTP test that must not be disturbed: the last minutes of the 20-minute effort,
+   * and the whole ramp, as nobody knows which of its minutes is the last.
+   */
+  #ftpEffortEnds(workout: WorkoutLive): boolean {
+    const test = this.#plan?.ftpTest;
+    if (!test) return false;
+    const { startS, endS } = ftpTestEffortWindow(test);
+    const fromS = test.openEnded ? startS : endS - FTP_EFFORT_QUIET_S;
+    return workout.elapsedS >= fromS && workout.elapsedS < endS;
+  }
+
   /** What the road looks like for events and groups alike. */
   #roadMoment(
     ride: RideSnapshot,
@@ -1566,6 +1647,10 @@ export class RideController {
         seed: eventSeed(this.#session.id, 'groups'),
         config: this.#groupsConfig(),
       });
+      this.#reminders = new Reminders(
+        this.#settings.reminders ?? DEFAULT_REMINDERS,
+        reminderConfig(this.#reminderTuning),
+      );
       this.#quietAfter = { event: 0, group: 0 };
       this.#lastAutosaveAt = this.#now();
       if (this.#plan) {
@@ -1601,6 +1686,7 @@ export class RideController {
     this.#events = null;
     this.#eventCostM = 0;
     this.#eventsRide = null;
+    this.#reminders = null;
     const groups = this.#groups;
     this.#groups = null;
     this.#groupsRide = null;
@@ -1814,6 +1900,7 @@ export class RideController {
     const powerUps = this.#withTargets(driven);
     const events = this.#driveEvents(ride, workout, routePosition, steering, powerUps);
     const passing = this.#driveGroups(ride, workout, routePosition, powerUps);
+    const reminders = this.#driveReminders(ride, workout, powerUps, passing);
     const draft = this.#draftLive(ride);
     this.#group?.setLocalState({
       name: this.#settings.rider.name,
@@ -1866,6 +1953,7 @@ export class RideController {
       ...(powerUps ? { powerUps } : {}),
       ...(events ? { events } : {}),
       ...(passing ? { passing } : {}),
+      ...(reminders ? { reminders } : {}),
       ...(draft ? { draft } : {}),
       ...(ride.state !== 'idle' ? { energy: liveEnergy(this.#session.energy()) } : {}),
       ...(this.#ghost && this.#route ? { ghost: this.#driveGhost(ride) } : {}),

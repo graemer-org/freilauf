@@ -194,6 +194,8 @@ export const EVENT_TUNING_KEY = 'freilauf.events.tuning';
 
 /** The same for the simulated groups. */
 export const GROUPS_TUNING_KEY = 'freilauf.groups.tuning';
+/** … and for the drink and eat reminders: their intervals and timing. */
+export const REMINDER_TUNING_KEY = 'freilauf.reminders.tuning';
 
 export interface AppState {
   ready: boolean;
@@ -794,6 +796,7 @@ export class App {
         this.#controller?.setPowerUpTuning(this.#tuning(POWER_UP_TUNING_KEY));
         this.#controller?.setEventTuning(this.#tuning(EVENT_TUNING_KEY));
         this.#controller?.setGroupsTuning(this.#tuning(GROUPS_TUNING_KEY));
+        this.#controller?.setReminderTuning(this.#tuning(REMINDER_TUNING_KEY));
         // Once per ride, at its start: a device that may not last the ride.
         const lowBattery = lowBatteryNotice(this.#devices);
         if (lowBattery) this.notify('warn', lowBattery);
@@ -1309,6 +1312,11 @@ export class App {
   /** Gets out of the way of what lies on the road (X, the card on screen). */
   dodgeEvent(source: ShiftSource = 'ui'): boolean {
     return this.#controller?.dodgeEvent(source) ?? false;
+  }
+
+  /** Puts the drink or eat reminder away (R, or a click on it); false when there is none. */
+  dismissReminder(source: ShiftSource = 'ui'): boolean {
+    return this.#controller?.dismissReminder(source) ?? false;
   }
 
   // ───────────── drafting and simulated groups (docs/drafting.md) ─────────────

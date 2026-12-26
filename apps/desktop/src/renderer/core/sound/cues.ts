@@ -52,6 +52,23 @@ const STEP = { priority: PRIORITY.step, minGapS: 0.5, maxWaitS: 1.5 };
 const ACTION = { priority: PRIORITY.action, minGapS: 0.8, maxWaitS: 1.5 };
 const INFO = { priority: PRIORITY.info, minGapS: 3, maxWaitS: 4 };
 
+/** A drop into a bottle: a round tone that jumps up at once. */
+const drop = (freq: number, at: number, gain = 0.42): Voice =>
+  note(freq, at, 0.13, gain, { toFreq: freq * 1.75, wave: 'sine', attack: 0.012 });
+
+/** A wrapper that crackles, quietly. */
+const crackle = (at: number): Voice[] =>
+  [0, 0.05, 0.09].map((t) => ({
+    kind: 'noise',
+    filter: 'bandpass',
+    freq: 5200,
+    q: 1.6,
+    at: at + t,
+    dur: 0.035,
+    gain: 0.4,
+    attack: 0.004,
+  }));
+
 /** Three falling pulses, the same for every lost device; what follows says which one. */
 const deviceAlarm = (...signature: Voice[]): Voice[] => {
   const buzz = (freq: number, at: number): Voice =>
@@ -597,6 +614,38 @@ export const BUILTIN_CUES = {
       note(FS5, 0.11, 0.12, 0.38),
       note(D5, 0.22, 0.32, 0.42),
       note(A5, 0.22, 0.32, 0.18),
+    ],
+  },
+
+  // ───────────── reminders ─────────────
+  'remind-drink': {
+    label: 'Time to drink',
+    meaning: 'The drink reminder you set: two drops.',
+    category: 'reminders',
+    ...INFO,
+    voices: [drop(D5, 0), drop(FS5, 0.17), note(A4, 0.17, 0.34, 0.16, { wave: 'sine' })],
+  },
+  'remind-eat': {
+    label: 'Time to eat',
+    meaning: 'The eat reminder you set: a wrapper and two warm notes.',
+    category: 'reminders',
+    ...INFO,
+    voices: [
+      ...crackle(0),
+      note(A4, 0.14, 0.2, 0.36, { wave: 'sine', attack: 0.015 }),
+      note(D4, 0.3, 0.3, 0.42, { wave: 'sine', attack: 0.015 }),
+    ],
+  },
+  'remind-both': {
+    label: 'Drink and eat',
+    meaning: 'Both reminders at once: the drops, then the wrapper.',
+    category: 'reminders',
+    ...INFO,
+    voices: [
+      drop(D5, 0),
+      drop(FS5, 0.17),
+      ...crackle(0.36),
+      note(D4, 0.46, 0.3, 0.4, { wave: 'sine', attack: 0.015 }),
     ],
   },
 

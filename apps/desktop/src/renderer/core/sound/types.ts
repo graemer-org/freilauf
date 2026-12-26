@@ -5,7 +5,8 @@
  */
 
 /** The switches in Settings → Sound; every cue belongs to one. */
-export type SoundCategory = 'workout' | 'powerUps' | 'events' | 'ghost' | 'social' | 'devices';
+export type SoundCategory =
+  'workout' | 'powerUps' | 'events' | 'reminders' | 'ghost' | 'social' | 'devices';
 
 export interface ToneVoice {
   kind: 'tone';

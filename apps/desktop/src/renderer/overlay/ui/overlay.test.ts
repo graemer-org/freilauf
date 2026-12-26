@@ -13,6 +13,7 @@ import {
   deviceWarnings,
   draftingPills,
   eventPill,
+  reminderPill,
   groupRows,
   routeStrip,
   workoutStrip,
@@ -35,6 +36,15 @@ describe('the quick event of the moment', () => {
     });
     expect(eventPill(live('made'))[0]!.detail).toBe('+12 points · 2 in a row');
     expect(eventPill(live('missed'))[0]).toMatchObject({ active: false });
+  });
+});
+
+describe('drink and eat reminders', () => {
+  it('a pill with the rider’s own words; nothing without one', () => {
+    expect(reminderPill(undefined)).toEqual([]);
+    expect(reminderPill({ active: null })).toEqual([]);
+    const active = { seq: 1, kinds: ['drink' as const], text: 'Bottle', sounds: [] };
+    expect(reminderPill({ active })[0]).toMatchObject({ text: 'Time to drink', detail: 'Bottle' });
   });
 });
 

@@ -3,6 +3,7 @@ import { GhostHud } from '../GhostUi';
 import { DraftingHud } from '../DraftingUi';
 import { EventHud } from '../EventUi';
 import { PowerUpHud } from '../PowerUpHud';
+import { ReminderHud } from '../ReminderUi';
 import { useRouteTrack } from '../routesApi';
 import { WindHud } from '../WeatherUi';
 import { RoadScene } from './RoadScene';
@@ -46,6 +47,7 @@ export function RideScene() {
             <PowerUpHud />
             <EventHud />
             <DraftingHud />
+            <ReminderHud />
           </>
         }
       />
@@ -81,6 +83,7 @@ export function RideScene() {
       <GhostHud />
       <EventHud />
       <DraftingHud />
+      <ReminderHud />
     </>
   );
   return mode === 'road' ? (

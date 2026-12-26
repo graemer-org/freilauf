@@ -16,6 +16,8 @@ import type { EpisodeEffort, EpisodePattern } from '@freilauf/workouts';
 import type { GroupMode, PowerUpLive } from './powerUps';
 import type { DraftLive, DraftingSettings, PassingLive } from './drafting';
 import { DEFAULT_DRAFTING } from './drafting';
+import type { ReminderSettings, RemindersLive } from './reminders';
+import { DEFAULT_REMINDERS } from './reminders';
 import type { EventSettings, RideEventsLive } from './rideEvents';
 import { DEFAULT_EVENTS } from './rideEvents';
 
@@ -224,6 +226,8 @@ export interface Settings {
   events: EventSettings;
   /** Drafting and the simulated groups that come by (docs/drafting.md). */
   drafting: DraftingSettings;
+  /** Drink and eat reminders during a ride (docs/reminders.md). */
+  reminders: ReminderSettings;
   /** Riding: the countdown before a ride starts or resumes (docs/getting-started.md). */
   ride: {
     /** Seconds counted down after Start / Resume before time and recording begin; 0 = off. */
@@ -259,6 +263,7 @@ export interface SoundSettings {
     workout: boolean;
     powerUps: boolean;
     events: boolean;
+    reminders: boolean;
     ghost: boolean;
     social: boolean;
     devices: boolean;
@@ -276,6 +281,7 @@ export const DEFAULT_SOUND: SoundSettings = {
     workout: true,
     powerUps: true,
     events: true,
+    reminders: true,
     ghost: true,
     social: true,
     devices: true,
@@ -450,6 +456,7 @@ export const DEFAULT_SETTINGS: Settings = {
   powerUps: { enabled: true, challenges: true },
   events: DEFAULT_EVENTS,
   drafting: DEFAULT_DRAFTING,
+  reminders: DEFAULT_REMINDERS,
   ride: { countdownS: 3, powerSmoothingS: 3 },
   watchRelay: DEFAULT_WATCH_RELAY,
   ghost: { enabled: true, sources: {} },
@@ -547,6 +554,8 @@ export interface LiveState {
    * for the windows of this computer: never part of `group`, the group broadcast or the board.
    */
   passing?: PassingLive | null;
+  /** Drink and eat reminders (docs/reminders.md); absent before the ride starts. */
+  reminders?: RemindersLive | null;
   /** Energy estimates of the current ride so far (docs/energy.md); absent before the ride. */
   energy?: LiveEnergy | null;
   /** Present while a countdown runs before the ride starts or resumes. */

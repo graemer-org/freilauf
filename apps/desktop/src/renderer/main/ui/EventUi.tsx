@@ -114,7 +114,7 @@ export function EventsTool() {
         <path d="M11.5 2 4.5 11.5h4L7.5 18l7.5-9.5h-4.5z" fill="currentColor" />
         {!on && <path d="m3 3 14 14" stroke="currentColor" strokeWidth="1.8" />}
       </svg>
-      {on ? 'Events' : 'Events off'}
+      <span className="tool-label">{on ? 'Events' : 'Events off'}</span>
       {on && streak >= 2 && <span className="tool-count">{streak}</span>}
     </button>
   );

@@ -31,6 +31,14 @@ import type {
 } from '../shared/contract';
 import type { DraftingSettings } from '../shared/drafting';
 import { DEFAULT_DRAFTING } from '../shared/drafting';
+import type { ReminderSettings } from '../shared/reminders';
+import {
+  DEFAULT_REMINDERS,
+  DRINK_MINUTES,
+  EAT_GRAMS,
+  EAT_MINUTES,
+  cleanReminderText,
+} from '../shared/reminders';
 import type { EventFrequency, EventSettings } from '../shared/rideEvents';
 import { DEFAULT_EVENTS, EVENT_FREQUENCIES, MAX_EVENT_WORKOUTS } from '../shared/rideEvents';
 import { normalizeEpisodeOptions } from '@freilauf/workouts';
@@ -680,6 +688,7 @@ export function sanitizeSettings(
     episode: sanitizeEpisode(root.episode, fallback.episode ?? DEFAULT_EPISODE, problems),
     events: sanitizeEvents(root.events, fallback.events ?? DEFAULT_EVENTS, problems),
     drafting: sanitizeDrafting(root.drafting, fallback.drafting ?? DEFAULT_DRAFTING, problems),
+    reminders: sanitizeReminders(root.reminders, fallback.reminders ?? DEFAULT_REMINDERS, problems),
     sound: sanitizeSound(root.sound, fallback.sound ?? DEFAULT_SOUND, problems),
   };
 }
@@ -753,6 +762,49 @@ function sanitizeEvents(raw: unknown, fallback: EventSettings, problems: Problem
   return { frequency, workouts: Object.fromEntries(entries.slice(-MAX_EVENT_WORKOUTS)) };
 }
 
+/** Drink and eat reminders: whole minutes and grams within their range, texts cleaned. */
+function sanitizeReminders(
+  raw: unknown,
+  fallback: ReminderSettings,
+  problems: Problems,
+): ReminderSettings {
+  const root = obj(raw, 'reminders', problems);
+  const drink = obj(root.drink, 'reminders.drink', problems);
+  const eat = obj(root.eat, 'reminders.eat', problems);
+  const whole = (v: unknown, was: number, path: string, r: { min: number; max: number }): number =>
+    Math.round(num(v, was, path, problems, r.min, r.max));
+  const text = (v: unknown, was: string, path: string): string =>
+    cleanReminderText(str(v, was, path, problems));
+  let { mode } = fallback.eat;
+  if (eat.mode !== undefined) {
+    if (eat.mode === 'time' || eat.mode === 'energy') mode = eat.mode;
+    else problems.push('reminders.eat.mode: expected time or energy');
+  }
+  const d = fallback.drink;
+  const e = fallback.eat;
+  return {
+    drink: {
+      enabled: bool(drink.enabled, d.enabled, 'reminders.drink.enabled', problems),
+      intervalMin: whole(
+        drink.intervalMin,
+        d.intervalMin,
+        'reminders.drink.intervalMin',
+        DRINK_MINUTES,
+      ),
+      text: text(drink.text, d.text, 'reminders.drink.text'),
+      sound: bool(drink.sound, d.sound, 'reminders.drink.sound', problems),
+    },
+    eat: {
+      enabled: bool(eat.enabled, e.enabled, 'reminders.eat.enabled', problems),
+      mode,
+      intervalMin: whole(eat.intervalMin, e.intervalMin, 'reminders.eat.intervalMin', EAT_MINUTES),
+      carbG: whole(eat.carbG, e.carbG, 'reminders.eat.carbG', EAT_GRAMS),
+      text: text(eat.text, e.text, 'reminders.eat.text'),
+      sound: bool(eat.sound, e.sound, 'reminders.eat.sound', problems),
+    },
+  };
+}
+
 function sanitizeSound(raw: unknown, fallback: SoundSettings, problems: Problems): SoundSettings {
   const root = obj(raw, 'sound', problems);
   const categories = obj(root.categories, 'sound.categories', problems);
@@ -765,6 +817,7 @@ function sanitizeSound(raw: unknown, fallback: SoundSettings, problems: Problems
       workout: on('workout'),
       powerUps: on('powerUps'),
       events: on('events'),
+      reminders: on('reminders'),
       ghost: on('ghost'),
       social: on('social'),
       devices: on('devices'),

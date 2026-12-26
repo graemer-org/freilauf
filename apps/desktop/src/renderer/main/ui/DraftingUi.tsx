@@ -170,7 +170,7 @@ export function GroupsTool() {
         />
         {!on && <path d="m3 3 14 14" stroke="currentColor" strokeWidth="1.8" />}
       </svg>
-      {on ? 'Groups' : 'Groups off'}
+      <span className="tool-label">{on ? 'Groups' : 'Groups off'}</span>
     </button>
   );
 }

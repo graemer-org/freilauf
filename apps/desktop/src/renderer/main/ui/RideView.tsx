@@ -10,6 +10,7 @@ import { EventsTool } from './EventUi';
 import { GroupTab } from './GroupTab';
 import { ConnectionBanners, DeviceDots, LOST_TEXT, SimBadge } from './Header';
 import { isEditableTarget, useAppState } from './hooks';
+import { ReminderSlot } from './ReminderUi';
 import { RideTab } from './RideTab';
 import { OverlaySettings } from './SettingsTab';
 import { MutedMark } from './SoundSettings';
@@ -206,10 +207,11 @@ export function RideView(props: RideViewProps) {
             }
             onClick={props.onLeave}
           >
-            <span aria-hidden="true">‹</span> Start screen
+            <span aria-hidden="true">‹</span> <span className="tool-label">Start screen</span>
           </button>
           <SimBadge />
         </div>
+        <ReminderSlot />
         <div className="ride-top-right" role="toolbar" aria-label="Ride tools">
           {props.extras}
           <EventsTool />
