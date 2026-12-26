@@ -172,7 +172,8 @@ it on, and pair the computer on the watch as a power meter, heart-rate sensor an
   <kbd>S</kbd> to brake; <kbd>M</kbd> mutes the [sound cues](sound.md); <kbd>E</kbd>
   switches [quick events](events.md) and <kbd>G</kbd> [simulated groups](drafting.md) off or on for
   this ride. **Finish** saves the ride
-  and shows the summary.
+  and shows the summary. Now and then the top row [reminds you to drink and to eat](reminders.md);
+  <kbd>R</kbd> or a click puts that away.
 - A quiet toolbar on top reaches what you need mid-ride without leaving it: the **device dots**
   (status and reconnect messages), **Group** (riders, invite, start together) and **Overlay**
   (its tiles and opacity). **‹ Start screen** goes back to the start screen while the ride keeps
