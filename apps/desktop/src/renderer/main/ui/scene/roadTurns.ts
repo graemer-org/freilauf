@@ -45,6 +45,68 @@ export interface PlanArm {
   /** The road the rider comes along or goes on along: drawn as the road itself. */
   own: 'in' | 'out' | null;
   major: boolean;
+  /** Its course when it bends, from the middle on (plan frame, relative to the middle). */
+  course?: readonly { x: number; z: number }[];
+}
+
+/** Distance of a point to a stretch of line. */
+export function distanceTo(
+  x: number,
+  y: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): number {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / len2)) : 0;
+  return Math.hypot(x - x0 - dx * t, y - y0 - dy * t);
+}
+
+/** The point `u` metres out along a road off the junction and `across` to its right. */
+export function armPoint(a: PlanArm, u: number, across: number): { x: number; z: number } {
+  const c = a.course;
+  if (!c || c.length < 3 || u <= 0)
+    return {
+      x: Math.sin(a.angle) * u + Math.cos(a.angle) * across,
+      z: Math.cos(a.angle) * u - Math.sin(a.angle) * across,
+    };
+  const heading = (i: number): number => Math.atan2(c[i]!.x - c[i - 1]!.x, c[i]!.z - c[i - 1]!.z);
+  let i = 1;
+  let rest = u;
+  let len = Math.hypot(c[1]!.x - c[0]!.x, c[1]!.z - c[0]!.z);
+  while (rest > len + 1e-6 && i < c.length - 1) {
+    rest -= len;
+    i++;
+    len = Math.hypot(c[i]!.x - c[i - 1]!.x, c[i]!.z - c[i - 1]!.z);
+  }
+  const h = heading(i);
+  let sin = Math.sin(h);
+  let cos = Math.cos(h);
+  const p = { x: c[i - 1]!.x + sin * rest, z: c[i - 1]!.z + cos * rest };
+  // In a bend both sides end at the same line, half-way between their directions.
+  if (Math.abs(rest - len) < 1e-6 && i < c.length - 1) {
+    const h1 = heading(i + 1);
+    const half = wrapAngle(h1 - h) / 2;
+    const wide = 1 / Math.max(0.5, Math.cos(half));
+    sin = Math.sin(h + half) * wide;
+    cos = Math.cos(h + half) * wide;
+  }
+  return { x: p.x + cos * across, z: p.z - sin * across };
+}
+
+/** How far out along its course a road off the junction bends (m). */
+export function armBends(a: PlanArm): number[] {
+  const out: number[] = [];
+  let u = 0;
+  for (let i = 1; i < (a.course?.length ?? 0) - 1; i++) {
+    const [p, q] = [a.course![i - 1]!, a.course![i]!];
+    u += Math.hypot(q.x - p.x, q.z - p.z);
+    out.push(u);
+  }
+  return out;
 }
 
 export interface Ring {
@@ -177,22 +239,35 @@ export function planPoint(t: Turn, s: number): { x: number; z: number; heading: 
   return { x, z, heading: profileAt(t, s) };
 }
 
-function planArms(j: SceneryJunction, angle: number, ownHalfM: number): PlanArm[] {
+/** `fromM`: how far from the middle it begins (the radius of a ring). */
+function planArms(j: SceneryJunction, angle: number, ownHalfM: number, fromM: number): PlanArm[] {
   const arms: PlanArm[] = [
     { angle: Math.PI, halfM: ownHalfM, lengthM: 60, own: 'in', major: true },
     { angle, halfM: ownHalfM, lengthM: 60, own: 'out', major: true },
   ];
   for (const a of j.arms) {
     if (a.continues) continue;
-    const at = a.bearingDeg * DEG;
+    const base = a.bearingDeg * DEG;
+    let at = base;
+    let course: { x: number; z: number }[] | undefined;
+    if (a.bends) {
+      const pts = a.bends.map(({ u, v }) => ({
+        x: u * Math.sin(base) + v * Math.cos(base),
+        z: u * Math.cos(base) - v * Math.sin(base),
+      }));
+      at = Math.atan2(pts[0]!.x, pts[0]!.z);
+      const [ox, oz] = [Math.sin(at) * fromM, Math.cos(at) * fromM];
+      course = [{ x: 0, z: 0 }, ...pts.map((q) => ({ x: q.x + ox, z: q.z + oz }))];
+    }
     // Never on top of another way off: such an arm is the same road, mapped twice.
     if (arms.some((b) => Math.abs(wrapAngle(b.angle - at)) < 20 * DEG)) continue;
     arms.push({
       angle: at,
       halfM: armHalf(a),
-      lengthM: Math.max(14, a.lengthM),
+      lengthM: Math.max(14, a.lengthM + (course ? fromM : 0)),
       own: null,
       major: j.major,
+      ...(course ? { course } : {}),
     });
   }
   return arms;
@@ -309,7 +384,7 @@ export function buildTurns(
       angle,
       knots,
       junction: j,
-      arms: planArms(j, angle, ownHalfM),
+      arms: planArms(j, angle, ownHalfM, radius),
       px: 0,
       pz: 0,
       ring: null,
@@ -510,12 +585,29 @@ export function planOffset(t: Turn, s: number, lateralM: number): { x: number; z
  */
 export function onJunction(t: Turn, s: number, lateralM: number, marginM: number): boolean {
   const q = planOffset(t, s, lateralM);
-  const dx = q.x - t.px;
-  const dz = q.z - t.pz;
+  return onPlan(t, q.x, q.z, marginM, s < t.atM ? 'in' : 'out');
+}
+
+/** The same for a point of the plan; `except`: the road that does not count. */
+export function onPlan(
+  t: Turn,
+  x: number,
+  z: number,
+  marginM: number,
+  except: 'in' | 'out' | null = null,
+): boolean {
+  const dx = x - t.px;
+  const dz = z - t.pz;
   if (t.ring && Math.hypot(dx, dz) < t.ring.radiusM + 3.4 + marginM) return true;
-  const here = s < t.atM ? 'in' : 'out';
   for (const a of t.arms) {
-    if (a.own === here) continue;
+    if (a.own && a.own === except) continue;
+    if (a.course) {
+      for (let i = 1; i < a.course.length; i++) {
+        const [p, r] = [a.course[i - 1]!, a.course[i]!];
+        if (distanceTo(dx, dz, p.x, p.z, r.x, r.z) < a.halfM + marginM) return true;
+      }
+      continue;
+    }
     const along = dx * Math.sin(a.angle) + dz * Math.cos(a.angle);
     const across = dx * Math.cos(a.angle) - dz * Math.sin(a.angle);
     if (along > -a.halfM && along < a.lengthM && Math.abs(across) < a.halfM + marginM) return true;

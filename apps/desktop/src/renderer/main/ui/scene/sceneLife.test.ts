@@ -83,7 +83,9 @@ describe('the plan of a route', () => {
   it('is the same every time, and adds nothing when all is off', () => {
     expect(planLife(track, model, shape, all)).toEqual(plan);
     const off = planLife(track, model, shape, none);
-    expect(off.model).toBe(model);
+    // But for houses that stood on a side road (clearRoads.ts).
+    expect({ ...off.model, buildings: model.buildings }).toEqual(model);
+    expect(planLife(track, off.model, shape, none).model).toBe(off.model);
     for (const list of [off.plates, off.props, off.parked, off.animals, off.edgings])
       expect(list).toEqual([]);
     expect(lifeKey(none)).not.toBe(lifeKey(all));
@@ -127,7 +129,7 @@ describe('the plan of a route', () => {
   it('works with surroundings loaded without details', () => {
     const old: SceneryModel = { ...model, details: null };
     const p = planLife(track, old, shape, all);
-    expect(p.model).toBe(old);
+    expect({ ...p.model, buildings: old.buildings }).toEqual(old);
     expect(p.parked).toEqual([]);
     expect(moversIn(old, shape, 'high', 0, 4000, 100)).toEqual([]);
   });

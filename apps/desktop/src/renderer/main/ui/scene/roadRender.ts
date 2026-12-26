@@ -50,7 +50,14 @@ import {
   SightLines,
 } from './roadOrder';
 import { plateHalfM, PRIORITY, Roadside, type RoadsideObject, TEXT_M } from './roadside';
-import { insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
+import {
+  armBends,
+  armPoint,
+  insideReach,
+  onJunction,
+  type RoadShape,
+  type Turn,
+} from './roadTurns';
 import { junctionPlan, type PlanPoint } from './junctionPlan';
 import type { ProbeBox } from './sceneProbe';
 import { createTrackPoint, routeDistance, sampleTrack } from './routeSample';
@@ -60,6 +67,7 @@ import { GATE_DRAW_M, type PowerUpSceneFrame, type RiderFx } from './powerUpScen
 import { ChalkTextures, drawChalkOnRoad, type RoadChalkDraw } from './chalkRoad';
 import {
   cutAlong,
+  type BentRoad,
   type PlacedArm,
   type PlacedBuilding,
   ROADSIDE_FAR_M,
@@ -1080,13 +1088,8 @@ export class RoadRenderer {
         this.poly3(cam, out);
       };
       const along = (leg: number, u: number, across: number): PlanPoint => {
-        const a = plan.legs[leg]!.arm;
-        return {
-          x: t.px + Math.sin(a.angle) * u + Math.cos(a.angle) * across,
-          z: t.pz + Math.cos(a.angle) * u - Math.sin(a.angle) * across,
-          leg,
-          u,
-        };
+        const q = armPoint(plan.legs[leg]!.arm, u, across);
+        return { x: t.px + q.x, z: t.pz + q.z, leg, u };
       };
       /** A band along a road off the junction, fogging with distance. */
       const band = (
@@ -1097,8 +1100,9 @@ export class RoadRenderer {
         a1: number,
         colours: readonly string[],
       ): void => {
-        for (let u = from; u < to - 0.01; u += 10) {
-          const v = Math.min(to, u + 10);
+        const bends = armBends(plan.legs[leg]!.arm);
+        for (let u = from, v = u; u < to - 0.01; u = v) {
+          v = Math.min(to, u + 10, ...bends.filter((q) => q > u + 0.01));
           const far = Z(along(leg, u, 0)) + CAMERA.backM;
           const quad = [along(leg, u, a0), along(leg, u, a1), along(leg, v, a1), along(leg, v, a0)];
           ctx.beginPath();
@@ -1876,6 +1880,46 @@ export class RoadRenderer {
     ]);
   }
 
+  /** The part of a side road beyond its first bend, between two shares of its width (−1 … 1). */
+  private bentPart(
+    f: RoadFrame,
+    inLevel: (k: number) => boolean,
+    m: PlacedArm,
+    w0: number,
+    w1: number,
+  ): void {
+    const pts = m.bent?.pts ?? [];
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1]!;
+      const q = pts[i]!;
+      this.onRoad(f, inLevel, [
+        ...[p.s + p.ds * w0, p.l + p.dl * w0, p.s + p.ds * w1, p.l + p.dl * w1],
+        ...[q.s + q.ds * w1, q.l + q.dl * w1, q.s + q.ds * w0, q.l + q.dl * w0],
+      ]);
+    }
+  }
+
+  /** The centre line of a side road beyond its first bend. */
+  private bentDashes(f: RoadFrame, inLevel: (k: number) => boolean, bent: BentRoad): void {
+    let walked = 0;
+    for (let i = 1; i < bent.pts.length && walked < 35; i++) {
+      const p = bent.pts[i - 1]!;
+      const q = bent.pts[i]!;
+      const len = Math.hypot(q.s - p.s, q.l - p.l);
+      const [ds, dl] = [(q.s - p.s) / len, (q.l - p.l) / len];
+      const [ws, wl] = [dl * 0.08, -ds * 0.08];
+      for (let u = (7 - (walked % 7)) % 7; u + 3 < len; u += 7) {
+        const [s0, l0] = [p.s + ds * u, p.l + dl * u];
+        const [s1, l1] = [s0 + ds * 3, l0 + dl * 3];
+        this.onRoad(f, inLevel, [
+          ...[s0 - ws, l0 - wl, s0 + ws, l0 + wl],
+          ...[s1 + ws, l1 + wl, s1 - ws, l1 - wl],
+        ]);
+      }
+      walked += len;
+    }
+  }
+
   /** Side roads: asphalt with rounded-off corners, their own lines, a give-way line. */
   private sideRoads(
     f: RoadFrame,
@@ -1891,6 +1935,7 @@ export class RoadRenderer {
     ctx.beginPath();
     for (const m of arms) {
       this.armPart(f, inLevel, m, hw - 0.5, m.reachM, -m.halfM, m.halfM);
+      this.bentPart(f, inLevel, m, -1, 1);
       for (const [reach, wide] of [
         [4.5, 1.2],
         [2, 3],
@@ -1920,6 +1965,10 @@ export class RoadRenderer {
           Math.min(e, e - side * 0.3),
           Math.max(e, e - side * 0.3),
         );
+        if (m.bent) {
+          const inner = side * (1 - 0.3 / m.bent.halfM);
+          this.bentPart(f, inLevel, m, Math.min(side, inner), Math.max(side, inner));
+        }
         const mouth = m.atM + m.slope * hw + side * (m.halfM + 2.2);
         const s1 = m.atM + m.slope * out + e;
         this.onRoad(f, inLevel, [
@@ -1938,6 +1987,7 @@ export class RoadRenderer {
       any = true;
       for (let u = hw + 4; m.major && u + 3 < Math.min(m.reachM, 45); u += 7)
         this.armPart(f, inLevel, m, u, u + 3, -0.08, 0.08);
+      if (m.major && m.bent) this.bentDashes(f, inLevel, m.bent);
       // Give way: short thick dashes across the lane that comes towards the ridden road.
       const lane = m.side; // drivers keep right there too
       for (let v = 0.4; v + 0.5 < m.halfM; v += 0.95) {

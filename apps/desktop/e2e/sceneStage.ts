@@ -45,13 +45,22 @@ export interface StageOptions {
   entry?: string;
   scale?: number;
   scenery?: boolean;
+  /** Another route than the tour, with what the map holds around it. */
+  route?: StageRoute;
+}
+
+export interface StageRoute {
+  /** As in its GPX. */
+  name: string;
+  gpx: string;
+  overpass: unknown;
 }
 
 /** Imports the tour route with its surroundings into a user-data folder. */
-async function importTour(main: Page, scenery: boolean): Promise<void> {
+async function importTour(main: Page, scenery: boolean, route?: StageRoute): Promise<void> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freilauf-e2e-tour-'));
   const file = path.join(dir, 'tour.gpx');
-  const town = makeTown();
+  const town = route ?? { name: 'Rendering tour', ...makeTown() };
   fs.writeFileSync(file, town.gpx);
   const server = await fakeOverpass(() => 200, JSON.stringify(town.overpass));
   try {
@@ -62,7 +71,7 @@ async function importTour(main: Page, scenery: boolean): Promise<void> {
     await main.getByTestId('ride-kind-route').click();
     if (scenery) await main.getByTestId('route-import-scenery').check();
     await main.getByTestId('route-import').setInputFiles(file);
-    const row = main.getByTestId('route-row').filter({ hasText: 'Rendering tour' });
+    const row = main.getByTestId('route-row').filter({ hasText: town.name });
     await expect(row).toBeVisible();
     if (scenery)
       await expect(row.getByTestId('route-scenery-badge')).toBeVisible({ timeout: 60_000 });
@@ -90,7 +99,7 @@ export async function openStage(options: StageOptions = {}): Promise<Stage> {
   const errors: string[] = [];
   main.on('pageerror', (e) => errors.push(e.message));
   await atStart(main);
-  await importTour(main, scenery);
+  await importTour(main, scenery, options.route);
   await main.evaluate(() => {
     globalThis.__freilaufScene = { pose: { distanceM: 5, timeMs: 1_000_000 }, boxes: [] };
   });

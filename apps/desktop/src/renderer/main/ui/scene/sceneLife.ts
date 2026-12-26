@@ -20,6 +20,7 @@ import {
 import type { SceneryDensity, ScenerySettings } from '../../../../shared/contract';
 import { ROAD } from './roadMath';
 import { ramp } from './roadOrder';
+import { clearSideRoads, houseOnRoad } from './clearRoads';
 import { placeArms, type PlacedArm, roadUnder } from './roadScenery';
 import type { RoadShape } from './roadTurns';
 import { curvatureAt, gradeAt } from './routeSample';
@@ -151,7 +152,8 @@ export function planLife(
   const arms = (source.junctions ?? [])
     .filter((j) => !shape?.turns.some((t) => t.junction === j))
     .flatMap((j) => placeArms(j, j.alongM));
-  let buildings: SightBuilding[] = source.buildings;
+  // The side roads come first: whatever stands on one gives way.
+  let buildings: readonly SightBuilding[] = clearSideRoads(source.buildings, arms, shape);
   let water = source.water;
   let structures = source.structures;
   const plates: Plate[] = [];
@@ -169,7 +171,7 @@ export function planLife(
       for (const out of [li, li + b.depthM / 2, li + b.depthM])
         if (roadUnder(arms, shape, b.alongM + e * b.lengthM, Math.sign(b.offsetM) * out, 1.5))
           return false;
-    return true;
+    return !houseOnRoad(b, arms, shape);
   };
 
   if (o.sights && details) {
@@ -389,7 +391,7 @@ export function planLife(
     model:
       buildings === source.buildings && water === source.water && structures === source.structures
         ? source
-        : { ...source, buildings, water, structures },
+        : { ...source, buildings: [...buildings], water, structures },
     plates,
     props,
     parked,
