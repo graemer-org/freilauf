@@ -14,6 +14,7 @@ import {
   forEachStretchIn,
   type GroundKind,
   lowerBound,
+  type JunctionArm,
   type SceneryBuilding,
   type SceneryJunction,
   type SceneryModel,
@@ -34,7 +35,7 @@ import {
 } from './roadMath';
 import { churchShape, churchTip } from './detailDraw';
 import { type OrderedBox, orderBoxes, sightSpan } from './roadOrder';
-import { insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
+import { distanceTo, insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
 
 /** Junctions, lights and signs are drawn up to this far ahead (m). */
 export const ROADSIDE_FAR_M = 420;
@@ -61,7 +62,7 @@ export const SCENERY_LIMITS: SceneryLimits = {
 };
 
 /** This near to a turn (along the road) a house is placed by its corners (m). */
-const TURN_REACH_M = 45;
+export const TURN_REACH_M = 45;
 
 export type Lod = 0 | 1 | 2;
 
@@ -115,9 +116,19 @@ export interface PlacedArm {
   slope: number;
   /** Half its width, measured along the road. */
   halfM: number;
-  /** How far away from the road's centre it is drawn. */
+  /** How far away from the road's centre it is drawn (as a straight strip). */
   reachM: number;
   major: boolean;
+  /** Its course from there on, when it bends. */
+  bent?: BentRoad;
+}
+
+/** The rest of a side road that bends: a line in the road's frame with the way to its edge. */
+export interface BentRoad {
+  /** Half its width (m). */
+  halfM: number;
+  /** Unwrapped route distance and lateral position; (ds, dl) leads to the edge further along. */
+  pts: { s: number; l: number; ds: number; dl: number }[];
 }
 
 export interface VisiblePoint<T> {
@@ -134,6 +145,7 @@ export function placeArms(j: SceneryJunction, atM: number): PlacedArm[] {
   if (j.kind === 'roundabout') return [];
   const sides = j.arms.filter((a) => !a.continues);
   return sides.map((a) => {
+    if (a.bends) return bentArm(a, a.bends, atM, j.major);
     const rad = (Math.abs(a.angleDeg) * Math.PI) / 180;
     const sin = Math.max(0.3, Math.sin(rad));
     return {
@@ -145,6 +157,74 @@ export function placeArms(j: SceneryJunction, atM: number): PlacedArm[] {
       major: j.major,
     };
   });
+}
+
+/** Where the mouth of a side road ends: its corners are rounded off up to there (m). */
+const MOUTH_M = ROAD.halfWidthM + 4.5;
+
+function bentArm(
+  a: JunctionArm,
+  bends: readonly { u: number; v: number }[],
+  atM: number,
+  major: boolean,
+): PlacedArm {
+  const side: 1 | -1 = a.angleDeg >= 0 ? 1 : -1;
+  const rad = (a.angleDeg * Math.PI) / 180;
+  const line = bends.map(({ u, v }) => ({
+    s: atM + u * Math.cos(rad) - v * Math.sin(rad),
+    l: u * Math.sin(rad) + v * Math.cos(rad),
+  }));
+  // Up to its first bend, but never nearly along the road.
+  const first = line[0]!;
+  const ahead = first.s - atM;
+  const away = Math.max(0.5, side * first.l);
+  const len = Math.hypot(ahead, away);
+  const sin = Math.max(0.3, away / len);
+  const slope = (Math.sign(ahead) * Math.sqrt(1 - sin * sin)) / sin;
+  const halfM = a.widthM / 2;
+  const mouth = { s: atM + slope * MOUTH_M, l: side * MOUTH_M };
+  // What lies beside the mouth instead of beyond it would only fold the strip.
+  const rest = line.filter((q) => side * q.l > MOUTH_M + 2);
+  const all = [mouth, ...rest];
+  const pts = all.map((q, i) => {
+    // At the mouth it is cut along the road, elsewhere square to the way through the bend.
+    if (i === 0) return { ...q, ds: halfM / sin, dl: 0 };
+    const normal = (p: { s: number; l: number }, r: { s: number; l: number }) => {
+      const n = Math.hypot(r.s - p.s, r.l - p.l) || 1;
+      return { s: (side * (r.l - p.l)) / n, l: (-side * (r.s - p.s)) / n };
+    };
+    const n0 = normal(all[i - 1]!, q);
+    const n1 = all[i + 1] ? normal(q, all[i + 1]!) : n0;
+    const long = Math.max(0.5, 1 + n0.s * n1.s + n0.l * n1.l);
+    return { ...q, ds: (halfM * (n0.s + n1.s)) / long, dl: (halfM * (n0.l + n1.l)) / long };
+  });
+  return {
+    atM,
+    side,
+    slope,
+    halfM: halfM / sin,
+    reachM: MOUTH_M,
+    major,
+    ...(pts.length > 1 ? { bent: { halfM, pts } } : {}),
+  };
+}
+
+/** Whether a point lies on a side road, with a margin around it. */
+export function onArm(a: PlacedArm, s: number, lat: number, marginM: number): boolean {
+  const away = Math.abs(lat);
+  if (
+    a.side > 0 === lat > 0 &&
+    away <= a.reachM &&
+    Math.abs(s - a.atM - a.slope * away) < a.halfM + marginM
+  )
+    return true;
+  const pts = a.bent?.pts ?? [];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1]!;
+    const q = pts[i]!;
+    if (distanceTo(s, lat, p.s, p.l, q.s, q.l) < a.bent!.halfM + marginM) return true;
+  }
+  return false;
 }
 
 /** Whether a side road, or a road of a junction the route turns at, runs there. */
@@ -159,12 +239,7 @@ export function roadUnder(
   for (let i = lowerBound(arms, atM - 160, (a) => a.atM); i < arms.length; i++) {
     const a = arms[i]!;
     if (a.atM > atM + 160) break;
-    if (
-      a.side > 0 === lat > 0 &&
-      away <= a.reachM &&
-      Math.abs(atM - a.atM - a.slope * away) < a.halfM + marginM
-    )
-      return true;
+    if (onArm(a, atM, lat, marginM)) return true;
   }
   for (const t of shape?.turns ?? []) {
     if (atM < t.atM - 120 || atM > t.atM + 120) continue;
@@ -235,13 +310,7 @@ export class SceneryFrame {
 
   /** Whether a side road runs there (with a margin): nothing may stand on it. */
   onSideRoad(s: number, lateralM: number, marginM = 1): boolean {
-    const away = Math.abs(lateralM);
-    return this.arms.some(
-      (a) =>
-        a.side > 0 === lateralM > 0 &&
-        away <= a.reachM &&
-        Math.abs(s - a.atM - a.slope * away) < a.halfM + marginM,
-    );
+    return this.arms.some((a) => onArm(a, s, lateralM, marginM));
   }
 
   /**
@@ -257,12 +326,32 @@ export class SceneryFrame {
   ): void {
     let at = from;
     const away = Math.abs(lateralM);
-    // Arms come in order of the junctions, and the gaps of one junction may overlap.
+    const gaps: [number, number][] = [];
     for (const a of this.arms) {
-      if (a.side > 0 !== lateralM > 0 || away > a.reachM) continue;
-      const c = a.atM + a.slope * away;
-      const g0 = c - a.halfM - marginM;
-      const g1 = c + a.halfM + marginM;
+      if (a.side > 0 === lateralM > 0 && away <= a.reachM) {
+        const c = a.atM + a.slope * away;
+        gaps.push([c - a.halfM - marginM, c + a.halfM + marginM]);
+      }
+      if (!a.bent) continue;
+      const w = a.bent.halfM + marginM;
+      const { pts } = a.bent;
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1]!;
+        const q = pts[i]!;
+        if (Math.min(p.l, q.l) > lateralM + w || Math.max(p.l, q.l) < lateralM - w) continue;
+        // The part of it that is that far out, and its width.
+        const cut = (l: number): number => {
+          const u = Math.abs(q.l - p.l) < 0.01 ? 0 : (l - p.l) / (q.l - p.l);
+          return p.s + (q.s - p.s) * Math.max(0, Math.min(1, u));
+        };
+        const level = Math.abs(q.l - p.l) < 0.01;
+        const s0 = level ? p.s : cut(lateralM - w);
+        const s1 = level ? q.s : cut(lateralM + w);
+        gaps.push([Math.min(s0, s1) - w, Math.max(s0, s1) + w]);
+      }
+    }
+    if (gaps.length > 1) gaps.sort((p, q) => p[0] - q[0]);
+    for (const [g0, g1] of gaps) {
       if (g1 <= at || g0 >= to) continue;
       if (g0 > at) fn(at, g0);
       at = Math.max(at, g1);

@@ -96,11 +96,41 @@ Heuristics (`sceneryBuild.ts`), all from the mapped roads (`motorway` … `livin
   or under a bridge or tunnel of the route do not count.
 - Junctions within 22 m are one. They keep 45 m (through roads) or 70 m (streets) apart; the larger
   road wins. At most two side roads per side.
-- Traffic lights within 45 m are one, 8 m before the junction. Zebra crossings keep 40 m apart, and
-  25 m from lights.
+- Traffic lights: see "Which lights count" below. Zebra crossings keep 40 m apart, and 25 m from
+  lights.
 - Town signs stand where the built-up area around a `place` node begins and ends, moved to a
   mapped `city_limit` sign within 400 m. Without mapped built-up area an extent by kind of place is
   assumed.
+
+#### Which lights count (added later, format 4)
+
+The first rule was "every mapped light within 12 m of the route, those within 45 m are one". Riding a
+real route showed far too many lights. The map has a node per approach, per stop line and per
+pedestrian light, so a large intersection became two or three lights, and a cycle path got the lights
+of the road beside it. Now (`sceneryLights.ts`):
+
+- **The ridden way is worked out first**, from distance (up to 14 m), direction (within 35°) and
+  staying on the same way. Cycle paths, paths and tracks are asked for as well, only for this; they
+  are never drawn as side roads. A light counts when it is a node of the ridden way.
+- **One light per intersection.** Stop lines up to 70 m before a junction and lights up to 40 m
+  behind it belong to it. A junction also has a light when only its pedestrian lights are mapped,
+  on both the ridden and the crossing road. The light stands 8 m before the junction.
+- **At least 110 m apart** (`SIGNAL_GAP_M`): a wide intersection with its stop lines is up to about
+  100 m long, while blocks between two real intersections are mostly 120–150 m.
+- **A path that crosses a signalled road** has one light; the road's lights further along do not count.
+- **Pedestrian lights** away from junctions are drawn as crossings, near a light not at all.
+
+Side roads keep their course: `bends` per arm, at most 8 points, up to 90 m, over several ways if
+need be. They used to be straight, up to 90 m long, and ran into houses where the real road bends.
+
+Format 4 stores this. Older files are still read. The mapped nodes are gone by then (parts are
+removed after an import), so their lights are only thinned: 110 m apart, those at junctions first, a
+light with no junction within 70 m becomes a crossing. The file is marked (`oldLights`) and the
+route's details offer **Update junctions**, which loads the surroundings layer again. We do not
+fetch it unasked, like everything else from the map server.
+
+The limits come from how such places are usually mapped and built, and were tested with made-up
+data only (`townStartFixture.ts`). They have not been measured on real map data.
 
 ### 7. The green wave
 

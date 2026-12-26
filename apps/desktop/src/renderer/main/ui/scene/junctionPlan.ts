@@ -4,7 +4,7 @@
  * (roadTurns.ts). Pure; the canvas layer puts it into the picture.
  */
 import { ROAD } from './roadMath';
-import { type PlanArm, planPoint, type Turn } from './roadTurns';
+import { armPoint, type PlanArm, planPoint, type Turn } from './roadTurns';
 
 /** A point of the plan; `leg` and `u` tell which road it lies on and how far out (for its height). */
 export interface PlanPoint {
@@ -42,12 +42,10 @@ export interface JunctionPlan {
 /** How far the kerb starts to curve before the corner (m). */
 const CUT_M = 4;
 
-const at = (t: Turn, leg: number, a: PlanArm, u: number, across: number): PlanPoint => ({
-  x: t.px + Math.sin(a.angle) * u + Math.cos(a.angle) * across,
-  z: t.pz + Math.cos(a.angle) * u - Math.sin(a.angle) * across,
-  leg,
-  u,
-});
+const at = (t: Turn, leg: number, a: PlanArm, u: number, across: number): PlanPoint => {
+  const q = armPoint(a, u, across);
+  return { x: t.px + q.x, z: t.pz + q.z, leg, u };
+};
 
 const turnFrom = (a: number, b: number): number => {
   const d = (b - a) % (2 * Math.PI);

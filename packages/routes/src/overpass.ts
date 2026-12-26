@@ -276,6 +276,8 @@ export const LANDUSE_VALUES = [
 export const NATURAL_VALUES = ['wood', 'water', 'grassland', 'heath', 'scrub'] as const;
 export const WATERWAY_VALUES = ['riverbank', 'river', 'stream', 'canal'] as const;
 export const PLACE_VALUES = ['city', 'town', 'village', 'hamlet'] as const;
+/** Ways without a junction of their own that a bike route may run on. */
+export const PATH_VALUES = ['cycleway', 'path', 'track', 'pedestrian'] as const;
 
 export const alt = (values: readonly string[]): string => `^(${values.join('|')})$`;
 
@@ -314,7 +316,13 @@ export function overpassQuery(
     `  way["highway"]["bridge"~"^(yes|viaduct)$"](${b});`,
     `  way["highway"]["tunnel"~"^(yes|building_passage)$"](${b});`,
     ...(features.junctions
-      ? [`  way["highway"~"^(${ROAD_CLASSES.join('|')})(_link)?$"](${b});`]
+      ? [
+          `  way["highway"~"^(${ROAD_CLASSES.join('|')})(_link)?$"](${b});`,
+          // What the route may follow instead of the road beside it (traffic lights, sceneryBuild).
+          `  way["highway"~"${alt(PATH_VALUES)}"](${b});`,
+          `  way["highway"="footway"]["bicycle"~"^(yes|designated)$"](${b});`,
+          `  way["highway"="service"][!"service"](${b});`,
+        ]
       : []),
     ');',
     'out geom qt;',
@@ -484,11 +492,13 @@ const KEPT_TAGS = new Set([
   'access',
   'amenity',
   'barrier',
+  'bicycle',
   'bridge',
   'building',
   'building:levels',
   'city_limit',
   'crossing',
+  'crossing:signals',
   'ele',
   'height',
   'highway',
@@ -512,6 +522,7 @@ const KEPT_TAGS = new Set([
   'tourism',
   'tower:type',
   'traffic_sign',
+  'traffic_signals:direction',
   'tunnel',
   'type',
   'water',
