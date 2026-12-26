@@ -36,7 +36,7 @@ forgiven).
 ## Using one
 
 Press **the side button** of a controller — "Lever click / side button" on either grip, the
-default for both — or **P** on the keyboard, or click the card in the bottom-right corner of
+default for both — or **P** on the keyboard, or click the card in the lower corner of
 the ride scene. The card turns into a ring that runs down while the effect lasts.
 
 | Power-up              | What it does                                                                                                                           | How long                                     |

@@ -17,8 +17,6 @@ import {
 } from '../../../shared/reminders';
 import { NumberField, SelectField, TextField, Toggle } from './fields';
 import { useApp, useAppState } from './hooks';
-import type { Rect, SceneShape } from './reminderPlace';
-import { SCENE_MIN, drawnZones, isFree, placeIn, reminderSpots } from './reminderPlace';
 
 /** A drinking bottle with its nozzle and some left in it; a bar with a bite off, half unwrapped. */
 export function ReminderIcon({ kind }: { kind: ReminderKind }) {
@@ -95,12 +93,12 @@ function ReminderChip({
 }
 
 /**
- * Whether the reminder of this number has found its place in the scene. The scene decides, the row
+ * The number of the reminder that has its place in the scene. The scene decides, the row
  * above it follows before anything is painted.
  */
 let inScene: number | null = null;
 const listeners = new Set<() => void>();
-function setInScene(seq: number | null): void {
+export function reminderPlaced(seq: number | null): void {
   if (inScene === seq) return;
   inScene = seq;
   for (const l of listeners) l();
@@ -118,143 +116,21 @@ const useInScene = (): number | null =>
 /** How long a reminder takes to fade out (ms), as in main.css. */
 const LEAVE_MS = 300;
 
-/** A scene narrower than this (px) has the compact card from the start, as the others there. */
-const SMALL_SCENE = 640;
-const SIZES = ['full', 'compact', 'short'] as const;
-
-/** Boxes in the scene that only hold cards. */
-const HOLDERS = '.pu-dock, .rb-layer, .rb-slots, .rb-middle, .rb-effects';
-
-function cardsIn(scene: HTMLElement, own: HTMLElement): Rect[] {
-  const o = scene.getBoundingClientRect();
-  const out: Rect[] = [];
-  const collect = (parent: Element): void => {
-    for (const e of parent.children) {
-      if (e === own || e.matches('canvas, .scene-rain')) continue;
-      if (e.matches(HOLDERS)) {
-        collect(e);
-        continue;
-      }
-      const r = e.getBoundingClientRect();
-      if (r.width > 1 && r.height > 1)
-        out.push({
-          x0: r.left - o.left,
-          x1: r.right - o.left,
-          y0: r.top - o.top,
-          y1: r.bottom - o.top,
-        });
-    }
-  };
-  collect(scene);
-  return out;
-}
-
-/** Puts the card in the first free spot, or leaves it where it is while that is free. */
-function putInScene(slot: HTMLElement, grade: number, stay: boolean): boolean {
-  const scene = slot.parentElement;
-  const root = scene?.closest<HTMLElement>('.scene');
-  if (!scene || !root) return false;
-  const width = scene.clientWidth;
-  const height = scene.clientHeight;
-  if (width < SCENE_MIN.width || height < SCENE_MIN.height) return false;
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const gap = 0.5 * rem;
-  const cards = cardsIn(scene, slot);
-  const top = scene.getBoundingClientRect().top;
-  const ghost = scene.querySelector('.ghost-chip')?.getBoundingClientRect();
-  const shape: SceneShape = {
-    view: root.dataset.view === 'side' ? 'side' : 'road',
-    width,
-    height,
-    rem,
-    grade,
-    topRight: ghost ? ghost.bottom - top + 6 : 0,
-  };
-  const zones = drawnZones(shape);
-  const own = (): Rect => ({
-    x0: slot.offsetLeft,
-    x1: slot.offsetLeft + slot.offsetWidth,
-    y0: slot.offsetTop,
-    y1: slot.offsetTop + slot.offsetHeight,
-  });
-  if (stay) {
-    const now = own();
-    if (now.x1 <= width && now.y1 <= height && isFree(now, cards, zones, 0)) return true;
-  }
-  slot.style.left = slot.style.top = '0';
-  // Rather a little smaller, or with the words cut short, than out of sight above the scene.
-  for (const size of width < SMALL_SCENE ? SIZES.slice(1) : SIZES) {
-    slot.dataset.size = size;
-    for (const spot of reminderSpots(shape)) {
-      slot.style.maxWidth = `${Math.floor(spot.area.x1 - spot.area.x0) - 1}px`;
-      const chip = slot.firstElementChild!;
-      // Its title does not fit this spot.
-      if (chip.scrollWidth > chip.clientWidth + 1) continue;
-      // Whole pixels, so that the measured size is never short of the real one.
-      const box = { width: slot.offsetWidth + 1, height: slot.offsetHeight + 1 };
-      const place = placeIn(spot, box, cards, zones, gap);
-      if (!place) continue;
-      slot.style.left = `${Math.round(place.x0)}px`;
-      slot.style.top = `${Math.round(place.y0)}px`;
-      slot.dataset.spot = spot.name;
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
- * The reminder in the ride scene. It takes the first free spot (reminderPlace.ts) and moves only
- * if something else comes to where it is. In a small scene, or a full one, it goes to the row above
- * (ReminderSlot).
+ * The reminder in the ride scene. SceneCards.tsx puts it in the first free spot, and tells
+ * (`reminderPlaced`) if there is none, as in a small scene or a full one: then it is in the row
+ * above (ReminderSlot).
  */
 export function ReminderHud() {
-  const app = useApp();
   const reminder = useAppState((s) => s.live?.reminders?.active ?? null);
   const placed = useInScene();
-  const ref = useRef<HTMLDivElement>(null);
   /** The last one shown here, for as long as it fades out. */
   const [last, setLast] = useState<ReminderLive | null>(null);
   const seq = reminder?.seq ?? null;
   const here = seq !== null && placed === seq;
   if (here && reminder && last?.seq !== seq) setLast(reminder);
 
-  useLayoutEffect(() => {
-    const slot = ref.current;
-    const scene = slot?.parentElement;
-    if (!slot || !scene || seq === null) return;
-    const root = scene.closest<HTMLElement>('.scene');
-    const put = (stay: boolean): void => {
-      const grade = app.store.getState().live?.ride.gradePercent ?? 0;
-      setInScene(putInScene(slot, grade, stay) ? seq : null);
-    };
-    put(false);
-    // Cards come, go and grow; the slope decides where the group's card is.
-    // One that went to the row above stays there.
-    const again = (): void => {
-      if (inScene === seq) put(true);
-    };
-    const observer = new MutationObserver((changes) => {
-      if (changes.some((c) => !slot.contains(c.target))) again();
-    });
-    observer.observe(scene, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['hidden', 'class', 'data-turn', 'data-phase'],
-    });
-    if (root) observer.observe(root, { attributes: true, attributeFilter: ['data-climbs'] });
-    const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => put(false)) : null;
-    size?.observe(scene);
-    scene.addEventListener('animationend', again);
-    return () => {
-      observer.disconnect();
-      size?.disconnect();
-      scene.removeEventListener('animationend', again);
-      setInScene(null);
-    };
-  }, [app, seq]);
+  useLayoutEffect(() => () => reminderPlaced(null), [seq]);
 
   useEffect(() => {
     if (seq !== null || !last) return;
@@ -266,8 +142,8 @@ export function ReminderHud() {
   if (!shown) return null;
   return (
     <div
-      ref={ref}
       className="rem-hud"
+      data-seq={reminder ? shown.seq : undefined}
       data-elsewhere={reminder && !here ? '' : undefined}
       role="status"
       aria-hidden={!here || undefined}

@@ -159,7 +159,8 @@ export function ChallengeCard({
         </button>
       </div>
       <p className="pu-challenge-goal">
-        Hold <strong>{`${targetW} W`}</strong>
+        <span className="pu-long">Hold </span>
+        <strong>{`${targetW} W`}</strong>
         {` for ${holdS} s`}
       </p>
       <div className={`pu-meter${onTarget ? ' is-on' : ''}`} aria-hidden="true">
@@ -171,9 +172,17 @@ export function ChallengeCard({
           {`${powerW} W`}
         </span>
         <span className="pu-hint" data-testid="powerup-challenge-time">
-          {phase === 'offered'
-            ? `Reach it within ${s} s`
-            : `Holding · ${Math.max(0, Math.ceil(holdS - heldS))} s to go`}
+          {phase === 'offered' ? (
+            <>
+              <span className="pu-long">Reach it within </span>
+              {`${s} s`}
+            </>
+          ) : (
+            <>
+              <span className="pu-long">Holding · </span>
+              {`${Math.max(0, Math.ceil(holdS - heldS))} s to go`}
+            </>
+          )}
         </span>
       </p>
       {phase === 'holding' && (

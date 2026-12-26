@@ -54,25 +54,27 @@ The card takes the first of these places that is free:
 | Road | on the left, below the place of quick events and below what is there | at the top right            |
 | Side | at the bottom right, under the road                                  | at the top, over your rider |
 
-In the side view it is the other way round downhill (steeper than 3 %), where the riders ahead are
-lower. If there is little room, the card gets a little smaller and long words are cut short. Nothing
+In the side view it is the other way round downhill (steeper than about 2 %), where the riders ahead are
+lower. It never covers any of them. If there is little room, the card gets a little smaller and long words are cut short. Nothing
 else moves for it, and it moves only if something else comes to where it is.
 
 In a small window, with a scene narrower than 520 or lower than 300 pixels, the reminder is a small
 note in the row above the scene, between **‹ Start screen** and the tools. It also goes there when the
-scene is full, for example in a Rumble in the side view with an event on.
+scene is full, for example in the side view in a Rumble, or in a group with other cards on.
 
 ## For developers
 
-| File                                                 | What                                                  |
-| ---------------------------------------------------- | ----------------------------------------------------- |
-| `apps/desktop/src/shared/reminders.ts`               | Settings, limits, the live state, cleaning the words  |
-| `apps/desktop/src/renderer/core/reminders.ts`        | `Reminders`: ridden time and grams in, reminders out  |
-| `apps/desktop/src/renderer/core/rideController.ts`   | `#driveReminders`: what counts as busy, the FTP tests |
-| `apps/desktop/src/renderer/main/ui/reminderPlace.ts` | The places in the scene, and what is drawn there      |
-| `apps/desktop/src/renderer/main/ui/ReminderUi.tsx`   | The card, the note above the scene, the settings      |
+| File                                               | What                                                  |
+| -------------------------------------------------- | ----------------------------------------------------- |
+| `apps/desktop/src/shared/reminders.ts`             | Settings, limits, the live state, cleaning the words  |
+| `apps/desktop/src/renderer/core/reminders.ts`      | `Reminders`: ridden time and grams in, reminders out  |
+| `apps/desktop/src/renderer/core/rideController.ts` | `#driveReminders`: what counts as busy, the FTP tests |
+| `apps/desktop/src/renderer/main/ui/scenePlace.ts`  | The places in the scene, and what is drawn there      |
+| `apps/desktop/src/renderer/main/ui/SceneCards.tsx` | Puts it there, with all other cards                   |
+| `apps/desktop/src/renderer/main/ui/ReminderUi.tsx` | The card, the note above the scene, the settings      |
 
-`drawnZones` in `reminderPlace.ts` says where the scenes draw the own rider and the gradient. If a scene
+The reminder is one of the [cards and chips over the scene](rendering.md#cards-and-chips-over-the-scene),
+the last of them. `drawnZones` in `scenePlace.ts` says where the scenes draw the riders and the gradient. If a scene
 changes there, change it too; `rendering.spec.ts` compares the card with what is really drawn, in both
 views at six window sizes.
 

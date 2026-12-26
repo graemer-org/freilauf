@@ -76,16 +76,26 @@ function overlayInset(
   root: HTMLElement,
   canvas: HTMLElement,
 ): { right: number; centre: number; card: Box | null } {
-  const { top, left } = canvas.getBoundingClientRect();
+  const { top, left, width, height } = canvas.getBoundingClientRect();
   const card = root.querySelector('.ev-card')?.getBoundingClientRect();
   const below = (selector: string): number => {
     const el = root.querySelector(selector);
     const r = el?.getBoundingClientRect();
     return r && r.height > 0 ? r.bottom - top + 6 : 0;
   };
+  // Whatever is at the top centre.
+  let centre = 0;
+  for (const e of root.querySelectorAll('.wind-chip, .draft-chip, .rb-notice, .ev-card')) {
+    const r = e.getBoundingClientRect();
+    if (
+      Math.abs((r.left + r.right) / 2 - left - width / 2) < r.width / 2 + 40 &&
+      r.bottom - top < height * 0.45
+    )
+      centre = Math.max(centre, r.height > 0 ? r.bottom - top + 6 : 0);
+  }
   return {
     right: below('.ghost-chip'),
-    centre: Math.max(below('.wind-chip'), below('.draft-chip'), below('.rb-notice')),
+    centre,
     card: card
       ? {
           x0: card.left - left,
