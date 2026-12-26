@@ -68,6 +68,13 @@ the trainer's resistance never change. Everyone in the room sees the mode; the h
 it at any time. A rider whose app has no Freilauf Rumble is named in the room and rides along
 with normal power-ups. All about it: [rumble.md](rumble.md).
 
+## Friends on the road
+
+Friends close to you ride in the picture with their name over them, everyone in a jersey of their
+own colour. Grey means that their signal is lost at the moment. The road view looks ahead, so it
+shows only those in front of you; the side view shows those behind you, too. The see-through rider
+is never a friend but your [ghost](ghost.md).
+
 ## Drafting
 
 Close behind a friend you save air drag, and your trainer gets lighter: see [drafting.md](drafting.md).

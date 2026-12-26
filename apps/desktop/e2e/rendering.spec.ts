@@ -475,6 +475,80 @@ test('simulated groups in the side view: opaque, behind the rider, no card or la
   expect(stage.errors).toEqual([]);
 });
 
+test('friends in the side view: opaque, behind the rider, names on no head; only the ghost is see-through', async () => {
+  test.setTimeout(240_000);
+  await stage.main.getByTestId('scene-view-side').click();
+  await expect(scene()).toHaveAttribute('data-view', 'side');
+  const wrong: string[] = [];
+  const ghostLive = {
+    status: 'racing',
+    label: 'Last ride',
+    gapM: -9,
+    gapS: -1.1,
+    aheadM: 9,
+    speedMps: 8,
+    ghostDone: false,
+    note: null,
+    splits: [],
+  };
+  const packs: [string, number[]][] = [
+    ['level', [0.3, -0.4]],
+    ['ahead', [3, 8, 20]],
+    ['behind', [-3, -8, -20]],
+    ['around', [2, 5, -4]],
+    ['a crowd', [1, 2, 3, 4, -1, -2, -3]],
+    ['far', [70, -70, 95]],
+  ];
+  const people = ['Ben', 'Clara', 'Maximilian', 'David', 'Eva', 'Finn', 'Greta'];
+  let time = 3_000_000;
+  let named = 0;
+  try {
+    for (const gradePercent of [-8, 0, 3, 9])
+      for (const lateral of [-1, 0, 1])
+        for (const withGhost of [false, true])
+          for (const [what, gaps] of packs) {
+            const where = `${what} at ${gradePercent} %, lateral ${lateral}${withGhost ? ', ghost' : ''}`;
+            await stage.show({
+              at: stage.places.meadows!.fromM + 60,
+              lateral,
+              timeMs: (time += 1000),
+              live: {
+                ...group(...gaps.map((g, i) => rider(`p${i}`, people[i]!, g))),
+                ghost: withGhost ? ghostLive : null,
+                ride: { gradePercent, cadenceRpm: gradePercent > 5 ? 55 : 90 },
+              },
+            });
+            const boxes = await stage.boxes();
+            const own = boxes.findIndex((b) => b.layer === 'rider');
+            const friends = boxes.filter((b) => b.kind === 'friend' && b.layer === 'standing');
+            if (what !== 'far') expect(friends.length, where).toBe(gaps.length);
+            if (friends.some((b) => b.alpha < 1)) wrong.push(`${where}: a see-through friend`);
+            const ghosts = boxes.filter((b) => b.kind === 'ghost' && b.layer === 'standing');
+            expect(ghosts.length, where).toBe(withGhost ? 1 : 0);
+            if (ghosts.some((b) => b.alpha > 0.5)) wrong.push(`${where}: a solid ghost`);
+            if (boxes.some((b, i) => i > own && b.layer === 'standing'))
+              wrong.push(`${where}: over the own rider`);
+            const heads = boxes.filter((b) => b.layer === 'head');
+            expect(heads.filter((b) => b.id === 'own').length, where).toBe(1);
+            const labels = boxes.filter((b) => b.layer === 'label' && b.kind === 'name');
+            named += labels.length;
+            if (what !== 'far' && what !== 'a crowd' && labels.length < gaps.length)
+              wrong.push(`${where}: a name is missing`);
+            labels.forEach((l, i) => {
+              for (const head of heads)
+                if (overlap(l, head)) wrong.push(`${where}: ${l.id} on a head`);
+              for (const m of labels.slice(i + 1))
+                if (overlap(l, m)) wrong.push(`${where}: ${l.id} on ${m.id}`);
+            });
+          }
+  } finally {
+    await stage.main.getByTestId('scene-view-road').click();
+  }
+  expect(wrong).toEqual([]);
+  expect(named).toBeGreaterThan(300);
+  expect(stage.errors).toEqual([]);
+});
+
 test('the overlays leave the rider and each other alone', async () => {
   const timer = { remainingS: 9, durationS: 20 };
   await stage.show({

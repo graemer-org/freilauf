@@ -16,6 +16,7 @@ import {
   type SceneryModel,
   type SceneryPlace,
 } from '@freilauf/routes';
+import { friendKits } from './friendKit';
 import { drawnSideM, type GroupSceneFrame } from './groupScene';
 import { css, mix, parseColor, type Rgb, type ScenePalette } from './palette';
 import { computePose, createPose, type Pose } from './riderPose';
@@ -297,6 +298,8 @@ interface FogColours {
   crops: string[][];
   bodies: { body: string[]; shade: string[]; roof: string[] }[];
   skins: string[][];
+  friends: { body: string[]; shade: string[] }[];
+  friendSkin: string[];
 }
 
 interface RiderColours {
@@ -533,6 +536,12 @@ export class RoadRenderer {
         roof: level(css(mix(rgb(c), p.dark ? ink : surface, 0.18)), 0.75),
       })),
       skins: p.skins.map((c) => level(c, 0.7)),
+      // The last one is for somebody whose signal is lost.
+      friends: [...p.friends, p.friendLost].map((c) => ({
+        body: level(c, 0.75),
+        shade: level(css(mix(rgb(c), p.dark ? surface : ink, 0.22)), 0.75),
+      })),
+      friendSkin: level(p.skin, 0.7),
       water: level(p.waterSurface),
       waterLine: level(p.waterLine),
       townSign: level(p.townSign, 0.5),
@@ -2929,21 +2938,35 @@ export class RoadRenderer {
       const headY = y - 1.62 * ppm;
       if (strip.hiddenAt(k, headY, depth) || x < -ppm || x > this.w + ppm) continue;
       const g = fog.ghost[level]!;
-      const colours: RiderColours = {
-        tyre: g,
-        frame: g,
-        frameFar: g,
-        shorts: g,
-        skin: g,
-        helmet: g,
-        shoe: g,
-        jersey: o.ghost ? p.accent : fog.ghostJersey[level]!,
-        jerseyShade: o.ghost ? p.accent : g,
-      };
+      const kit = fog.friends[o.stale ? fog.friends.length - 1 : friendKits.of(o.id)]!;
+      const dark = fog.live.tyre[level]!;
+      const colours: RiderColours = o.ghost
+        ? {
+            tyre: g,
+            frame: g,
+            frameFar: g,
+            shorts: g,
+            skin: g,
+            helmet: g,
+            shoe: g,
+            jersey: p.accent,
+            jerseyShade: p.accent,
+          }
+        : {
+            tyre: dark,
+            frame: g,
+            frameFar: g,
+            shorts: dark,
+            skin: fog.friendSkin[level]!,
+            helmet: kit.shade[level]!,
+            shoe: g,
+            jersey: kit.body[level]!,
+            jerseyShade: kit.shade[level]!,
+          };
       const across = Math.sin(strip.rel[k]!);
       const box: Box = { x0: x - 0.5 * ppm, x1: x + 0.5 * ppm, y0: headY, y1: y };
       this.stand(x, depth, () => {
-        ctx.globalAlpha = o.ghost ? GHOST_ALPHA : o.stale ? 0.45 : 1;
+        ctx.globalAlpha = o.ghost ? GHOST_ALPHA : 1;
         this.clipped(k, depth, y, headY, () => {
           // On a road that runs across the view (past a turn) one sees them from the side.
           if (strip.turned && Math.abs(across) > 0.55)
@@ -2951,7 +2974,14 @@ export class RoadRenderer {
           else this.riderFromBehind(x, y, ppm, 0, o.crank, 0, 0, colours, false);
         });
         ctx.globalAlpha = 1;
-        this.note('standing', o.ghost ? 'ghost' : 'rider', o.id, box, depth);
+        this.note(
+          'standing',
+          o.ghost ? 'ghost' : 'rider',
+          o.id,
+          box,
+          depth,
+          o.ghost ? GHOST_ALPHA : 1,
+        );
         if (o.fx)
           drawRiderFx(
             ctx,

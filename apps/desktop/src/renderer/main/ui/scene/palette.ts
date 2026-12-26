@@ -164,6 +164,10 @@ export interface ScenePalette {
   rock: string;
   rockSide: string;
   bodies: [string, string, string, string];
+  /** The jerseys of friends in a group ride (friendKit.ts); never the own blue. */
+  friends: [string, string, string, string, string, string];
+  /** Somebody whose signal is lost: no colour, but not see-through like the ghost. */
+  friendLost: string;
   /** The riders of simulated groups: skins, and in the side view their bikes and shorts. */
   skins: [string, string, string];
   groupBike: string;
@@ -347,6 +351,15 @@ function sceneryTones(surface: Rgb, ink: Rgb, water: Rgb, mud: Rgb, dark: boolea
       { r: 150, g: 154, b: 158, a: 1 },
       { r: 84, g: 116, b: 98, a: 1 },
     ].map((c) => css(mix(c, surface, dark ? 0.24 : 0.22))) as [string, string, string, string],
+    friends: [
+      { r: 164, g: 66, b: 56, a: 1 },
+      { r: 74, g: 122, b: 82, a: 1 },
+      { r: 186, g: 134, b: 46, a: 1 },
+      { r: 122, g: 80, b: 142, a: 1 },
+      { r: 48, g: 130, b: 134, a: 1 },
+      { r: 190, g: 96, b: 124, a: 1 },
+    ].map((c) => css(mix(c, surface, dark ? 0.18 : 0.14))) as ScenePalette['friends'],
+    friendLost: css(tone(dark ? 0.44 : 0.4)),
     skins: [
       css(mix(mix(surface, mud, dark ? 0.7 : 0.75), ink, 0.08)),
       css(mix({ r: 214, g: 170, b: 138, a: 1 }, surface, dark ? 0.28 : 0.14)),

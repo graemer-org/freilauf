@@ -499,6 +499,38 @@ export function tourShots(p: Stage['places']): Record<string, TourShot> {
         ...ghost(9),
       },
     },
+    // Friends of a group ride, in both views.
+    ...Object.fromEntries(
+      Object.entries({
+        two: riders(rider('b', 'Ben', 2.5), rider('c', 'Cleo', -2)),
+        level: riders(rider('b', 'Ben', 0.3), rider('c', 'Cleo', -0.5)),
+        three: riders(rider('b', 'Ben', 3), rider('c', 'Cleo', 9), rider('d', 'David', 24)),
+        behind: riders(rider('b', 'Ben', -3), rider('c', 'Cleo', -9), rider('d', 'David', -24)),
+        lost: riders(rider('b', 'Ben', 4, { stale: true }), rider('c', 'Cleo', 14)),
+        leaving: riders(rider('b', 'Ben', 92), rider('c', 'Cleo', 12)),
+        ghost: { ...riders(rider('b', 'Ben', 3), rider('c', 'Cleo', -4)), ...ghost(9) },
+        climb: {
+          ...riders(rider('b', 'Ben', 3), rider('c', 'Cleo', 9), rider('d', 'David', -4)),
+          ride: { gradePercent: 8, cadenceRpm: 60 },
+        },
+        rumble: {
+          ...riders(
+            rider('b', 'Ben', 12, { items: { v: 3, hit: { kind: 'bottle', s: 5 } } }),
+            rider('c', 'Cleo', -9, { items: { v: 3, capeS: 6 } }),
+          ),
+          ...rumble({}, { upcoming: [30, 180] }),
+        },
+      } as Record<string, Obj>).flatMap(([name, live]) => [
+        [`friends-side-${name}`, { at: open, view: 'side', live }],
+        [`friends-road-${name}`, { at: open, live }],
+      ]),
+    ),
+    'friends-full': {
+      at: open,
+      view: 'side',
+      full: true,
+      live: riders(rider('b', 'Ben', 3), rider('c', 'Cleo', -4)),
+    },
     'side-03-climb': { view: 'side', at: m('climb', 100), live: { ride: { gradePercent: 7 } } },
     'side-04-flat': { view: 'side', at: open, live: rumble(hit('tacks')) },
     'side-05-chain': { view: 'side', at: open, live: rumble(hit('chain')) },

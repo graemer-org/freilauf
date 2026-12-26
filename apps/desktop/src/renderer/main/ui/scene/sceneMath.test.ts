@@ -15,8 +15,10 @@ import {
   integrateAngle,
   leanFor,
   parallaxOffset,
+  placeNames,
   placeRiders,
   profileRange,
+  sideOffsetPx,
   standingTarget,
   steeringInput,
   stepLateral,
@@ -268,16 +270,18 @@ describe('group placement', () => {
     stale: false,
   });
 
-  it('compresses gaps monotonically into (−1, 1)', () => {
+  it('compresses gaps monotonically into [−1, 1]', () => {
     let prev = -Infinity;
-    for (let g = -300; g <= 300; g += 5) {
+    for (let g = -100; g <= 100; g += 5) {
       const o = groupOffset(g);
       expect(o).toBeGreaterThan(prev);
-      expect(Math.abs(o)).toBeLessThan(1);
+      expect(Math.abs(o)).toBeLessThanOrEqual(1);
       prev = o;
     }
     expect(groupOffset(0)).toBe(0);
     expect(groupOffset(100)).toBeGreaterThan(0.9);
+    // Beyond the range nobody is on the road.
+    expect(groupOffset(300)).toBe(groupOffset(100));
     expect(groupOffset(Number.NaN)).toBe(0);
   });
 
@@ -305,5 +309,33 @@ describe('describeScene', () => {
       'Paused. Descending at 2.0 percent, 0 kilometres per hour, cadence 0 rpm.',
     );
     expect(describeScene('idle', 0, 0, 0)).toMatch(/^Ride not started\. Flat road/);
+  });
+});
+
+describe('friends in the side view', () => {
+  const x = (gapM: number): number => sideOffsetPx({ gapM, offset: groupOffset(gapM) }, 300, 200);
+  it('ride out of the picture towards the end of the range, in order all the way', () => {
+    expect(x(30)).toBeCloseTo(300 * groupOffset(30), 9);
+    expect(x(SCENE_GROUP_RANGE_M)).toBeGreaterThan(480);
+    expect(x(-SCENE_GROUP_RANGE_M)).toBeLessThan(-480);
+    for (let g = -99; g <= 100; g++) expect(x(g)).toBeGreaterThan(x(g - 1));
+  });
+  it('names keep off heads and each other, stay in the picture, or are left out', () => {
+    const head = { x0: 90, x1: 110, y0: 60, y1: 80 };
+    const names = [
+      { x: 100, y: 57, w: 40 },
+      { x: 110, y: 66, w: 40 },
+      { x: 5, y: 57, w: 40 },
+      { x: -20, y: 57, w: 40 },
+    ];
+    const at = placeNames(names, [head], 12, 400);
+    expect(at.map((a) => a.i)).toEqual([0, 1, 2]);
+    expect(at[0]).toEqual({ i: 0, x: 100, y: 57 });
+    expect(at[1]!.y).toBeLessThanOrEqual(45);
+    expect(at[2]!.x).toBe(23);
+    // A pile of them: no two in one place, none above the picture.
+    const pile = placeNames(Array(9).fill({ x: 200, y: 57, w: 40 }), [], 12, 400);
+    expect(new Set(pile.map((a) => a.y)).size).toBe(pile.length);
+    expect(pile.length).toBe(4);
   });
 });

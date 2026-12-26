@@ -15,6 +15,7 @@ import {
 } from '@freilauf/routes';
 import { css, mix, parseColor, type ScenePalette } from './palette';
 import { churchShape, churchTip, drawSight } from './detailDraw';
+import { friendKits } from './friendKit';
 import { type GroupSceneFrame, rideOutM, sidePlaces } from './groupScene';
 import { roofOf } from './roadScenery';
 import type { ProbeBox } from './sceneProbe';
@@ -46,7 +47,10 @@ import {
   formatGrade,
   hash01,
   leanFor,
+  type NameBox,
   type PlacedRider,
+  placeNames,
+  sideOffsetPx,
   valueNoise,
   visualSlope,
 } from './sceneMath';
@@ -131,25 +135,8 @@ export const LAYERS = {
   road: 1,
 } as const;
 
-/** Which of three lines a name goes on, the first free one; one with no room is left out. */
-export function nameRows(names: readonly { x: number; w: number }[]): { i: number; row: number }[] {
-  const out: { i: number; row: number }[] = [];
-  names.forEach((n, i) => {
-    for (let row = 0; row < 3; row++) {
-      const free = out.every((o) => {
-        const m = names[o.i]!;
-        return o.row !== row || Math.abs(m.x - n.x) >= (m.w + n.w) / 2 + 6;
-      });
-      if (!free) continue;
-      out.push({ i, row });
-      return;
-    }
-  });
-  return out;
-}
-
-/** Where a simulated group rides that is beside the own rider: the middle of the far lane. */
-const GROUP_LANE = -1.1;
+/** Where everybody else rides who is beside the own rider: the middle of the far lane. */
+const FAR_LANE = -1.1;
 
 export class SceneRenderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -200,6 +187,7 @@ export class SceneRenderer {
 
   /** Labels of the simulated group, drawn with the names of the others. */
   private readonly groupNames: { x: number; y: number; text: string }[] = [];
+  private readonly groupHeads: NameBox[] = [];
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -355,17 +343,13 @@ export class SceneRenderer {
     const pu = f.powerUps;
     if (pu) this.boostRoad(f, pu, slope, p);
 
-    // Riders: those on the far side of the local rider first.
-    const localLat = f.lateral;
-    const otherLat = -0.62;
+    // Riders: everybody else is behind the own one, on the far lane or in line.
     if (pu) this.teamCar(f, pu, slope, p);
     if (pu?.effect === 'slipstream' && pu.phase === 'active') this.slipstreamGhost(f, slope);
-    // A simulated group is always behind the own rider: on the far lane, or in line.
     if (f.group) this.passingGroup(f, f.group, slope);
-    if (localLat < otherLat) this.localRider(f, slope);
-    this.others(f, slope, otherLat);
+    this.others(f, slope);
     if (pu) this.boostAura(f, pu, slope, p);
-    if (localLat >= otherLat) this.localRider(f, slope);
+    this.localRider(f, slope);
     if (pu && !pu.feedBags) this.gates(pu, slope, p, true);
     // The feed bag hangs over the lane: drawn over the riders, who ride past it.
     if (pu?.feedBags) this.feedBags(pu, slope, p);
@@ -834,8 +818,9 @@ export class SceneRenderer {
     kind: string,
     id: string,
     b: { x0: number; y0: number; x1: number; y1: number },
+    alpha = 1,
   ): void {
-    this.probe?.push({ layer, kind, id, ...b, depth: 0, alpha: 1 });
+    this.probe?.push({ layer, kind, id, ...b, depth: 0, alpha });
   }
 
   // ─────────── road ───────────
@@ -1141,13 +1126,14 @@ export class SceneRenderer {
     const x = this.w - pw - Math.max(8, this.h * 0.03);
     const y = this.roadY(this.w, slope) - this.halfDepth - ph - this.halfDepth * 0.9;
     ctx.save();
-    ctx.globalAlpha = pu.holding ? 0.6 : 1;
     ctx.fillStyle = p.surface;
     ctx.strokeStyle = p.boost;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.roundRect(x, y, pw, ph, ph / 2);
+    // The plate is opaque: a rider may be behind it.
     ctx.fill();
+    ctx.globalAlpha = pu.holding ? 0.6 : 1;
     ctx.stroke();
     // A small glyph (an arch, or the feed bag in a Rumble), then the distance.
     const gx = x + fs * 0.75;
@@ -1360,12 +1346,10 @@ export class SceneRenderer {
     if (!id) return null;
     const o = f.others.find((r) => r.id === id);
     if (!o || !o.onRoad) return null;
-    const ahead = this.w - this.riderX - this.px * 0.9;
-    const behind = this.riderX - this.px * 0.9;
-    const x = this.riderX + o.offset * (o.offset >= 0 ? ahead : behind);
+    const x = this.otherX(o);
     if (x < 0 || x > this.w) return null;
     const pt = { x: 0, y: 0 };
-    const scale = this.place(x, -0.62, slope, pt) * 0.94;
+    const scale = this.place(x, FAR_LANE, slope, pt) * 0.96;
     return {
       x: pt.x + 0.05 * this.px * scale,
       y: pt.y - 0.85 * this.px * scale,
@@ -1568,7 +1552,7 @@ export class SceneRenderer {
       .sort((a, b) => Math.abs(b.r.sideM) - Math.abs(a.r.sideM));
     for (const { r, x } of order) {
       if (x < -this.px || x > this.w + this.px) continue;
-      const lat = GROUP_LANE * Math.min(1, Math.abs(r.sideM));
+      const lat = FAR_LANE * Math.min(1, Math.abs(r.sideM));
       const scale = this.place(x, lat, slope, this.tmp) * 0.96 * r.size;
       const body = p.bodies[r.jersey]!;
       const skin = p.skins[r.skin]!;
@@ -1592,6 +1576,7 @@ export class SceneRenderer {
         false,
       );
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.groupHeads.push(this.headBox(this.ghostPose, this.tmp.x, this.tmp.y, scale, slope));
       const headY = this.tmp.y - 1.62 * this.px * scale;
       this.note('standing', 'group', g.kind, {
         x0: x - 0.8 * this.px,
@@ -1610,19 +1595,46 @@ export class SceneRenderer {
     this.groupNames.push({ x, y: label.y, text: g.label });
   }
 
-  private others(f: SceneFrame, slope: number, lat: number): void {
+  private otherX(o: PlacedRider): number {
+    // Behind there is less of the road: the last ones may be half out of the picture.
+    const room = o.offset >= 0 ? this.w - this.riderX - this.px * 0.9 : this.riderX - this.px * 0.4;
+    return this.riderX + sideOffsetPx(o, room, this.px * 1.9);
+  }
+
+  /** The head of a figure drawn with `pose` at the contact point (x, y). */
+  private headBox(pose: Pose, x: number, y: number, scale: number, slope: number): NameBox {
+    const k = this.px * scale;
+    const t = Math.atan(slope);
+    const { head } = pose;
+    const hx = x + (head.x * Math.cos(t) - head.y * Math.sin(t)) * k;
+    const hy = y - (head.y * Math.cos(t) + head.x * Math.sin(t)) * k;
+    const r = BODY.headRadius * 1.4 * k;
+    return { x0: hx - r, x1: hx + r, y0: hy - r, y1: hy + r };
+  }
+
+  /**
+   * Friends of the group ride, each in their jersey, opaque and on the far lane; and the ghost,
+   * the only one to be seen through. The own rider is drawn after them.
+   */
+  private others(f: SceneFrame, slope: number): void {
     const ctx = this.ctx;
     const p = this.pal!;
-    const ahead = this.w - this.riderX - this.px * 0.9;
-    const behind = this.riderX - this.px * 0.9;
     const names = this.groupNames.splice(0);
+    // Nobody's name goes over the own head either.
+    computePose(this.pose, f.crank, f.standing, f.tuck, Math.atan(slope));
+    const ownScale = this.place(this.riderX, f.lateral, slope, this.tmp);
+    const ownHead = this.headBox(this.pose, this.tmp.x, this.tmp.y, ownScale, slope);
+    this.note('head', 'rider', 'own', ownHead);
+    const heads = [...this.groupHeads.splice(0), ownHead];
     for (const o of f.others) {
       if (!o.onRoad) continue;
-      const x = this.riderX + o.offset * (o.offset >= 0 ? ahead : behind);
-      const scale = this.place(x, lat, slope, this.tmp) * 0.94;
+      const x = this.otherX(o);
+      if (x < -this.px || x > this.w + this.px) continue;
+      const scale = this.place(x, FAR_LANE, slope, this.tmp) * 0.96;
       const angles = f.otherAngles.get(o.id);
       computePose(this.ghostPose, angles?.crank ?? 0, 0, 0, Math.atan(slope));
-      ctx.globalAlpha = o.ghost ? 0.38 : o.stale ? 0.45 : 0.9;
+      const jersey = o.stale ? p.friendLost : p.friends[friendKits.of(o.id)]!;
+      ctx.globalAlpha = o.ghost ? 0.38 : 1;
       this.rider(
         this.tmp.x,
         this.tmp.y,
@@ -1631,28 +1643,49 @@ export class SceneRenderer {
         0,
         this.ghostPose,
         angles?.wheel ?? 0,
-        this.ghost!,
+        o.ghost
+          ? this.ghost!
+          : {
+              ...this.kit!,
+              jersey,
+              jerseyFar: jersey,
+              helmet: jersey,
+              skin: p.skin,
+              skinFar: p.skinFar,
+            },
         false,
       );
       ctx.globalAlpha = 1;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      const { x: footX, y: footY } = this.tmp;
+      const k = this.px * scale;
       if (o.fx) {
-        const k = this.px * scale;
         drawRiderFx(
           ctx,
           p,
           o.fx,
-          this.tmp.x + 0.05 * k,
-          this.tmp.y - 0.85 * k,
+          footX + 0.05 * k,
+          footY - 0.85 * k,
           k,
           f.powerUps?.timeS ?? 0,
           f.reducedMotion,
         );
       }
-      const headY = this.tmp.y - 1.78 * this.px * scale;
-      names.push({ x: this.tmp.x, y: headY, text: o.name });
+      const head = this.headBox(this.ghostPose, footX, footY, scale, slope);
+      heads.push(head);
+      const kind = o.ghost ? 'ghost' : 'friend';
+      this.note(
+        'standing',
+        kind,
+        o.id,
+        { x0: footX - 0.8 * k, x1: footX + 0.8 * k, y0: head.y0, y1: footY },
+        o.ghost ? 0.38 : 1,
+      );
+      this.note('head', kind, o.id, head);
+      names.push({ x: (head.x0 + head.x1) / 2, y: head.y0 - 3, text: o.name });
     }
-    // Names above the heads, on up to three lines where they would run into each other.
+    // Names above the heads, the nearest rider's first, clear of all heads and of each other.
+    names.reverse();
     ctx.font = this.nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -1661,10 +1694,17 @@ export class SceneRenderer {
     ctx.strokeStyle = p.surface;
     ctx.fillStyle = p.ink2;
     const line = Number.parseFloat(this.nameFont.split(' ')[1] ?? '12') * 1.2;
-    for (const n of nameRows(names.map((q) => ({ x: q.x, w: ctx.measureText(q.text).width })))) {
-      const q = names[n.i]!;
-      ctx.strokeText(q.text, q.x, q.y - n.row * line);
-      ctx.fillText(q.text, q.x, q.y - n.row * line);
+    const sized = names.map((q) => ({ ...q, w: ctx.measureText(q.text).width }));
+    for (const n of placeNames(sized, heads, line, this.w)) {
+      const { text, w } = sized[n.i]!;
+      ctx.strokeText(text, n.x, n.y);
+      ctx.fillText(text, n.x, n.y);
+      this.note('label', 'name', text, {
+        x0: n.x - w / 2,
+        x1: n.x + w / 2,
+        y0: n.y - line,
+        y1: n.y,
+      });
     }
   }
 
