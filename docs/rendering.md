@@ -70,8 +70,46 @@ cannot tell a house on a road from one in front of it.
 - A name first moves up over a light or a nearer rider's name, by two lines at most.
 - Nothing standing covers the own rider: what comes that near fades (`clearOfRider`).
 - Fading always follows a distance (in pixels or metres), never a switch, so nothing pops.
-- The overlays keep to the corners. The scene tells the renderer how much room they take
-  (`overlayInset`), and the gradient text moves out of the way.
+- The overlays keep clear of the rider ([below](#cards-and-chips-over-the-scene)). The scene tells the
+  renderer how much room they take (`overlayInset`), and the gradient text moves out of the way.
+
+## Cards and chips over the scene
+
+No card or chip lies on another, on the own rider (wherever they steer) or on the gradient, at any size
+of window. No card knows of the others: `SceneCards.tsx` measures those that are there, `scenePlace.ts`
+(pure geometry) says where they go, and `main.css` only has their looks and shorter forms
+(`data-form`).
+
+They are placed in this order. Each takes the first spot that is free, or the nearest place in it beside
+what is in the way:
+
+| Card                     | Road view                                  | Side view                                      | Shorter form                       |
+| ------------------------ | ------------------------------------------ | ---------------------------------------------- | ---------------------------------- |
+| View switch              | bottom left; Rumble: top left              | same                                           | smaller                            |
+| Notice of the map        | bottom, left of the middle, or bottom left | bottom, left of the middle, or by the switch   | none                               |
+| Rumble slots             | bottom corners                             | same                                           | smaller, name only, icon only      |
+| Ghost                    | top right, the gradient under it           | top right                                      | the gap in one line                |
+| Power-up and challenge   | bottom left, over the switch               | bottom right                                   | smaller, no hint                   |
+| Quick event              | left, under the brake                      | right, under the ghost                         | smaller, no button                 |
+| Group and turn question  | as the event, under it                     | over the heads; under the road where it climbs | smaller, no picture for a question |
+| Hits and boosts (Rumble) | left column                                | left column, or right                          | names only, rings only             |
+| Wind                     | top centre                                 | top left                                       | no weather                         |
+| Draft                    | top centre, under the wind                 | top left, under the wind                       | no watts                           |
+| Brake                    | top left                                   | top left, under those                          | none                               |
+
+- **Shorter before gone.** If not all have room, first the chips take their short forms, then the
+  cards, then everything. Only if that is not enough something is left out: wind, brake, draft, hits,
+  ghost, power-up, group, in this order. A quick event is the last to go, and the item slots always
+  stay. From windows of 1100 × 760 on, nothing in the test's scenes is left out.
+- **What is there for a moment takes what is left**: a Rumble notice, the marker of what flies in, and a
+  [reminder](reminders.md). Nothing moves or gets shorter for them.
+- **They stay put.** They are placed anew only when one comes or goes or is about something else (an
+  event that is over, a question), when the scene has another size, or when the side view's road begins
+  or ends to climb. While only numbers change, they stay; if one grows into another, only that one goes aside.
+
+For a new card: a name and its spots in `scenePlace.ts`, its selector in `SceneCards.tsx`, its forms in
+`main.css`, and a line in `COMPANY` in `rendering.spec.ts`, which compares every pair at six sizes in
+both views. If a scene draws the rider or the gradient elsewhere, change `drawnZones`.
 
 ## Details along the road
 
@@ -120,7 +158,7 @@ shapes:
   holds them apart. Oncoming traffic fades out while an event needs the lane.
 - Wind, leaves, rays and stars are drawn behind the rider.
 - A light of the map is the one that is already there: the event only says what it shows.
-- The card (`.ev-card`) lies over the canvas at the top left. Its box goes to `declutter` as a place
+- The card (`.ev-card`) lies over the canvas at the left. Its box goes to `declutter` as a place
   to keep out of, so names and signs do not end up half behind it.
 
 In the side view there is only the card, at the top right.

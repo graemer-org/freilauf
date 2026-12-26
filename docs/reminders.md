@@ -64,15 +64,17 @@ scene is full, for example in a Rumble in the side view with an event on.
 
 ## For developers
 
-| File                                                 | What                                                  |
-| ---------------------------------------------------- | ----------------------------------------------------- |
-| `apps/desktop/src/shared/reminders.ts`               | Settings, limits, the live state, cleaning the words  |
-| `apps/desktop/src/renderer/core/reminders.ts`        | `Reminders`: ridden time and grams in, reminders out  |
-| `apps/desktop/src/renderer/core/rideController.ts`   | `#driveReminders`: what counts as busy, the FTP tests |
-| `apps/desktop/src/renderer/main/ui/reminderPlace.ts` | The places in the scene, and what is drawn there      |
-| `apps/desktop/src/renderer/main/ui/ReminderUi.tsx`   | The card, the note above the scene, the settings      |
+| File                                               | What                                                  |
+| -------------------------------------------------- | ----------------------------------------------------- |
+| `apps/desktop/src/shared/reminders.ts`             | Settings, limits, the live state, cleaning the words  |
+| `apps/desktop/src/renderer/core/reminders.ts`      | `Reminders`: ridden time and grams in, reminders out  |
+| `apps/desktop/src/renderer/core/rideController.ts` | `#driveReminders`: what counts as busy, the FTP tests |
+| `apps/desktop/src/renderer/main/ui/scenePlace.ts`  | The places in the scene, and what is drawn there      |
+| `apps/desktop/src/renderer/main/ui/SceneCards.tsx` | Puts it there, with all other cards                   |
+| `apps/desktop/src/renderer/main/ui/ReminderUi.tsx` | The card, the note above the scene, the settings      |
 
-`drawnZones` in `reminderPlace.ts` says where the scenes draw the own rider and the gradient. If a scene
+The reminder is one of the [cards and chips over the scene](rendering.md#cards-and-chips-over-the-scene),
+the last of them. `drawnZones` in `scenePlace.ts` says where the scenes draw the own rider and the gradient. If a scene
 changes there, change it too; `rendering.spec.ts` compares the card with what is really drawn, in both
 views at six window sizes.
 

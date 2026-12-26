@@ -1787,10 +1787,8 @@ td.actions .button-row {
 
 /* Brake cue on the ride scene: a small pill while the brake acts. */
 .scene-brake {
-  position: absolute;
-  top: var(--s-3);
-  left: var(--s-3);
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-1) var(--s-3);
@@ -4784,9 +4782,6 @@ div.server-note {
 
 /* Scene view switch (road / side), on a route only. */
 .scene-switch {
-  position: absolute;
-  bottom: var(--s-3);
-  left: var(--s-3);
   display: inline-flex;
   padding: 2px;
   border-radius: var(--r-pill);
@@ -4805,6 +4800,12 @@ div.server-note {
   font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
+}
+
+.scene-switch[data-form='compact'] .scene-switch-btn {
+  min-height: 1.4rem;
+  padding: 0 0.4rem;
+  font-size: 0.6875rem;
 }
 
 .scene-switch-btn[aria-pressed='true'] {
@@ -4908,10 +4909,6 @@ div.server-note {
 
 /* The data's licence asks for this wherever it is shown: small, legible, out of the way. */
 .scene-attribution {
-  position: absolute;
-  /* Left of the middle, where the rider's wheel is not. */
-  right: 50%;
-  bottom: 2px;
   white-space: nowrap;
   z-index: 1;
   padding: 0 0.35rem;
@@ -6092,20 +6089,21 @@ div.server-note {
 /* ───────── power-ups (docs/power-ups.md) ───────── */
 
 /*
- * The dock sits in the scene's bottom-right corner: a cue, the effort challenge, the held
+ * The dock sits in a lower corner of the scene: a cue, the effort challenge, the held
  * card or the running effect, and the race gain, stacked. Cards are opaque surfaces so the
  * text never fades; only the scene behind them moves.
  */
 .pu-dock {
-  position: absolute;
-  right: var(--s-3);
-  bottom: var(--s-3);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--s-2);
-  max-width: min(19rem, calc(100% - 2 * var(--s-3)));
+  --widest: 19rem;
   pointer-events: none;
+}
+
+.pu-dock[data-spot='bottom left'] {
+  align-items: flex-start;
 }
 
 .pu-dock > * {
@@ -6393,17 +6391,45 @@ div.server-note {
   transition: width 240ms linear;
 }
 
-/* A small scene (a narrow window): the dock shrinks so the rider stays in view. */
+/*
+ * The cards and chips over the scene. SceneCards.tsx puts each in the first free spot of its list
+ * (scenePlace.ts, docs/rendering.md), in the longest form (`data-form`) with which all have room.
+ * `--widest` is how wide a card gets at most.
+ */
+:is(
+  .scene-switch,
+  .scene-attribution,
+  .scene-brake,
+  .wind-chip,
+  .draft-chip,
+  .ghost-chip,
+  .ev-card,
+  .pu-dock,
+  .rb-item,
+  .rb-middle,
+  .rb-notice,
+  .rb-incoming,
+  .rem-hud
+) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(var(--widest, 100%), var(--room, 100%));
+}
+
+[data-form='none'] {
+  display: none !important;
+}
+
 .scene-view {
   container: scene-view / inline-size;
 }
 
-@container scene-view (max-width: 560px) {
-  .pu-dock {
-    right: var(--s-2);
-    bottom: var(--s-2);
-    gap: var(--s-1);
-  }
+.pu-dock:not([data-form='full']) {
+  --widest: 12.25rem;
+  gap: var(--s-1);
 
   .pu-card {
     gap: var(--s-2);
@@ -6430,7 +6456,7 @@ div.server-note {
   }
 
   .pu-challenge {
-    width: 13rem;
+    width: 12.25rem;
     padding: var(--s-1) var(--s-2) var(--s-2);
   }
 
@@ -6442,6 +6468,10 @@ div.server-note {
     padding: 0.125rem var(--s-2);
     font-size: var(--text-xs);
   }
+}
+
+.pu-dock[data-form='short'] :is(.pu-card:not(.pu-challenge) .pu-hint, .pu-gain) {
+  display: none;
 }
 
 /* The summary line, and the group switch under the rider list. */
@@ -6475,61 +6505,27 @@ div.server-note {
 /* ───────── Freilauf Rumble (docs/rumble.md) ───────── */
 
 /*
- * Two item slots along the bottom of the scene: the left slot bottom left and the right slot
- * bottom right, like the side buttons that use them; what acts on the rider in between; a
- * notice at the top. Opaque surfaces keep every word legible over the moving scene.
+ * Two item slots in the bottom corners of the scene: the left slot bottom left and the right slot
+ * bottom right, like the side buttons that use them; what acts on the rider in a column at the
+ * left; a notice at the top. Opaque surfaces keep every word legible over the moving scene.
  */
 .rb-layer {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--s-3);
   pointer-events: none;
-}
-
-/* The slots take the bottom corners: the view switch and the brake cue move to the top left. */
-.scene-view:has(.rb-layer) .scene-switch {
-  top: var(--s-3);
-  bottom: auto;
-}
-
-.scene-view:has(.rb-layer) .scene-brake {
-  top: calc(var(--s-3) + 2.5rem);
-}
-
-.rb-slots {
-  display: grid;
-  grid-template-columns: minmax(0, 13.5rem) minmax(0, 13.5rem);
-  grid-template-areas: 'left right';
-  justify-content: space-between;
-  align-items: end;
-  gap: var(--s-3);
-}
-
-.rb-slots > .rb-left {
-  grid-area: left;
-}
-
-.rb-slots > .rb-right {
-  grid-area: right;
 }
 
 /* What acts on the rider: a column under the view switch, clear of the rider and the road. */
 .rb-middle {
-  position: absolute;
-  top: calc(var(--s-3) + 2.75rem);
-  left: var(--s-3);
+  --widest: 17rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--s-2);
-  max-width: min(17rem, 34%);
 }
 
-.scene-view:has(.scene-brake:not([hidden])) .rb-middle {
-  top: calc(var(--s-3) + 5rem);
+.rb-middle:empty {
+  display: none;
 }
 
 .rb-item,
@@ -6543,10 +6539,11 @@ div.server-note {
 .rb-item {
   --role: var(--accent);
   --role-soft: var(--accent-soft);
-  position: relative;
+  --widest: 13.5rem;
   display: flex;
   align-items: center;
   gap: var(--s-3);
+  width: 13.5rem;
   min-width: 0;
   min-height: 3.75rem;
   padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
@@ -6785,9 +6782,6 @@ div.server-note {
 
 /* A hit flying in from behind: a marker at the scene's back (left) edge, for a moment. */
 .rb-incoming {
-  position: absolute;
-  top: 40%;
-  left: var(--s-3);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6851,10 +6845,7 @@ div.server-note {
 }
 
 .rb-notice {
-  position: absolute;
-  top: var(--s-3);
-  left: 50%;
-  max-width: calc(100% - 18rem);
+  --widest: 24rem;
   margin: 0;
   padding: var(--s-1) var(--s-4);
   overflow: hidden;
@@ -6866,9 +6857,7 @@ div.server-note {
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateX(-50%);
   animation: rb-notice-in 4.5s var(--ease) both;
 }
 
@@ -6897,96 +6886,31 @@ div.server-note {
 @keyframes rb-notice-in {
   0% {
     opacity: 0;
-    transform: translate(-50%, -0.4rem);
+    transform: translateY(-0.4rem);
   }
   6%,
   88% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, 0);
+    transform: none;
   }
 }
 
-/* A scene as in a normal window: the cards end before the rider begins. */
-@container scene-view (max-width: 760px) {
-  /* Between the cards there is no room left for it: above the left one. */
-  .scene-view:has(.rb-layer) .scene-attribution {
-    right: auto;
-    bottom: 5.8rem;
-    left: var(--s-3);
-  }
-
-  .rb-slots {
-    grid-template-columns: minmax(0, 11rem) minmax(0, 11rem);
-  }
-
-  .pu-dock {
-    max-width: 12.25rem;
-  }
-
-  .pu-dock .pu-challenge {
-    width: 12.25rem;
-  }
+.rb-item .rb-text > * {
+  max-width: 100%;
 }
 
-/* The scene's own corner labels (gradient) move out of the notice's way at the top. */
-@container scene-view (max-width: 620px) {
-  .rb-layer {
-    padding: var(--s-2);
-  }
+/* Shorter forms, where the scene has less room. */
+.rb-item:not([data-form='full']) {
+  gap: var(--s-2);
+  width: 10rem;
+  min-height: 2.9rem;
+  padding: var(--s-1) var(--s-2) var(--s-1) var(--s-1);
 
-  .scene-view:has(.rb-layer) .scene-switch {
-    top: var(--s-2);
-    left: var(--s-2);
-  }
-
-  .scene-view:has(.rb-layer) .scene-brake {
-    top: calc(var(--s-2) + 2.4rem);
-    left: var(--s-2);
-  }
-
-  .rb-slots {
-    grid-template-columns: minmax(0, 10.5rem) minmax(0, 10.5rem);
-    gap: 5rem;
-  }
-
-  .rb-middle {
-    top: 2.9rem;
-    left: var(--s-2);
-    gap: var(--s-1);
-    max-width: 38%;
-  }
-
-  .scene-view:has(.scene-brake:not([hidden])) .rb-middle {
-    top: 5rem;
-  }
-
-  .rb-effects {
-    gap: var(--s-1);
-  }
-
-  /* The split is in the summary and the overlay; a small scene keeps to the essentials. */
-  .rb-line {
-    display: none;
-  }
-
-  /* Between the cards there is no room left for it. */
-  .scene-view:has(.rb-layer) .scene-attribution {
-    right: auto;
-    bottom: 4.9rem;
-    left: var(--s-2);
-  }
-
-  .rb-item {
-    gap: var(--s-2);
-    min-height: 2.9rem;
-    padding: var(--s-1) var(--s-2) var(--s-1) var(--s-1);
-  }
-
-  .rb-item.rb-right {
+  &.rb-right {
     padding: var(--s-1) var(--s-1) var(--s-1) var(--s-2);
   }
 
@@ -7000,12 +6924,6 @@ div.server-note {
     height: 1.25rem;
   }
 
-  .rb-incoming {
-    top: 45%;
-    padding: 0.125rem var(--s-2) 0.125rem 0.35rem;
-    font-size: var(--text-xs);
-  }
-
   .rb-name {
     font-size: var(--text-sm);
   }
@@ -7013,6 +6931,55 @@ div.server-note {
   .rb-hint,
   .rb-empty-text {
     font-size: 0.6875rem;
+  }
+}
+
+/* The name under the pocket, or the pocket alone; what it does is in the tooltip. */
+.rb-item:is([data-form='short'], [data-form='icon']) {
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 6.25rem;
+  padding: var(--s-1);
+  text-align: center;
+
+  &.rb-right {
+    flex-direction: column;
+    padding: var(--s-1);
+    text-align: center;
+  }
+
+  .rb-text,
+  &.rb-right .rb-text {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .rb-name {
+    font-size: var(--text-xs);
+  }
+
+  .rb-hint,
+  .rb-empty-text {
+    display: none;
+  }
+}
+
+.rb-item[data-form='icon'] {
+  width: auto;
+  min-height: 0;
+}
+
+.rb-middle:not([data-form='full']) {
+  gap: var(--s-1);
+
+  .rb-effects {
+    gap: var(--s-1);
+  }
+
+  /* The split is in the summary and the overlay. */
+  .rb-line:not(.is-attack),
+  .rb-hint {
+    display: none;
   }
 
   .rb-chip {
@@ -7024,20 +6991,50 @@ div.server-note {
     height: 1.75rem;
   }
 
-  .rb-chip .rb-name {
+  .rb-name {
     font-size: var(--text-xs);
   }
 
-  .rb-middle .pu-challenge {
+  .pu-challenge {
     width: 11.5rem;
   }
+}
 
-  .rb-notice {
-    top: var(--s-2);
-    max-width: calc(100% - 15rem);
-    padding: 0.125rem var(--s-3);
-    font-size: var(--text-xs);
+/* The rings alone, in a row. */
+.rb-middle[data-form='short'] {
+  .rb-effects {
+    flex-flow: row wrap;
   }
+
+  .rb-chip {
+    padding: 0.125rem;
+  }
+
+  .rb-line,
+  .pu-challenge {
+    display: none;
+  }
+}
+
+/* Still there for a screen reader. */
+:is(.rb-item[data-form='icon'], .rb-middle[data-form='short']) .rb-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.rb-incoming[data-form='compact'] {
+  padding: 0.125rem var(--s-2) 0.125rem 0.35rem;
+  font-size: var(--text-xs);
+}
+
+.rb-notice[data-form='compact'] {
+  padding: 0.125rem var(--s-3);
+  border-radius: var(--r-md);
+  font-size: var(--text-xs);
+  white-space: normal;
 }
 
 /* Group panel and start card: the mode, and riders whose app has no Freilauf Rumble. */
@@ -7211,9 +7208,6 @@ div.server-note {
 }
 
 .ghost-chip {
-  position: absolute;
-  top: var(--s-3);
-  right: var(--s-3);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -7276,12 +7270,29 @@ div.server-note {
   font-variant-numeric: tabular-nums;
 }
 
-@container scene-view (max-width: 560px) {
-  .ghost-chip {
-    top: var(--s-2);
-    right: var(--s-2);
-    min-width: 0;
-    padding: var(--s-1) var(--s-2);
+/* Only who is ahead, and by how much. */
+.ghost-chip[data-form='short'] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  padding: var(--s-1) var(--s-2);
+
+  .ghost-chip-title {
+    font-size: 0;
+  }
+
+  .ghost-glyph {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .ghost-chip-gap {
+    font-size: var(--text-sm);
+  }
+
+  .ghost-chip-split {
+    display: none;
   }
 }
 
@@ -7600,12 +7611,8 @@ div.server-note {
   margin: 0;
 }
 
-/* The wind chip on the ride scene: top centre, the arrow shows how the wind blows. */
+/* The wind chip on the ride scene: the arrow shows how the wind blows. */
 .wind-chip {
-  position: absolute;
-  top: var(--s-3);
-  left: 50%;
-  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -7671,15 +7678,8 @@ div.server-note {
   }
 }
 
-@media (max-width: 640px) {
-  .wind-chip {
-    top: var(--s-2);
-    font-size: var(--text-xs);
-  }
-
-  .wind-chip-weather {
-    display: none;
-  }
+.wind-chip[data-form='short'] .wind-chip-weather {
+  display: none;
 }
 
 /* ═════════════════════════ friends' circle, meeting point, cheers (docs/companion.md) ═════════════════════════ */
@@ -7977,7 +7977,7 @@ div.server-note {
   8%,
   85% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
   100% {
     opacity: 0;
@@ -8188,18 +8188,15 @@ div.server-note {
 /* ───────── quick events (docs/events.md) ───────── */
 
 /*
- * One card at the top left of the scene, clear of the rider and of the road ahead. Opaque, with a
+ * One card at the side of the scene, clear of the rider and of the road ahead. Opaque, with a
  * big picture and big words: it is read from the saddle in half a second.
  */
 .ev-card {
   --tone: var(--warn);
-  position: absolute;
-  top: calc(var(--s-3) + 2.5rem);
-  left: var(--s-3);
+  --widest: 23rem;
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  max-width: min(23rem, calc(100% - 2 * var(--s-3)));
   padding: var(--s-2) var(--s-4) var(--s-3) var(--s-2);
   overflow: hidden;
   border-radius: var(--r-md);
@@ -8209,35 +8206,6 @@ div.server-note {
     inset 0 0 0 2px var(--tone);
   color: var(--text);
   animation: ev-in 220ms var(--ease);
-}
-
-/* Rumble: the scene switch is up here too, and the brake under it. */
-.scene-view:has(.rb-layer):has(.scene-brake:not([hidden])) .ev-card {
-  top: calc(var(--s-3) + 4.75rem);
-}
-
-/* What acts on the rider in a Rumble moves down for the moment. */
-.scene[data-view='road'] .scene-view:has(.ev-card) .rb-middle {
-  top: calc(var(--s-3) + 8.5rem);
-}
-
-.scene[data-view='road'] .scene-view:has(.ev-card):has(.scene-brake:not([hidden])) .rb-middle {
-  top: calc(var(--s-3) + 10.75rem);
-}
-
-/* The side view has its rider on the left: the card goes to the right, under the ghost's chip. */
-.scene[data-view='side'] .ev-card {
-  top: var(--s-3);
-  right: var(--s-3);
-  left: auto;
-}
-
-.scene[data-view='side']:has(.rb-layer) .ev-card {
-  top: calc(var(--s-3) + 2.5rem);
-}
-
-.scene[data-view='side']:has(.ghost-chip) .ev-card {
-  top: calc(var(--s-3) + 5.5rem);
 }
 
 .ev-card.is-made {
@@ -8438,11 +8406,8 @@ div.server-note {
   color: var(--text);
 }
 
-/* What the wheel ahead is worth: top centre, under the wind if there is any. */
+/* What the wheel ahead is worth. */
 .draft-chip {
-  position: absolute;
-  top: var(--s-3);
-  left: 50%;
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -8455,10 +8420,10 @@ div.server-note {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
 .draft-chip svg {
+  flex: none;
   color: var(--ok);
 }
 
@@ -8471,48 +8436,24 @@ div.server-note {
   font-weight: 500;
 }
 
-.scene-view:has(.wind-chip) .draft-chip {
-  top: calc(var(--s-3) + 2.25rem);
+.draft-chip[data-form='short'] .draft-watts {
+  display: none;
 }
 
-/* The side view has the cards at the top right: the chip goes to the left. */
-.scene[data-view='side'] .draft-chip {
-  left: var(--s-3);
-  transform: none;
-}
-
-.scene[data-view='side']:has(.rb-layer) .draft-chip,
-.scene[data-view='side']:has(.scene-brake:not([hidden])) .draft-chip {
-  top: calc(var(--s-3) + 2.5rem);
-}
-
-.scene[data-view='side']:has(.rb-layer):has(.scene-brake:not([hidden])) .draft-chip {
-  top: calc(var(--s-3) + 4.75rem);
-}
-
-@container scene-view (max-width: 560px) {
-  .draft-watts {
-    display: none;
+@keyframes ev-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
   }
 }
 
-/*
- * In the side view the riders ahead are at the right, too. So the card is one low row over their
- * heads, beside the ghost's chip; where the road climbs up to it, it goes under the road instead,
- * unless the power-ups are there.
- */
-.scene[data-view='side'] .scene-view:has(.grp-card) .grp-card {
-  top: var(--s-3);
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1);
-}
-
-.scene[data-view='side']:has(.ghost-chip) .grp-card {
-  top: var(--s-3);
-  right: calc(var(--s-3) + 10.5rem);
-}
-
+/* Shorter forms, where the scene has less room (scenePlace.ts). */
+.ev-card:not([data-form='full']),
 .scene[data-view='side'] .grp-card {
+  --widest: 17rem;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3) var(--s-2) var(--s-1);
+
   .ev-badge {
     width: 2.75rem;
     height: 2.75rem;
@@ -8525,7 +8466,6 @@ div.server-note {
 
   .ev-title {
     font-size: var(--text-base);
-    white-space: nowrap;
   }
 
   .ev-line {
@@ -8535,6 +8475,43 @@ div.server-note {
   .ev-dodge {
     min-height: 2.25rem;
     padding: 0 var(--s-3);
+  }
+}
+
+/* No button: a press on the controller or the key does it. */
+.scene .ev-card[data-form='short'][data-phase] {
+  padding: 0.125rem var(--s-2) 0.25rem 0.125rem;
+
+  .ev-badge {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .ev-icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .ev-title {
+    font-size: var(--text-sm);
+  }
+
+  .ev-line {
+    font-size: var(--text-xs);
+  }
+
+  .ev-dodge {
+    display: none;
+  }
+}
+
+/* In the side view the group's card is one low row, over the heads or under the road. */
+.scene[data-view='side'] .grp-card {
+  --widest: 100%;
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1);
+
+  .ev-title,
+  .ev-dodge {
     white-space: nowrap;
   }
 
@@ -8543,26 +8520,8 @@ div.server-note {
   }
 }
 
-/* The wind moves over to the draft's chip, which is under it. */
-.scene[data-view='side'] .scene-view:has(.grp-card) .wind-chip {
-  left: var(--s-3);
-  transform: none;
-}
-
-.scene[data-view='side'] .scene-view:has(.grp-card):has(.scene-brake:not([hidden])) {
-  .wind-chip {
-    top: calc(var(--s-3) + 2.5rem);
-  }
-
-  &:has(.wind-chip) .draft-chip {
-    top: calc(var(--s-3) + 4.75rem);
-  }
-}
-
-/* Asked for a turn: the question and the two answers side by side. */
+/* Asked for a turn there: the question and the two answers side by side. */
 .scene[data-view='side'] .grp-card[data-turn='asked'] {
-  max-width: none;
-
   .ev-text {
     grid-auto-flow: column;
     align-items: center;
@@ -8574,120 +8533,35 @@ div.server-note {
   }
 }
 
-.scene[data-view='side']:has(.grp-card[data-turn='asked'], .ghost-chip) .draft-watts,
-.scene[data-view='side']:has(.ghost-chip) .grp-long,
-.scene[data-view='side'][data-climbs='true'] .grp-long {
+.grp-card:not([data-form='full']) .grp-long {
   display: none;
 }
 
-.scene[data-view='side'][data-climbs='true'] .scene-view:not(:has(.pu-dock > *)) .grp-card {
-  top: auto;
-  right: var(--s-3);
-  bottom: var(--s-3);
-  /* Not on the notice of the map. */
-  max-width: calc(50% - var(--s-3) - 0.5rem);
-}
+/* Asked in the least room: the question and one answer. The other is to leave it. */
+.scene .ev-card.grp-card[data-form='short'][data-turn='asked'] {
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-2);
 
-.scene[data-view='side'][data-climbs='true'] .grp-card[data-turn='asked'] .ev-badge {
-  display: none;
-}
-
-.scene[data-view='side'][data-climbs='true'] .grp-card[data-turn='asked'] {
-  padding-left: var(--s-3);
-}
-
-@container scene-view (max-width: 640px) {
-  .scene[data-view='side'] .grp-long,
-  .scene[data-view='side']:has(.ghost-chip) .grp-card .ev-badge,
-  .scene[data-view='side']:has(.ghost-chip) .grp-card .grp-no {
+  .ev-badge,
+  .ev-line,
+  .grp-no {
     display: none;
   }
 
-  .scene[data-view='side'] .grp-card .ev-text {
-    padding-left: var(--s-1);
-  }
-}
-
-@keyframes ev-in {
-  from {
-    opacity: 0;
-    transform: translateY(-0.5rem);
-  }
-}
-
-@container scene-view (max-width: 640px) {
-  .ev-card {
+  .ev-text {
+    grid-auto-flow: column;
+    align-items: center;
     gap: var(--s-2);
-    max-width: 17rem;
-    padding: var(--s-1) var(--s-3) var(--s-2) var(--s-1);
   }
 
-  .ev-badge {
-    width: 2.75rem;
-    height: 2.75rem;
-  }
-
-  .ev-icon {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-
-  .ev-title {
-    font-size: var(--text-base);
-  }
-
-  .ev-line {
-    font-size: var(--text-sm);
+  .grp-answers {
+    margin: 0;
   }
 
   .ev-dodge {
-    padding: 0 var(--s-3);
-  }
-
-  .scene[data-view='road'] .scene-view:has(.ev-card) .rb-middle {
-    top: calc(var(--s-3) + 6.75rem);
-  }
-
-  .scene[data-view='road'] .scene-view:has(.ev-card):has(.scene-brake:not([hidden])) .rb-middle {
-    top: calc(var(--s-3) + 9rem);
-  }
-}
-
-/* Beside the ghost's chip in the side view there is less room, too. */
-.scene[data-view='side']:has(.ghost-chip) {
-  .ev-card {
-    gap: var(--s-2);
-    padding: var(--s-1) var(--s-3) var(--s-2) var(--s-1);
-  }
-
-  .ev-badge {
-    width: 2.75rem;
-    height: 2.75rem;
-  }
-
-  .ev-icon {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-
-  .ev-title {
-    font-size: var(--text-base);
-  }
-
-  .ev-line {
+    display: inline-block;
+    min-height: 1.75rem;
+    padding: 0 var(--s-2);
     font-size: var(--text-sm);
-  }
-
-  .ev-dodge {
-    min-height: 2.25rem;
-    padding: 0 var(--s-3);
-  }
-}
-
-/* …and in a small one none for the button: a press on the controller or X does it. */
-@container scene-view (max-width: 640px) {
-  .scene[data-view='side']:has(.ghost-chip) .ev-dodge {
-    display: none;
   }
 }
 
@@ -8703,17 +8577,6 @@ div.server-note {
 }
 
 /* ───────── drink and eat reminders (docs/reminders.md) ───────── */
-
-/*
- * In the scene: a card in the first spot that is free (reminderPlace.ts), set from the script.
- */
-.rem-hud {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: max-content;
-  max-width: 100%;
-}
 
 .rem-hud[data-elsewhere] {
   visibility: hidden;
@@ -8780,7 +8643,7 @@ div.server-note {
   }
 }
 
-.rem-hud:is([data-size='compact'], [data-size='short']) .rem-chip.in-scene {
+.rem-hud:is([data-form='compact'], [data-form='short']) .rem-chip.in-scene {
   gap: var(--s-2);
   min-height: 3rem;
 
@@ -8806,12 +8669,12 @@ div.server-note {
   }
 }
 
-.rem-hud[data-size='short'] .rem-chip.in-scene {
+.rem-hud[data-form='short'] .rem-chip.in-scene {
   min-height: 0;
   padding-block: 0.125rem;
 }
 
-.rem-hud[data-size='short'] .rem-chip.in-scene .rem-text {
+.rem-hud[data-form='short'] .rem-chip.in-scene .rem-text {
   -webkit-line-clamp: 1;
   overflow-wrap: anywhere;
 }
