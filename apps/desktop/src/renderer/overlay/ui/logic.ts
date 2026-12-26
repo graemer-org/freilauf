@@ -14,6 +14,7 @@ import {
   gapsHidden,
   ROUGH_LABEL,
 } from '../../../shared/powerUps';
+import { reminderTitle } from '../../../shared/reminders';
 import { eventAsk, eventResult, RIDE_EVENT_INFO } from '../../../shared/rideEvents';
 import { aheadCue, episodeProgress } from '../../main/ui/episodeView';
 import { formatGap } from '../../main/ui/format';
@@ -357,6 +358,7 @@ export interface PowerUpPill {
   key:
     | 'group'
     | 'draft'
+    | 'reminder'
     | 'event'
     | 'challenge'
     | 'effect'
@@ -539,6 +541,22 @@ export function draftingPills(live: LiveState | null | undefined): PowerUpPill[]
       active: false,
     });
   return out;
+}
+
+/** The drink or eat reminder on screen (docs/reminders.md) as a pill; [] without one. */
+export function reminderPill(reminders: LiveState['reminders']): PowerUpPill[] {
+  const r = reminders?.active;
+  if (!r) return [];
+  return [
+    {
+      key: 'reminder',
+      kind: null,
+      text: reminderTitle(r.kinds),
+      detail: r.text,
+      active: true,
+      tone: 'guard',
+    },
+  ];
 }
 
 /** What the overlay shows about power-ups (at most two pills); [] without any. */

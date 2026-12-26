@@ -24,6 +24,11 @@ const CATEGORIES: { id: SoundCategory; label: string; hint: string }[] = [
     label: 'Quick events and groups',
     hint: 'What is coming and how to react; a group behind you, and in or out of the draft.',
   },
+  {
+    id: 'reminders',
+    label: 'Drink and eat reminders',
+    hint: 'What to remind you of, and how often, is under Reminders.',
+  },
   { id: 'ghost', label: 'Ghost rider', hint: 'Passing, being passed, and the finish.' },
   { id: 'social', label: 'Friends', hint: 'Cheers, chalk on the road, riders joining or leaving.' },
   {
@@ -216,7 +221,7 @@ export function MutedMark() {
         <path d="M3 7.5v5h3l4 3.5v-12l-4 3.5z" fill="currentColor" />
         <path d="m13 8 4 4m0-4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
-      Muted
+      <span className="tool-label">Muted</span>
     </button>
   );
 }

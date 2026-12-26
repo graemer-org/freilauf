@@ -103,6 +103,11 @@ function useRideShortcuts(app: App): void {
         case 'X':
           if (e.repeat || !app.dodgeEvent('keyboard')) return;
           break;
+        case 'r':
+        case 'R':
+          // Only while a drink or eat reminder is there (docs/reminders.md).
+          if (e.repeat || !app.dismissReminder('keyboard')) return;
+          break;
         case 'a':
         case 'A':
         case 'd':

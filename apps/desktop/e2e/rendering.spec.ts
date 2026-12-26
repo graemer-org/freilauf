@@ -619,3 +619,73 @@ test('the overlays leave the rider and each other alone', async () => {
       expect(hit(b), `${JSON.stringify(a)} on ${JSON.stringify(b)}`).toBe(false);
   }
 });
+
+test('a drink and eat reminder has its own place at every size, and moves nothing', async () => {
+  const { main } = stage;
+  const active = {
+    seq: 1,
+    kinds: ['drink', 'eat'] as const,
+    text: 'Bottle on the left + Gel in the pocket',
+    sounds: [],
+  };
+  const look = () =>
+    main.evaluate(() => {
+      const row = document.querySelector('.ride-top')!;
+      const box = (e: Element) => {
+        const { x, y, right, bottom } = e.getBoundingClientRect();
+        return { what: (e.textContent || e.className).trim(), x, y, right, bottom };
+      };
+      const chip = row.querySelector('.rem-chip');
+      return {
+        chip: chip && box(chip),
+        title: chip && box(chip.querySelector('.rem-title')!),
+        others: [...row.querySelectorAll('button, .badge, .dot')]
+          .filter((e) => !e.closest('.rem-slot'))
+          .map(box)
+          .filter((b) => b.right > b.x),
+        scene: box(document.querySelector('[data-testid="ride-scene"]')!),
+        width: innerWidth,
+      };
+    });
+  const show = (reminder: object | null) =>
+    stage.show({
+      at: stage.places.village!.fromM + 60,
+      live: { reminders: { active: reminder }, ...eventLive('pothole', 'act') },
+    });
+  try {
+    for (const [w, h] of [
+      [1500, 900],
+      [1280, 860],
+      [1100, 760],
+      [900, 640],
+      [800, 600],
+      [720, 480],
+    ] as const) {
+      await stage.size(w, h);
+      for (const view of ['road', 'side'] as const) {
+        const where = `${w}×${h} ${view}`;
+        // In the smallest window the event's card covers the switch.
+        await main.getByTestId(`scene-view-${view}`).dispatchEvent('click');
+        await show(null);
+        const before = await look();
+        await show(active);
+        const after = await look();
+        const { chip, title } = after;
+        expect(chip, where).not.toBeNull();
+        expect(title!.right, `${where}: the title is cut`).toBeLessThanOrEqual(chip!.right);
+        for (const b of [...after.others, after.scene])
+          expect(
+            Math.min(chip!.right, b.right) - Math.max(chip!.x, b.x) > 0.5 &&
+              Math.min(chip!.bottom, b.bottom) - Math.max(chip!.y, b.y) > 0.5,
+            `${where}: on ${b.what}`,
+          ).toBe(false);
+        for (const b of after.others) expect(b.right, where).toBeLessThanOrEqual(after.width);
+        expect(Math.abs(after.scene.y - before.scene.y), `${where}: moves`).toBeLessThan(0.6);
+      }
+    }
+  } finally {
+    await stage.size(1280, 860);
+    await main.getByTestId('scene-view-road').click();
+  }
+  expect(stage.errors).toEqual([]);
+});
