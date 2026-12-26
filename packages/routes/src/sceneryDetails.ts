@@ -29,8 +29,9 @@ import {
   type ScenerySight,
   type SceneryTree,
   type SightKind,
+  thin,
 } from './scenery';
-import { apart, headingOf, lineWater, SceneryBuilder, segmentsOf, thin } from './sceneryBuild';
+import { apart, headingOf, lineWater, SceneryBuilder, segmentsOf } from './sceneryBuild';
 import type { RouteTrack } from './types';
 
 /** Trees further from the road than this are not kept (m); the land cover says enough there. */

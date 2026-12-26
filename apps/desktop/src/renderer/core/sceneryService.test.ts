@@ -441,6 +441,37 @@ describe('SceneryService: the background import queue', () => {
     expect(third.notices).toEqual([`Details along “${a.name}” loaded.`]);
   });
 
+  it('loads junctions and lights stored by an older version again, and only those', async () => {
+    const a = road(9);
+    const asked: string[] = [];
+    const first = setup([a], () => ok());
+    await first.service.init();
+    first.service.load(a);
+    await run(20_000);
+    const file = [...first.on.files.keys()][0]!;
+    const { o: _o, ...now } = JSON.parse(first.on.files.get(file)!) as Record<string, unknown>;
+    first.on.files.set(file, JSON.stringify({ ...now, version: 3 }));
+    const t = setup(
+      [a],
+      (q) => {
+        asked.push(about(q));
+        return ok();
+      },
+      first.on,
+    );
+    await t.service.init();
+    await t.service.model(a.id);
+    expect(t.service.status(a.id).stored!.summary!.oldLights).toBe(true);
+    expect(asked).toEqual([]);
+    t.service.load(a, null, ONE);
+    await run(20_000);
+    expect(asked).toEqual(['surroundings']);
+    expect(t.service.status(a.id).stored!.summary).toMatchObject({
+      oldLights: false,
+      detailsMissing: [],
+    });
+  });
+
   it('completes a queue kept from a version without details', async () => {
     const a = road(9);
     const on = disk();

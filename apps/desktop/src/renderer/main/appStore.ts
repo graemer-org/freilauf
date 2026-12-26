@@ -1571,6 +1571,14 @@ export class App {
     return true;
   }
 
+  /** Loads houses, junctions and lights again, for surroundings of an older version. */
+  updateScenery(id: string): boolean {
+    const found = this.#routes.get(id);
+    if (!found || found.entry.source !== 'imported') return false;
+    this.#scenery.load(found.track, null, ['surroundings']);
+    return true;
+  }
+
   /** Adds the details that stored surroundings were loaded without (trees, sights, …). */
   loadSceneryDetails(id: string): boolean {
     const found = this.#routes.get(id);

@@ -201,6 +201,7 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
   const summary = stored?.summary ?? null;
   const partial = isPartial(status);
   const addDetails = !job && !partial && (summary?.detailsMissing.length ?? 0) > 0;
+  const oldLights = !job && !partial && summary?.oldLights === true;
   const state = job ? job.phase : !stored ? 'none' : partial ? 'partial' : 'ready';
   return (
     <div className="rt-scenery" data-testid="route-scenery" data-state={state}>
@@ -246,6 +247,13 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
               Loaded without junctions and traffic lights: “Load again” adds them.
             </p>
           )}
+          {oldLights && (
+            <p className="hint" data-testid="route-scenery-lights-upgrade">
+              Loaded by an older version, which kept too many traffic lights and drew side roads
+              straight. Some of the lights are left out already; “Update junctions” loads the
+              junctions and houses again and places them as they are now.
+            </p>
+          )}
           {addDetails && (
             <p className="hint" data-testid="route-scenery-details-upgrade">
               Loaded without single trees, sights, street furniture and the kind of road (which the
@@ -257,6 +265,16 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
             {summary?.truncated ? ' · very dense: the buildings nearest the road are kept' : ''}
           </p>
           <div className="button-row">
+            {oldLights && (
+              <button
+                type="button"
+                className="btn btn-small"
+                data-testid="route-scenery-update"
+                onClick={() => actions.update(entry.id)}
+              >
+                Update junctions
+              </button>
+            )}
             {addDetails && (
               <button
                 type="button"
