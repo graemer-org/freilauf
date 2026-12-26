@@ -44,6 +44,7 @@ test('a drink, then both at once: seen, heard, in the overlay, put away by key a
     const chip = main.getByTestId('reminder');
     await expect(chip).toHaveAttribute('data-kinds', 'drink', { timeout: 30_000 });
     await expect(chip).toContainText('Time to drink');
+    await expect(main.getByTestId('ride-scene').getByTestId('reminder')).toBeVisible();
     await expect(overlay.getByTestId('overlay-powerup-reminder')).toContainText('Time to drink');
     await main.keyboard.press('r');
     await expect(chip).toBeHidden();
@@ -56,8 +57,12 @@ test('a drink, then both at once: seen, heard, in the overlay, put away by key a
     await expect(chip).toBeHidden();
     expect(await cues(main)).toEqual(['remind-drink', 'remind-both']);
 
-    // The next one goes by itself.
-    await expect(chip).toBeVisible({ timeout: 20_000 });
+    // The next one goes by itself. In a small window it is above the scene.
+    await app.evaluate(({ BrowserWindow }) => {
+      for (const win of BrowserWindow.getAllWindows())
+        if (!win.webContents.getURL().includes('overlay')) win.setContentSize(740, 500);
+    });
+    await expect(chip).toHaveAttribute('data-place', 'row', { timeout: 20_000 });
     await expect(chip).toBeHidden({ timeout: 10_000 });
     await finishRide(main);
     await expect(chip).toBeHidden();

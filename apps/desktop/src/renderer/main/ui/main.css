@@ -8705,8 +8705,120 @@ div.server-note {
 /* ───────── drink and eat reminders (docs/reminders.md) ───────── */
 
 /*
- * In the ride view's top row, between the way back and the tools, where nothing else ever is.
- * As high as the row, so that nothing moves when it comes or goes.
+ * In the scene: a card in the first spot that is free (reminderPlace.ts), set from the script.
+ */
+.rem-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+}
+
+.rem-hud[data-elsewhere] {
+  visibility: hidden;
+}
+
+.rem-chip.in-scene {
+  gap: var(--s-3);
+  height: auto;
+  min-height: 3.5rem;
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+  border-radius: var(--r-md);
+  box-shadow:
+    var(--shadow-raised),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 55%, transparent);
+  text-align: left;
+
+  .rem-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .rem-icon + .rem-icon {
+    margin-left: -0.5rem;
+  }
+
+  .rem-words {
+    display: grid;
+    gap: 0;
+    line-height: 1.2;
+  }
+
+  .rem-title {
+    font-size: var(--text-lg);
+  }
+
+  /* Two lines hold the longest words of both. */
+  .rem-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--text-base);
+    white-space: normal;
+  }
+
+  &.is-leaving {
+    pointer-events: none;
+    animation: rem-out 300ms var(--ease) forwards;
+  }
+}
+
+/* A large scene is read from further away. */
+@container scene-view (min-width: 740px) {
+  .rem-chip.in-scene {
+    min-height: 4rem;
+
+    .rem-icon {
+      width: 3.25rem;
+      height: 3.25rem;
+    }
+
+    .rem-title {
+      font-size: 1.5rem;
+    }
+  }
+}
+
+.rem-hud:is([data-size='compact'], [data-size='short']) .rem-chip.in-scene {
+  gap: var(--s-2);
+  min-height: 3rem;
+
+  .rem-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .rem-icon + .rem-icon {
+    margin-left: -0.75rem;
+  }
+
+  .rem-title {
+    font-size: 1.0625rem;
+  }
+
+  .rem-text {
+    font-size: var(--text-sm);
+  }
+
+  .rem-key {
+    margin-left: 0;
+  }
+}
+
+.rem-hud[data-size='short'] .rem-chip.in-scene {
+  min-height: 0;
+  padding-block: 0.125rem;
+}
+
+.rem-hud[data-size='short'] .rem-chip.in-scene .rem-text {
+  -webkit-line-clamp: 1;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Without room there: in the ride view's top row, between the way back and the tools, where nothing
+ * else ever is. As high as the row, so that nothing moves when it comes or goes.
  */
 .rem-slot {
   container: rem-slot / inline-size;
@@ -8781,8 +8893,16 @@ div.server-note {
   fill: var(--rumble-hornet);
 }
 
+.rem-words {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
 .rem-title {
   flex: none;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 1.125rem;
   font-weight: 700;
@@ -8851,8 +8971,19 @@ div.server-note {
   }
 }
 
+@keyframes rem-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rem-chip {
+  .rem-chip,
+  .rem-chip.in-scene.is-leaving {
     animation: none;
+  }
+
+  .rem-chip.in-scene.is-leaving {
+    visibility: hidden;
   }
 }

@@ -20,15 +20,15 @@ test.afterAll(async () => {
   await stage?.close();
 });
 
-const across = (a: ProbeBox, b: ProbeBox): number => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-const down = (a: ProbeBox, b: ProbeBox): number => Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
 interface Rect {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
 }
-const overlap = (a: ProbeBox, b: ProbeBox, px = 1): boolean => across(a, b) > px && down(a, b) > px;
+const across = (a: Rect, b: Rect): number => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+const down = (a: Rect, b: Rect): number => Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+const overlap = (a: Rect, b: Rect, px = 1): boolean => across(a, b) > px && down(a, b) > px;
 const name = (b: ProbeBox): string => `${b.kind} ${b.id}`;
 const FACES = new Set(['light', 'warning', 'town', 'grade', 'street', 'sight', 'name']);
 
@@ -549,8 +549,62 @@ test('friends in the side view: opaque, behind the rider, names on no head; only
   expect(stage.errors).toEqual([]);
 });
 
-test('the overlays leave the rider and each other alone', async () => {
+const rumble = () => {
   const timer = { remainingS: 9, durationS: 20 };
+  return {
+    blocked: null,
+    held: null,
+    hand: [],
+    capacity: 2,
+    canActivate: false,
+    effect: null,
+    challenge: null,
+    upcoming: [],
+    raceOffsetM: 0,
+    picked: 0,
+    used: 0,
+    event: null,
+    rumble: {
+      slots: ['tool', 'tool'],
+      slotNotes: ['Only with a flat or chain off', 'Only with a flat or chain off'],
+      slotTargets: [null, null],
+      hit: { kind: 'hornets', by: 'Ben', ...timer },
+      cape: timer,
+      protection: null,
+      incoming: null,
+      outgoing: null,
+      puddles: [],
+      lossM: -8,
+      gainM: 12,
+    },
+  };
+};
+const GHOST = {
+  status: 'racing',
+  label: 'Last ride',
+  gapM: -9,
+  gapS: -1.1,
+  aheadM: 9,
+  speedMps: 8,
+  ghostDone: false,
+  note: null,
+  splits: [],
+};
+const WIND = {
+  headMps: 3,
+  crossMps: 1,
+  relativeDeg: 20,
+  speed10Mps: 5,
+  fromDeg: 200,
+  gustMps: 8,
+  tempC: 14,
+  precipMm: 0,
+  code: 1,
+  label: '14 June 2025',
+  active: true,
+};
+
+test('the overlays leave the rider and each other alone', async () => {
   await stage.show({
     at: stage.places.village!.fromM + 60,
     live: {
@@ -558,33 +612,7 @@ test('the overlays leave the rider and each other alone', async () => {
       braking: 0.6,
       ...eventLive('pothole', 'announce'),
       draft: groupLive('touring', 'in').draft,
-      powerUps: {
-        blocked: null,
-        held: null,
-        hand: [],
-        capacity: 2,
-        canActivate: false,
-        effect: null,
-        challenge: null,
-        upcoming: [],
-        raceOffsetM: 0,
-        picked: 0,
-        used: 0,
-        event: null,
-        rumble: {
-          slots: ['tool', 'tool'],
-          slotNotes: ['Only with a flat or chain off', 'Only with a flat or chain off'],
-          slotTargets: [null, null],
-          hit: { kind: 'hornets', by: 'Ben', ...timer },
-          cape: timer,
-          protection: null,
-          incoming: null,
-          outgoing: null,
-          puddles: [],
-          lossM: -8,
-          gainM: 12,
-        },
-      },
+      powerUps: rumble(),
     },
   });
   const own = (await stage.boxes()).find((b) => b.layer === 'rider')!;
@@ -620,72 +648,164 @@ test('the overlays leave the rider and each other alone', async () => {
   }
 });
 
-test('a drink and eat reminder has its own place at every size, and moves nothing', async () => {
+/** What can be around when a reminder comes; an event may also come while it is there. */
+const COMPANY: Record<string, () => Record<string, unknown>> = {
+  nothing: () => ({}),
+  'an event': () => eventLive('pothole', 'act'),
+  'ghost, draft and group': () => ({ ghost: GHOST, ...groupLive('touring', 'in') }),
+  'ghost and event': () => ({ ghost: GHOST, ...eventLive('dog', 'act') }),
+  'a question, wind and brake': () => ({
+    wind: WIND,
+    braking: 0.5,
+    ...groupLive('touring', 'asked'),
+  }),
+  'uphill in a group': () => ({
+    ...groupLive('touring', 'in'),
+    ride: { gradePercent: 9 },
+    wind: WIND,
+  }),
+  'downhill with a ghost': () => ({ ghost: GHOST, ride: { gradePercent: -8 } }),
+  Rumble: () => ({ ...group(rider('b', 'Ben', 18)), powerUps: rumble() }),
+  'Rumble with an event and draft': () => ({
+    ...group(rider('b', 'Ben', 18)),
+    powerUps: rumble(),
+    draft: groupLive('touring', 'in').draft,
+    ...eventLive('pothole', 'announce'),
+  }),
+};
+
+test('a drink and eat reminder is in the scene, covers nothing, and moves nothing', async () => {
+  test.setTimeout(240_000);
   const { main } = stage;
-  const active = {
-    seq: 1,
-    kinds: ['drink', 'eat'] as const,
-    text: 'Bottle on the left + Gel in the pocket',
+  const reminder = (kinds: string[], text: string) => ({
+    seq: kinds.length,
+    kinds,
+    text,
     sounds: [],
-  };
+  });
+  const long = reminder(['drink', 'eat'], 'Bottle on the left + Gel in the pocket');
+  const short = reminder(['drink'], '');
   const look = () =>
     main.evaluate(() => {
-      const row = document.querySelector('.ride-top')!;
+      const root = document.querySelector<HTMLElement>('[data-testid="ride-scene"]')!;
+      const o = root.querySelector('canvas')!.getBoundingClientRect();
       const box = (e: Element) => {
-        const { x, y, right, bottom } = e.getBoundingClientRect();
-        return { what: (e.textContent || e.className).trim(), x, y, right, bottom };
+        const r = e.getBoundingClientRect();
+        return {
+          what: e.className || (e.textContent ?? ''),
+          inScene: root.contains(e),
+          x0: r.left - o.left,
+          x1: r.right - o.left,
+          y0: r.top - o.top,
+          y1: r.bottom - o.top,
+        };
       };
-      const chip = row.querySelector('.rem-chip');
+      const chips = [...document.querySelectorAll('[data-testid="reminder"]')];
+      const chip = chips[0];
+      const cards =
+        '.ev-card, .draft-chip, .wind-chip, .ghost-chip, .scene-brake, .scene-switch, .scene-attribution, .rb-chip, .rb-item, .rb-notice, .rb-line, .pu-card, .pu-cue';
+      const tools = '.ride-top button, .ride-top .badge, .ride-top .dot';
       return {
-        chip: chip && box(chip),
-        title: chip && box(chip.querySelector('.rem-title')!),
-        others: [...row.querySelectorAll('button, .badge, .dot')]
-          .filter((e) => !e.closest('.rem-slot'))
+        chips: chips.length,
+        place: chip?.getAttribute('data-place') ?? null,
+        spot: chip?.closest<HTMLElement>('.rem-hud')?.dataset.spot ?? null,
+        chip: chip ? box(chip) : null,
+        cut: chip
+          ? [...chip.querySelectorAll('.rem-title')].some(
+              (t) => t.getBoundingClientRect().right > chip.getBoundingClientRect().right,
+            )
+          : false,
+        others: [...root.querySelectorAll(cards), ...document.querySelectorAll(tools)]
+          .filter((e) => !e.closest('.rem-slot, .rem-hud'))
           .map(box)
-          .filter((b) => b.right > b.x),
-        scene: box(document.querySelector('[data-testid="ride-scene"]')!),
-        width: innerWidth,
+          .filter((b) => b.x1 > b.x0),
+        width: o.width,
+        height: o.height,
+        top: o.top,
       };
     });
-  const show = (reminder: object | null) =>
-    stage.show({
-      at: stage.places.village!.fromM + 60,
-      live: { reminders: { active: reminder }, ...eventLive('pothole', 'act') },
-    });
+  // Only where things come to rest is compared.
+  const still = await main.addStyleTag({
+    content: '*, *::before { animation: none !important; transition: none !important; }',
+  });
+  const spots = new Set<string>();
+  const wrong: string[] = [];
   try {
     for (const [w, h] of [
+      [1920, 1080],
       [1500, 900],
       [1280, 860],
       [1100, 760],
       [900, 640],
-      [800, 600],
       [720, 480],
     ] as const) {
       await stage.size(w, h);
       for (const view of ['road', 'side'] as const) {
-        const where = `${w}×${h} ${view}`;
         // In the smallest window the event's card covers the switch.
         await main.getByTestId(`scene-view-${view}`).dispatchEvent('click');
-        await show(null);
-        const before = await look();
-        await show(active);
-        const after = await look();
-        const { chip, title } = after;
-        expect(chip, where).not.toBeNull();
-        expect(title!.right, `${where}: the title is cut`).toBeLessThanOrEqual(chip!.right);
-        for (const b of [...after.others, after.scene])
-          expect(
-            Math.min(chip!.right, b.right) - Math.max(chip!.x, b.x) > 0.5 &&
-              Math.min(chip!.bottom, b.bottom) - Math.max(chip!.y, b.y) > 0.5,
-            `${where}: on ${b.what}`,
-          ).toBe(false);
-        for (const b of after.others) expect(b.right, where).toBeLessThanOrEqual(after.width);
-        expect(Math.abs(after.scene.y - before.scene.y), `${where}: moves`).toBeLessThan(0.6);
+        for (const [name, live] of Object.entries(COMPANY))
+          for (const active of [short, long]) {
+            const where = `${w}×${h} ${view}, ${name}, ${active === long ? 'both' : 'drink'}`;
+            const show = (r: object | null, lateral = 0) =>
+              stage.show({
+                at: stage.places.village!.fromM + 60,
+                lateral,
+                live: { ...live(), reminders: { active: r } },
+              });
+            await show(null);
+            const before = await look();
+            await show(active);
+            const after = await look();
+            if (after.chips !== 1 || !after.chip) {
+              wrong.push(`${where}: ${after.chips} reminders`);
+              continue;
+            }
+            const { chip } = after;
+            const key = `${after.place}${after.spot ? ` ${view} ${after.spot}` : ''}`;
+            spots.add(key);
+            if (after.cut) wrong.push(`${where}: the title is cut`);
+            for (const b of after.others)
+              if (overlap(chip, b)) wrong.push(`${where} (${key}): on ${b.what}`);
+            // Everything else is where it was.
+            const place = (l: typeof before): string =>
+              l.others
+                .filter((b) => b.inScene)
+                .map((b) => `${b.what} ${Math.round(b.x0)} ${Math.round(b.y0)}`)
+                .join();
+            if (Math.abs(after.top - before.top) > 0.6 || place(after) !== place(before))
+              wrong.push(`${where}: something moves`);
+            const small = after.width < 520 || after.height < 300;
+            // A full scene, or long words in a rather small one, may leave no room.
+            const full = name.includes('Rumble with') || (w < 1280 && active === long);
+            if (small ? after.place !== 'row' : !full && after.place !== 'scene')
+              wrong.push(`${where}: in the ${after.place}`);
+            if (after.place !== 'scene') continue;
+            if (chip.x0 < 0 || chip.y0 < 0 || chip.x1 > after.width || chip.y1 > after.height)
+              wrong.push(`${where}: outside the scene`);
+            for (const lateral of [-1, 0, 1]) {
+              await show(active, lateral);
+              for (const b of await stage.boxes())
+                if (
+                  (b.layer === 'rider' || (b.layer === 'label' && b.kind === 'grade')) &&
+                  overlap(chip, b)
+                )
+                  wrong.push(`${where} (${key}): on the ${b.layer} ${b.id} at ${lateral}`);
+            }
+          }
       }
     }
   } finally {
+    await still.evaluate((e) => e.parentNode?.removeChild(e));
     await stage.size(1280, 860);
-    await main.getByTestId('scene-view-road').click();
+    await main.getByTestId('scene-view-road').dispatchEvent('click');
   }
+  expect(wrong).toEqual([]);
+  expect([...spots].sort()).toEqual([
+    'row',
+    'scene road left',
+    'scene road right',
+    'scene side bottom',
+    'scene side top',
+  ]);
   expect(stage.errors).toEqual([]);
 });
