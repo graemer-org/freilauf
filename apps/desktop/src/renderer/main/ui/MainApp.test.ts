@@ -750,7 +750,7 @@ describe('Settings (SSR)', () => {
     const html = renderTab(withWorkouts(), 'settings');
     expect(html).toContain('data-testid="settings-ftp"');
     expect(html).toMatch(/data-testid="settings-route-descent-feel"[^>]*value="50"/);
-    expect(html).toMatch(/data-testid="settings-route-descent-floor"[^>]*value="-1.5"/);
+    expect(html).toMatch(/data-testid="settings-route-descent-floor"[^>]*value="-0.5"/);
     expect(html).toContain('FTP (W)');
     expect(html).toContain('value="200"');
     expect(html).toContain('Measure it with an FTP test');

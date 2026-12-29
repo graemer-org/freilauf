@@ -222,7 +222,7 @@ export interface Settings {
     /** The share of a descent's gradient the trainer is told, percent (0 … 100, default 50). */
     descentFeel: number;
     /**
-     * The steepest descent the trainer is ever told, percent (−10 … 0, default −1.5), so there
+     * The steepest descent the trainer is ever told, percent (−10 … 0, default −0.5), so there
      * is something to push against downhill; 0 = descents feel flat.
      */
     descentFloorPercent: number;
@@ -459,7 +459,7 @@ export const DEFAULT_SETTINGS: Settings = {
     editHotkey: 'CommandOrControl+Shift+O',
   },
   group: { useOwnServer: false, signallingUrl: '', relayUrls: [] },
-  route: { difficulty: 100, descentFeel: 50, descentFloorPercent: -1.5 },
+  route: { difficulty: 100, descentFeel: 50, descentFloorPercent: -0.5 },
   powerUps: { enabled: true, challenges: true },
   events: DEFAULT_EVENTS,
   drafting: DEFAULT_DRAFTING,

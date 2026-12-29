@@ -55,7 +55,7 @@ describe('sanitizeSettings', () => {
     expect(sanitizeSettings({ route: { difficulty: 70 } }).route).toEqual({
       difficulty: 70,
       descentFeel: 50,
-      descentFloorPercent: -1.5,
+      descentFloorPercent: -0.5,
     });
     const problems: string[] = [];
     const bad = { descentFeel: 120, descentFloorPercent: 2 };

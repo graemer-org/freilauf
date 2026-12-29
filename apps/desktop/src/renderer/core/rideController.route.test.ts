@@ -141,10 +141,10 @@ describe('RideController riding a route', () => {
 
   it.each([
     // road, settings, sent
-    [-6, {}, -1.5],
-    [-2, {}, -1],
+    [-6, {}, -0.5],
+    [-0.6, {}, -0.3],
     [6, {}, 6],
-    [-6, { difficulty: 50 }, -1.5], // the climb difficulty is not for descents …
+    [-6, { difficulty: 50 }, -0.5], // the climb difficulty is not for descents …
     [6, { difficulty: 50, descentFeel: 100, descentFloorPercent: 0 }, 3], // … nor vice versa
     [-6, { descentFloorPercent: 0 }, 0],
     [-6, { descentFeel: 0 }, 0],
@@ -177,7 +177,7 @@ describe('RideController riding a route', () => {
     const real = await ride({ descentFeel: 100, descentFloorPercent: -10 });
     const eased = await ride({});
     expect(real.grade).toBeCloseTo(-6, 1);
-    expect(eased.grade).toBeCloseTo(-1.5, 1);
+    expect(eased.grade).toBeCloseTo(-0.5, 1);
     expect(eased.speedMps).toBeGreaterThan(12);
     expect({ ...eased, grade: 0 }).toEqual({ ...real, grade: 0 });
   });

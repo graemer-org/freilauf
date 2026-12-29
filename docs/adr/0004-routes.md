@@ -98,7 +98,7 @@ in effect and the gradient sent are in `LiveState.routeControl`.
 
 **Descents** were first scaled like climbs. On a real trainer that left hardly any resistance
 downhill, so they have their own rule: sent = max(`descentFloorPercent`, road × `descentFeel`),
-defaults −1.5 % and 50 %. The physics keep the real gradient. The rule applies before virtual
+defaults −0.5 % and 50 %. The physics keep the real gradient. The rule applies before virtual
 gearing (ADR 0002), which scales it with the gear like any other gradient, and does not limit
 the felt wind (ADR 0012), which stays scaled by `difficulty`.
 

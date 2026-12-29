@@ -114,10 +114,10 @@ Descents have two settings of their own, because a trainer that is told the real
 almost completely and there is nothing left to push against:
 
 - **Descent feel** (0–100 %, default 50 %): the share of a descent's gradient the trainer is told.
-- **Steepest felt descent** (−10 % to flat, default −1.5 %): the trainer is never told anything
+- **Steepest felt descent** (−10 % to flat, default −0.5 %): the trainer is never told anything
   steeper. "Flat" makes every descent feel like a flat road.
 
-With the defaults a −2 % road feels like −1 % and a −6 % road like −1.5 %. Speed on screen,
+With the defaults every descent steeper than −1 % feels like −0.5 %, a little easier than flat. Speed on screen,
 distance and the recording still use the real gradient, so descents stay fast. How hard you push
 also depends on the gear: shift up downhill for more resistance. 100 % and −10 % give (nearly)
 the real road. ERG workouts and the manual gradient of a ride without a route are not affected.
