@@ -4,7 +4,7 @@ import type { App } from '../../appStore';
 import type { LiveState } from '../../../../shared/contract';
 import { useApp } from '../hooks';
 import { sceneScenery } from '../routesApi';
-import { forEachPointIn, OSM_ATTRIBUTION } from '@freilauf/routes';
+import { forEachPointIn, OSM_ATTRIBUTION, turnarounds } from '@freilauf/routes';
 import { readPalette, startBrakeCue, steerKeyboard } from './RideScene';
 import { PowerUpSceneState, powerUpAttributes, riderFx, rumbleKey } from './powerUpScene';
 import { gapsHidden } from '../../../../shared/powerUps';
@@ -107,6 +107,21 @@ function overlayInset(
   };
 }
 
+/** The turnaround up to `rangeM` ahead (`inM` > 0), or the one just ridden through. */
+function turnaroundNear(
+  track: RouteTrack,
+  distanceM: number,
+  rangeM: number,
+): { inM: number; halfM: number } | null {
+  const total = (track.count - 1) * track.stepM;
+  for (const { atM, halfM } of turnarounds(track)) {
+    let inM = atM - routeDistance(track, distanceM);
+    if (track.loop && inM > total / 2) inM -= total;
+    if (inM > -halfM && inM <= rangeM) return { inM, halfM };
+  }
+  return null;
+}
+
 /** What the scene says to assistive tech: route progress, slope, speed, the bend ahead. */
 export function describeRoad(live: LiveState | null, track: RouteTrack, distanceM: number): string {
   const r = live?.ride;
@@ -118,11 +133,16 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
   );
   const d = routeDistance(track, distanceM);
   const km = (m: number): string => (m / 1000).toFixed(1);
-  const turn = deg(turnAhead(track, distanceM, 150));
+  const back = turnaroundNear(track, distanceM, 150);
+  // Just turned round: the track's heading still swings for a few metres.
+  const from = back ? Math.max(0, back.inM + back.halfM) : 0;
+  const turn = deg(turnAhead(track, distanceM + from, 150 - from));
   const bend =
-    Math.abs(turn) < 25
-      ? ''
-      : ` ${Math.abs(turn) > 120 ? 'Hairpin' : 'Bend'} to the ${turn > 0 ? 'right' : 'left'} ahead.`;
+    back && back.inM > 0
+      ? ' Turnaround ahead.'
+      : Math.abs(turn) < 25
+        ? ''
+        : ` ${Math.abs(turn) > 120 ? 'Hairpin' : 'Bend'} to the ${turn > 0 ? 'right' : 'left'} ahead.`;
   return `Route ${track.name}, ${km(d)} of ${km(track.totalDistanceM)} km. ${base}${bend}`;
 }
 
@@ -142,7 +162,7 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
  * data-trees (drawn in the last frame), data-life (the details drawn, "tree:12 cow:3 …"), and for chalk messages data-chalk (texts drawn) and
  * data-chalk-ahead (m to the nearest, or ''), and for turns at junctions data-turns (turns laid out
- * on this route), data-turn ('corner' | 'ring' while the view turns, else '') and data-yaw (heading
+ * on this route), data-turn ('corner' | 'ring' | 'back' while the view turns, else '') and data-yaw (heading
  * of the camera, degrees). The OSM attribution shows whenever scenery is drawn.
  */
 export function RoadScene({ track, toolbar }: { track: RouteTrack; toolbar?: ReactNode }) {
@@ -323,7 +343,8 @@ function startRoadScene(
     if (scenery !== shapeOf || on !== shapeOn) {
       shapeOf = scenery;
       shapeOn = on;
-      shape = on && scenery ? RoadShape.of(track, scenery.junctions, ROAD.halfWidthM) : null;
+      // Where the route turns round it does so with any settings, and without surroundings.
+      shape = RoadShape.of(track, on ? scenery?.junctions : null, ROAD.halfWidthM);
       dirty = true;
     }
     return shape;

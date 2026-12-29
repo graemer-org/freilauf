@@ -16,13 +16,14 @@ import {
   type SceneryRoad,
   type SceneryStretch,
   type SightKind,
+  turnarounds,
 } from '@freilauf/routes';
 import type { SceneryDensity, ScenerySettings } from '../../../../shared/contract';
 import { ROAD } from './roadMath';
 import { ramp } from './roadOrder';
 import { clearSideRoads, houseOnRoad } from './clearRoads';
 import { placeArms, type PlacedArm, roadUnder } from './roadScenery';
-import type { RoadShape } from './roadTurns';
+import { drawsJunction, type RoadShape } from './roadTurns';
 import { curvatureAt, gradeAt } from './routeSample';
 import { hash01 } from './sceneMath';
 
@@ -150,7 +151,7 @@ export function planLife(
   const amount = AMOUNT[o.density];
   const details = source.details;
   const arms = (source.junctions ?? [])
-    .filter((j) => !shape?.turns.some((t) => t.junction === j))
+    .filter((j) => !shape?.turns.some((t) => drawsJunction(t, j)))
     .flatMap((j) => placeArms(j, j.alongM));
   // The side roads come first: whatever stands on one gives way.
   let buildings: readonly SightBuilding[] = clearSideRoads(source.buildings, arms, shape);
@@ -428,6 +429,7 @@ function bendRails(track: RouteTrack, m: SceneryModel, builtUp: (s: number) => b
   const out: Edging[] = [];
   const total = (track.count - 1) * track.stepM;
   const step = 10;
+  const back = turnarounds(track);
   let open: Edging | null = null;
   for (let s = step; s < total; s += step) {
     const c = curvatureAt(track, s, 16);
@@ -436,6 +438,8 @@ function bendRails(track: RouteTrack, m: SceneryModel, builtUp: (s: number) => b
     if (
       !tight ||
       builtUp(s) ||
+      // Where the route turns round, the road itself runs straight.
+      back.some((t) => Math.abs(s - t.atM) < t.halfM || s < t.atM + t.halfM - total) ||
       mapped.some((l) => l.side > 0 === lat > 0 && l.fromM < s + 20 && l.toM > s - 20)
     ) {
       open = null;

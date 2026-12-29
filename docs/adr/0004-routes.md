@@ -60,8 +60,8 @@ Implemented in `packages/routes` (pure, no dependencies) and wired in
    noisy flat recordings.
 
 7. **Headings**: atan2 of the central difference of x/y, unwrapped, Gaussian σ = 10 m;
-   curvature is their derivative (1/m, + = bending right), capped at ±0.2 (5 m radius: U-turns
-   of out-and-back routes). A quarter circle of radius r yields ≈ 1/r (tested).
+   curvature is their derivative (1/m, + = bending right), capped at ±0.2 (5 m radius). Where a
+   route turns right round is found separately (docs/routes.md, "Turnarounds"). A quarter circle of radius r yields ≈ 1/r (tested).
 8. **Id**: FNV-1a over sample count, step and a subsample of lat/lon/elevation: the same
    content always gets the same id.
 
