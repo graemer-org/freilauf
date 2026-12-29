@@ -10,10 +10,21 @@
  *   heading(s) = bend(s) + turn(s)
  *
  * `bend` is the track's own heading without the corners, `turn` the corners as arcs. Both are
- * continuous, and outside the corners their sum is the track's heading again. A route without
- * surroundings, or without a turn at a junction, has no RoadShape and is laid out as ever.
+ * continuous, and outside the corners their sum is the track's heading again (give or take a whole
+ * turn after a turnaround). A route without surroundings, or without a turn at a junction, has no
+ * RoadShape and is laid out as ever.
+ *
+ * Where the route turns round and comes back along the same road (turnarounds in the route
+ * package) the smoothed heading would draw a loop. There the turn is a `back`: on the spot, always
+ * to the left, across to the other lane. It needs no surroundings. The road goes straight on beyond
+ * it, and the way back lies exactly on the way there (RoadStrip draws each piece of it once).
  */
-import type { JunctionArm, RouteTrack, SceneryJunction } from '@freilauf/routes';
+import {
+  type JunctionArm,
+  type RouteTrack,
+  type SceneryJunction,
+  turnarounds,
+} from '@freilauf/routes';
 import { createTrackPoint, lapTurn, sampleTrack } from './routeSample';
 
 const DEG = Math.PI / 180;
@@ -34,6 +45,11 @@ export const TURNS = {
   paceS: 1.4,
   paceMinM: 10,
   paceMaxM: 24,
+  /** Turning right round: radius of the centre line (m), and how much longer the view takes. */
+  backRadiusM: 0.03,
+  backPace: 1.5,
+  /** How far the road is drawn on beyond the place (m). */
+  aheadM: 300,
 } as const;
 
 /** One way off a junction as it is, seen from above. */
@@ -45,6 +61,8 @@ export interface PlanArm {
   /** The road the rider comes along or goes on along: drawn as the road itself. */
   own: 'in' | 'out' | null;
   major: boolean;
+  /** The ridden road itself, going on where the route turns round. */
+  ahead?: boolean;
   /** Its course when it bends, from the middle on (plan frame, relative to the middle). */
   course?: readonly { x: number; z: number }[];
 }
@@ -119,7 +137,7 @@ export interface Ring {
 }
 
 export interface Turn {
-  kind: 'corner' | 'ring';
+  kind: 'corner' | 'ring' | 'back';
   /** Route distance of its middle. */
   atM: number;
   /** The stretch whose smoothed heading it replaces. */
@@ -127,6 +145,8 @@ export interface Turn {
   toM: number;
   /** The change of direction, radians, + right. */
   angle: number;
+  /** The same as the track has it: what is taken out of its heading. */
+  trackAngle: number;
   /** Heading along the turn, piecewise linear: route distance, radians since its start. */
   knots: readonly (readonly [number, number])[];
   junction: SceneryJunction;
@@ -139,9 +159,16 @@ export interface Turn {
   px: number;
   pz: number;
   ring: Ring | null;
-  /** Sum of the angles of the turns before it. */
+  /** Sum of the angles of the turns before it, as laid out and as the track has them. */
   before: number;
+  trackBefore: number;
+  /** Junctions of the surroundings at the same place, which it stands for. */
+  absorbs?: readonly SceneryJunction[];
 }
+
+/** Whether a turn draws this junction. */
+export const drawsJunction = (t: Turn, j: SceneryJunction): boolean =>
+  t.junction === j || (t.absorbs?.includes(j) ?? false);
 
 const arcStart = (t: Turn): number => t.knots[0]![0];
 const arcEnd = (t: Turn): number => t.knots[t.knots.length - 1]![0];
@@ -177,8 +204,12 @@ function profileArea(t: Turn, s: number): number {
 }
 
 /** A corner: one arc, centred on `atM`. */
-function cornerKnots(atM: number, angle: number): [number, number][] {
-  const half = (Math.abs(angle) * TURNS.radiusM) / 2;
+function cornerKnots(
+  atM: number,
+  angle: number,
+  radiusM: number = TURNS.radiusM,
+): [number, number][] {
+  const half = (Math.abs(angle) * radiusM) / 2;
   return [
     [atM - half, 0],
     [atM + half, angle],
@@ -300,27 +331,91 @@ function bulgesLeft(track: RouteTrack, j: SceneryJunction): boolean {
   return right < -3;
 }
 
-/** The turns of a route at the junctions of its surroundings, in order; [] when there are none. */
+/** The turnarounds of a route as turns; `junctions` near one are drawn as part of it. */
+function buildBacks(
+  track: RouteTrack,
+  junctions: readonly SceneryJunction[],
+  ownHalfM: number,
+): Turn[] {
+  const total = (track.count - 1) * track.stepM;
+  const p = createTrackPoint();
+  const h = (s: number): number => sampleTrack(track, s, p).headingRad;
+  return turnarounds(track).map(({ atM, halfM }): Turn => {
+    const near = junctions.filter(
+      (j) =>
+        j.kind !== 'roundabout' &&
+        Math.min(Math.abs(j.alongM - atM), Math.abs(j.alongM + total - atM)) < 12,
+    );
+    const real = near.find((j) => j.alongM <= atM) ?? near[0];
+    const junction: SceneryJunction = real ?? {
+      alongM: atM,
+      kind: 'fork',
+      turnDeg: 180,
+      exitM: 0,
+      major: true,
+      name: '',
+      arms: [],
+    };
+    const others = planArms(junction, Math.PI, ownHalfM, 0).filter(
+      (a) => a.own !== 'out' && Math.abs(wrapAngle(a.angle)) > 25 * DEG,
+    );
+    const angle = -Math.PI;
+    return {
+      kind: 'back',
+      atM,
+      fromM: atM - halfM,
+      toM: atM + halfM,
+      angle,
+      trackAngle: h(atM + halfM) - h(atM - halfM),
+      knots: cornerKnots(atM, angle, TURNS.backRadiusM),
+      junction,
+      arms: [
+        ...others,
+        { angle: 0, halfM: ownHalfM, lengthM: TURNS.aheadM, own: null, major: true, ahead: true },
+      ],
+      px: 0,
+      pz: 0,
+      ring: null,
+      before: 0,
+      trackBefore: 0,
+      absorbs: near,
+    };
+  });
+}
+
+/**
+ * The turns of a route, in order: right round where it comes back the same way, and at the
+ * junctions of its surroundings. [] when there are none.
+ */
 export function buildTurns(
   track: RouteTrack,
   junctions: readonly SceneryJunction[] | null,
   ownHalfM: number,
 ): Turn[] {
-  if (!junctions || junctions.length === 0) return [];
+  const backs = buildBacks(track, junctions ?? [], ownHalfM);
+  if (!junctions || junctions.length === 0) return inOrder(backs);
   const total = (track.count - 1) * track.stepM;
   const p = createTrackPoint();
   const h = (s: number): number => sampleTrack(track, s, p).headingRad;
   const bendiness = (s: number): number => Math.abs(h(s + 5) - h(s - 5));
+  /** Distance of a stretch from the nearest turnaround (also that at the start of a loop). */
+  const offBacks = (from: number, to: number): number =>
+    Math.min(
+      Infinity,
+      ...backs.flatMap((b) =>
+        [0, track.loop ? total : 0].map((lap) => Math.max(b.fromM - lap - to, from - b.toM + lap)),
+      ),
+    );
   const wanted = junctions.filter(
     (j) =>
-      (j.kind === 'roundabout' && j.exitM > 12) ||
-      (j.kind !== 'roundabout' && Math.abs(j.turnDeg) >= TURNS.minDeg),
+      offBacks(j.alongM, j.alongM + j.exitM) > 0 &&
+      ((j.kind === 'roundabout' && j.exitM > 12) ||
+        (j.kind !== 'roundabout' && Math.abs(j.turnDeg) >= TURNS.minDeg)),
   );
   const clockwise =
     wanted.filter((j) => j.kind === 'roundabout' && bulgesLeft(track, j)).length >
     wanted.filter((j) => j.kind === 'roundabout' && Math.abs(j.turnDeg) <= 45).length / 2;
   const out: Turn[] = [];
-  let before = 0;
   wanted.forEach((j, i) => {
     const start = j.alongM;
     const end = j.alongM + (j.kind === 'roundabout' ? j.exitM : 0);
@@ -349,6 +444,7 @@ export function buildTurns(
     };
     const fromM = edge(start, -1, roomIn);
     const toM = edge(end, 1, roomOut);
+    if (offBacks(fromM, toM) < 0) return;
     const h0 = h(fromM);
     const angle = h(toM) - h0;
     if (Math.abs(wrapAngle(angle - j.turnDeg * DEG)) > 50 * DEG) return;
@@ -382,13 +478,15 @@ export function buildTurns(
       fromM,
       toM,
       angle,
+      trackAngle: angle,
       knots,
       junction: j,
       arms: planArms(j, angle, ownHalfM, radius),
       px: 0,
       pz: 0,
       ring: null,
-      before,
+      before: 0,
+      trackBefore: 0,
     };
     if (ring) {
       const q = planPoint(turn, knots[1]![0]);
@@ -401,11 +499,36 @@ export function buildTurns(
       // Where the old and the new direction cross; a turn right round has no such point.
       turn.pz = Math.min(12, TURNS.radiusM * Math.tan(Math.min(1.3, Math.abs(angle) / 2)));
     }
-    before += angle;
     out.push(turn);
   });
-  return out;
+  return inOrder([...out, ...backs]);
 }
+
+function inOrder(turns: Turn[]): Turn[] {
+  turns.sort((a, b) => a.atM - b.atM);
+  let before = 0;
+  let trackBefore = 0;
+  for (const t of turns) {
+    t.before = before;
+    t.trackBefore = trackBefore;
+    before += t.angle;
+    trackBefore += t.trackAngle;
+  }
+  return turns;
+}
+
+/** Where a rider is while turning round. */
+export interface TurningRound {
+  turn: Turn;
+  shiftM: number;
+  /** Before the turnaround, as opposed to on the way back. */
+  before: boolean;
+  /** How far the rider is from it (m, along the road). */
+  offM: number;
+}
+
+/** How far before and after a turnaround the rider's place is smoothed, beyond half the pace (m). */
+const ROUND_M = 3;
 
 /** The layout of a road with turns at its junctions. */
 export class RoadShape {
@@ -413,6 +536,9 @@ export class RoadShape {
   private readonly track: RouteTrack;
   private readonly total: number;
   private readonly perLap: number;
+  private readonly trackPerLap: number;
+  /** Where a lap of turns begins: 0, or behind the turnaround across the start of a loop. */
+  private readonly origin: number;
   private readonly p = createTrackPoint();
 
   private constructor(track: RouteTrack, turns: readonly Turn[]) {
@@ -421,9 +547,11 @@ export class RoadShape {
     this.total = (track.count - 1) * track.stepM;
     const last = turns[turns.length - 1]!;
     this.perLap = last.before + last.angle;
+    this.trackPerLap = last.trackBefore + last.trackAngle;
+    this.origin = track.loop && last.kind === 'back' ? Math.max(0, last.toM - this.total) : 0;
   }
 
-  /** The shape of a route, or null when it has no turn at a known junction. */
+  /** The shape of a route, or null when it neither turns at a known junction nor turns round. */
   static of(
     track: RouteTrack,
     junctions: readonly SceneryJunction[] | null | undefined,
@@ -434,7 +562,10 @@ export class RoadShape {
   }
 
   private lapOf(s: number): number {
-    return this.track.loop && this.total > 0 ? Math.floor(s / this.total) : 0;
+    if (!this.track.loop || this.total <= 0) return 0;
+    const lap = Math.floor((s - this.origin) / this.total);
+    // A loop turned round at its start: the ride begins on the way out, having turned.
+    return this.origin > 0 ? Math.max(0, lap) : lap;
   }
 
   /** Index of the last turn whose window begins at or before `s` (route distance), or −1. */
@@ -451,17 +582,18 @@ export class RoadShape {
 
   /** Heading without the turns (radians, unwrapped). */
   bendAt(s: number): number {
+    if (s < this.origin) return sampleTrack(this.track, this.origin, this.p).headingRad;
     const lap = this.lapOf(s);
     const at = s - lap * this.total;
     const i = this.lastBefore(at);
-    const laps = lap * this.perLap;
+    const laps = lap * this.trackPerLap;
     if (i < 0) return sampleTrack(this.track, s, this.p).headingRad - laps;
     const t = this.turns[i]!;
     if (at < t.toM) {
       const from = sampleTrack(this.track, t.fromM, this.p).headingRad;
-      return from + lap * lapTurn(this.track) - t.before - laps;
+      return from + lap * lapTurn(this.track) - t.trackBefore - laps;
     }
-    return sampleTrack(this.track, s, this.p).headingRad - t.before - t.angle - laps;
+    return sampleTrack(this.track, s, this.p).headingRad - t.trackBefore - t.trackAngle - laps;
   }
 
   /** What the turns have added to the heading up to `s`. */
@@ -472,6 +604,35 @@ export class RoadShape {
     if (i < 0) return lap * this.perLap;
     const t = this.turns[i]!;
     return lap * this.perLap + t.before + profileAt(t, at);
+  }
+
+  /** Whether `s` lies on the first metres of a loop that is turned round at its start. */
+  setsOutAt(s: number): boolean {
+    return s < this.origin;
+  }
+
+  /** The turnaround the rider is at, with a view that turns over `paceM`; null elsewhere. */
+  turningRound(d: number, paceM: number): TurningRound | null {
+    const h = paceM / 2;
+    let found: TurningRound | null = null;
+    this.forEachIn(d - 1, d + 1, (turn, shiftM) => {
+      const u = d - turn.atM - shiftM;
+      if (turn.kind !== 'back' || Math.abs(u) >= h + ROUND_M) return;
+      // Slowing down along the road, over to the other lane, and away again.
+      const offM = Math.abs(u) < h ? (u * u) / (2 * h) + h / 2 : Math.abs(u);
+      found = { turn, shiftM, before: u < 0, offM };
+    });
+    return found;
+  }
+
+  /** The first turnaround that is not behind `d`, or null when it is further than `rangeM`. */
+  nextBack(d: number, rangeM: number): { turn: Turn; atM: number } | null {
+    let found: { turn: Turn; atM: number } | null = null;
+    this.forEachIn(d, d + rangeM, (turn, shift) => {
+      const atM = turn.atM + shift;
+      if (turn.kind === 'back' && !found && atM >= d && atM <= d + rangeM) found = { turn, atM };
+    });
+    return found;
   }
 
   /** Mean of turnAt over [from, to], exact. */
@@ -488,11 +649,12 @@ export class RoadShape {
       if (t.fromM > at) break;
       area += profileArea(t, at);
     }
-    // Whole laps: each adds its own turns to everything after it.
+    // Whole laps (from where a lap of turns begins): each adds its own turns to everything after it.
     if (lap !== 0) {
       let one = 0;
-      for (const t of this.turns) one += profileArea(t, this.total);
-      area += lap * one + this.perLap * (this.total * ((lap * (lap - 1)) / 2) + lap * at);
+      for (const t of this.turns) one += profileArea(t, this.origin + this.total);
+      area +=
+        lap * one + this.perLap * (this.total * ((lap * (lap - 1)) / 2) + lap * (at - this.origin));
     }
     return area;
   }
@@ -534,11 +696,13 @@ export class TurnPace {
 
   at(shape: RoadShape, d: number, speedMps: number): number {
     let turning = false;
-    const reach = TURNS.paceMaxM / 2 + 2;
+    const reach = (TURNS.paceMaxM * TURNS.backPace) / 2 + 2;
+    let back = 1;
     shape.forEachIn(d - 60, d + 60, (t, shift) => {
+      if (t.kind === 'back') back = TURNS.backPace;
       if (d > arcStart(t) + shift - reach && d < arcEnd(t) + shift + reach) turning = true;
     });
-    if (!turning) this.pace = paceFor(speedMps);
+    if (!turning) this.pace = paceFor(speedMps) * back;
     return this.pace;
   }
 
@@ -567,6 +731,8 @@ export function arcBoundaries(t: Turn, shiftM: number): number[] {
  * line that halves the angle. Infinity on the outside.
  */
 export function insideReach(t: Turn, s: number, side: 1 | -1): number {
+  // Turning right round, both sides are those of one straight road.
+  if (t.kind === 'back') return Infinity;
   if (Math.abs(t.angle) < 20 * DEG || t.angle > 0 !== side > 0) return Infinity;
   const half = Math.max(0.05, (Math.PI - Math.min(Math.PI, Math.abs(t.angle))) / 2);
   return Math.max(0, Math.abs(s - t.atM)) * Math.tan(half);
@@ -600,7 +766,7 @@ export function onPlan(
   const dz = z - t.pz;
   if (t.ring && Math.hypot(dx, dz) < t.ring.radiusM + 3.4 + marginM) return true;
   for (const a of t.arms) {
-    if (a.own && a.own === except) continue;
+    if (a.own && (a.own === except || t.kind === 'back')) continue;
     if (a.course) {
       for (let i = 1; i < a.course.length; i++) {
         const [p, r] = [a.course[i - 1]!, a.course[i]!];

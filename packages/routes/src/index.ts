@@ -50,6 +50,10 @@ export {
   simplifyForSharing,
 } from './codec';
 
+export type { Turnaround } from './turnaround';
+export { mapLine, turnarounds } from './turnaround';
+export { bothWays } from './sceneryTurnaround';
+
 export { builtinRoutes, getBuiltinRoute } from './builtin';
 export type { Projection } from './geo';
 export { haversineM, project, unproject, utf8ByteLength } from './geo';

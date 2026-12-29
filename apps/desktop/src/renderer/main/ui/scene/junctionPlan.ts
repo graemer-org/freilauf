@@ -117,7 +117,9 @@ function cornerPlan(t: Turn): JunctionPlan {
   const verge = outline(ROAD.vergeM, false);
   const s0 = t.knots[0]![0];
   const s1 = t.knots[t.knots.length - 1]![0];
-  const reach = (own: 'in' | 'out'): number => legs.find((l) => l.arm.own === own)!.reachM;
+  // Turning right round, the way in is the way out.
+  const reach = (own: 'in' | 'out'): number =>
+    (legs.find((l) => l.arm.own === own) ?? legs.find((l) => l.arm.own === 'in')!).reachM;
   return {
     legs,
     asphalt: [road.area],

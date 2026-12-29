@@ -27,7 +27,7 @@
  * `turned` set, and what hides behind a crest is found by depth instead of by order.
  */
 import type { RouteTrack } from '@freilauf/routes';
-import { arcBoundaries, cameraTurn, type RoadShape } from './roadTurns';
+import { arcBoundaries, cameraTurn, type RoadShape, type TurningRound } from './roadTurns';
 import { createTrackPoint, meanOver, sampleTrack, type TrackPoint } from './routeSample';
 
 /** Road dimensions in metres. */
@@ -142,6 +142,8 @@ export interface Camera {
   offsetY: number;
   /** The part of `yaw` that comes from the road's bends, without the turns at junctions. */
   bendYaw?: number;
+  /** Set while the rider turns round to ride back the same way. */
+  round?: TurningRound | null;
 }
 
 function meanOf(from: number, to: number, steps: number, value: (s: number) => number): number {
@@ -171,6 +173,9 @@ export function cameraFor(
     ? meanOf(d - CAMERA.yawBehindM, d + CAMERA.yawAheadM, 8, (s) => shape.bendAt(s))
     : meanOver(track, d - CAMERA.yawBehindM, d + CAMERA.yawAheadM, 8, (p) => p.headingRad);
   const yaw = shape ? bendYaw + cameraTurn(shape, d, paceM) : bendYaw;
+  const round = shape?.turningRound(d, paceM) ?? null;
+  // While turning round the rider is a little short of where the distance says.
+  const at = round ? round.turn.atM + round.shiftM + (round.before ? -round.offM : round.offM) : d;
   const e0 = sampleTrack(track, d - 10, camScratch).elevationM;
   const e1 = sampleTrack(track, d + 30, camScratch).elevationM;
   const slope = ((e1 - e0) / 40) * CAMERA.elevationExaggeration;
@@ -180,8 +185,9 @@ export function cameraFor(
     bendYaw,
     pitch: Math.atan(slope) * CAMERA.pitchFollow,
     x: lateralM * CAMERA.followLateral,
-    elevationM: sampleTrack(track, d, camScratch).elevationM,
+    elevationM: sampleTrack(track, at, camScratch).elevationM,
     offsetY: 0,
+    round,
   };
 }
 
@@ -283,6 +289,14 @@ export class RoadStrip {
   readonly turn = new Float64Array(CAPACITY);
   /** Counts the arcs passed at boundary k: the road up to a turn, after it, after the next. */
   private readonly run = new Uint8Array(CAPACITY);
+  /** Things that stand are looked for from this route distance on. */
+  fromM = 0;
+  /**
+   * The part of the way back (route distances) that lies on road which is there already: that
+   * between the rider and a turnaround ahead. Nothing on it is drawn a second time.
+   */
+  againFrom = 0;
+  againTo = 0;
 
   private readonly tp: TrackPoint = createTrackPoint();
   private readonly sp: ScreenPoint = createScreenPoint();
@@ -300,6 +314,11 @@ export class RoadStrip {
       else hi = mid;
     }
     return hi;
+  }
+
+  /** Whether `s` lies on the way back where the way there is still ahead of the rider. */
+  isAgain(s: number): boolean {
+    return s > this.againFrom && s < this.againTo;
   }
 
   /** The road point at `s`, `lateralM`, `upM` in the rider frame; false outside the strip. */
@@ -331,7 +350,13 @@ export class RoadStrip {
     out: ScreenPoint,
   ): number {
     if (this.count < 2) return 0;
+    if (cam.round && s === cam.distanceM) {
+      // The rider turning round: between the lanes, not where the road at that distance is.
+      project(vp, cam, lateralM, upM, 0, out);
+      return Math.max(1, this.indexAt(s));
+    }
     if (s < this.s[0]! - 1e-6 || s > this.s[this.count - 1]! + 1e-6) return 0;
+    if (this.isAgain(s)) return 0;
     const k = Math.max(1, this.indexAt(s));
     const a = k - 1;
     const t = (s - this.s[a]!) / Math.max(1e-9, this.s[k]! - this.s[a]!);
@@ -397,8 +422,11 @@ export class RoadStrip {
     riderXM = 0,
   ): void {
     this.turned = false;
+    this.fromM = cam.distanceM;
+    this.againFrom = 0;
+    this.againTo = 0;
     if (shape) {
-      let near = false;
+      let near = shape.setsOutAt(cam.distanceM);
       shape.forEachIn(cam.distanceM - 60, cam.distanceM + ROAD_FAR_M, () => {
         near = true;
       });
@@ -526,9 +554,26 @@ export class RoadStrip {
     const d = cam.distanceM;
     const tp = this.tp;
     const far = d + ROAD_FAR_M;
-    const grid: number[] = [];
+    const round = cam.round ?? null;
+    let begin = d - ROAD_BEHIND_M;
+    // The road drawn begins where the rider is seen, and on the way back at the turnaround.
+    if (round) {
+      const atM = round.turn.atM + round.shiftM;
+      if (round.before) this.fromM = Math.min(d, atM - round.offM);
+      begin = round.before
+        ? Math.min(begin, atM - round.offM - ROAD_BEHIND_M)
+        : Math.min(begin, atM);
+    }
+    const back = shape.nextBack(d, ROAD_FAR_M);
+    let hideTo = 0;
+    if (back) {
+      this.againFrom = back.atM + 0.3;
+      this.againTo = 2 * back.atM - this.fromM;
+      hideTo = 2 * back.atM - begin;
+    }
+    const grid: number[] = hideTo > 0 && hideTo < far ? [hideTo] : [];
     const firstStep = ROAD_STEPS[0]![1];
-    let s = Math.floor((d - ROAD_BEHIND_M) / firstStep + 1) * firstStep;
+    let s = Math.floor(begin / firstStep + 1) * firstStep;
     for (const [until, step] of ROAD_STEPS) {
       s = Math.ceil(s / step - 1e-9) * step;
       for (; s - d <= until; s += step) grid.push(s);
@@ -537,12 +582,14 @@ export class RoadStrip {
     shape.forEachIn(d - 60, far, (t, shift) => {
       const b = arcBoundaries(t, shift);
       arcs.push({ from: b[0]!, to: b[b.length - 1]! });
-      for (const at of b) if (at > d - ROAD_BEHIND_M && at < far) grid.push(at);
+      for (const at of b) if (at > begin && at < far) grid.push(at);
     });
     grid.sort((a, b) => a - b);
     let n = 0;
-    this.s[n++] = d - ROAD_BEHIND_M;
-    for (const at of grid) if (n < CAPACITY && at > this.s[n - 1]! + 0.05) this.s[n++] = at;
+    this.s[n++] = begin;
+    // Turning on the spot takes hardly any road, but is to be round all the same.
+    const least = back ? 0.004 : 0.05;
+    for (const at of grid) if (n < CAPACITY && at > this.s[n - 1]! + least) this.s[n++] = at;
 
     const turn0 = cam.yaw - bendYawOf(cam);
     const dir = (at: number): { x: number; z: number; bx: number; bz: number; t: number } => {
@@ -597,8 +644,16 @@ export class RoadStrip {
     const v1 = dir(this.s[i1]!);
     const l0 = Math.hypot(v0.bx, v0.bz) || 1;
     const l1 = Math.hypot(v1.bx, v1.bz) || 1;
-    const ox = riderXM * ((v0.bz / l0) * (1 - f) + (v1.bz / l1) * f) - at0.X;
-    const oz = -at0.Z;
+    let ox = riderXM * ((v0.bz / l0) * (1 - f) + (v1.bz / l1) * f) - at0.X;
+    let oz = -at0.Z;
+    if (round) {
+      // Turning round: over to the other lane in a half circle, short of the turnaround.
+      const atM = round.turn.atM + round.shiftM;
+      this.worldAt(Math.max(begin, atM), 0, 0, at0);
+      const v = dir(atM - round.turn.atM + round.turn.fromM);
+      ox = -(at0.X - v.x * round.offM);
+      oz = -(at0.Z - v.z * round.offM);
+    }
 
     const sp = this.sp;
     let end = n;
@@ -611,6 +666,8 @@ export class RoadStrip {
       this.rel[k] = shape.bendAt(at) - bendYawOf(cam) + this.turn[k]!;
       let run = 0;
       for (const a of arcs) if (at > a.from + 1e-6 && a.to > d) run++;
+      // Seen from the side the road does not run away from us: only its own depth counts.
+      if (round) run++;
       this.run[k] = run;
       project(vp, cam, this.X[k]!, this.Y[k]!, this.Z[k]!, sp);
       this.sy[k] = sp.y;
@@ -627,6 +684,12 @@ export class RoadStrip {
     this.visible[0] = 0;
     this.visibleFrom[0] = 0;
     for (let k = 1; k < end; k++) {
+      if (hideTo > 0 && this.s[k]! > this.againFrom && this.s[k]! < hideTo + 0.01) {
+        this.clip[k] = clip;
+        this.visible[k] = 0;
+        this.visibleFrom[k] = 0;
+        continue;
+      }
       const yNear = this.sy[k - 1]!;
       const yFar = this.sy[k]!;
       const depth = this.Z[k]! + CAMERA.backM;

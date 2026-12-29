@@ -5,6 +5,7 @@
  * flat and straight (grade and curvature 0).
  */
 import { ascentDescent } from './build';
+import { mapLine } from './turnaround';
 import type { RoutePosition, RouteTrack } from './types';
 
 interface Derived {
@@ -18,7 +19,7 @@ interface Derived {
   lapTurn: number;
 }
 
-/** Curvature is capped here (radius 5 m): U-turns on out-and-back routes are not drawable tighter. */
+/** Curvature is capped here (radius 5 m); where a route turns right round see turnaround.ts. */
 export const MAX_CURVATURE = 0.2;
 
 const cache = new WeakMap<RouteTrack, Derived>();
@@ -281,7 +282,8 @@ export function profile(track: RouteTrack, maxPoints: number): number[] {
  */
 export function outline(track: RouteTrack, maxPoints: number): [number, number][] {
   const n = Math.max(2, Math.floor(maxPoints));
-  const pts: [number, number][] = track.x.map((x, i) => [x, track.y[i]!]);
+  const line = mapLine(track);
+  const pts: [number, number][] = line.x.map((x, i) => [x, line.y[i]!]);
   if (pts.length <= n) return pts;
   const extent = Math.max(
     1,

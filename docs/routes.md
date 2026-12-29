@@ -51,6 +51,12 @@ noticeable amount, at most once per second.
 
 - **Loops** (the end is within 50 m of the start) are ridden as laps; an out-and-back that ends
   where it started counts as a loop too.
+- **Turnarounds**: where a route turns round and comes back along the same road, the road view has
+  you turn round on the road and ride it back, with the houses now on the other side. The map shows
+  one line. A place counts as a turnaround when the way there and the way back stay within 18 m of
+  each other from 40 m to 130 m either side of it, neither drift apart by more than 10 m nor differ
+  in height by more than 6 m; a hairpin's legs do not. Nothing about distance, climbing or gradient
+  changes, and routes imported earlier need no new import.
 - **Point-to-point** routes end at the finish; the ride then carries on along a flat road until
   you stop.
 - **With a workout**: in ERG steps the trainer holds the target power and the route just moves

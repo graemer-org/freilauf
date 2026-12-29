@@ -3,7 +3,7 @@
  * the gradient classes of the profile ahead, and the words. No React, no
  * DOM — unit-tested directly.
  */
-import type { RouteTrack } from '@freilauf/routes';
+import { mapLine, type RouteTrack } from '@freilauf/routes';
 import { createTrackPoint, routeDistance, sampleTrack } from './scene/routeSample';
 
 const MINUS = '−';
@@ -320,9 +320,10 @@ export function trackOutline(track: RouteTrack, maxPoints = 400): [number, numbe
   const n = Math.min(track.count, track.x.length, track.y.length);
   if (n === 0) return [];
   const every = Math.max(1, Math.ceil(n / maxPoints));
+  const { x, y } = mapLine(track);
   const out: [number, number][] = [];
-  for (let i = 0; i < n; i += every) out.push([track.x[i]!, track.y[i]!]);
-  if ((n - 1) % every !== 0) out.push([track.x[n - 1]!, track.y[n - 1]!]);
+  for (let i = 0; i < n; i += every) out.push([x[i]!, y[i]!]);
+  if ((n - 1) % every !== 0) out.push([x[n - 1]!, y[n - 1]!]);
   return out;
 }
 
@@ -331,7 +332,8 @@ export function trackPosition(
   track: RouteTrack,
   distanceM: number,
 ): { x: number; y: number; headingRad: number } {
-  const p = sampleTrack(track, routeDistance(track, distanceM), createTrackPoint());
+  const line = { ...track, ...mapLine(track) } as RouteTrack;
+  const p = sampleTrack(line, routeDistance(track, distanceM), createTrackPoint());
   return { x: p.x, y: p.y, headingRad: p.headingRad };
 }
 
@@ -444,11 +446,12 @@ export function mapCandidates(
   const n = Math.min(track.count, track.x.length, track.y.length);
   if (n === 0) return [];
   const stride = Math.max(1, Math.ceil(n / 4000));
+  const line = mapLine(track);
   const out: MapCandidate[] = [];
   let run: MapCandidate | null = null;
   let lastIn = -Infinity;
   for (let i = 0; i < n; i += stride) {
-    const [px, py] = fit.map(track.x[i]!, track.y[i]!);
+    const [px, py] = fit.map(line.x[i]!, line.y[i]!);
     const dist = Math.hypot(px - boxX, py - boxY);
     if (dist > radius) continue;
     // A new pass when the previous sample inside the radius is more than a few samples back.

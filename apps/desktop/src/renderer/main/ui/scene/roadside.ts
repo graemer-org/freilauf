@@ -187,7 +187,7 @@ export class Roadside {
         ...object,
       } as RoadsideObject);
     };
-    const turning = new Set(shape?.turns.map((t) => t.junction) ?? []);
+    const turning = new Set(shape?.turns.flatMap((t) => [t.junction, ...(t.absorbs ?? [])]) ?? []);
     for (const j of model?.junctions ?? [])
       if (!turning.has(j)) this.arms.push(...placeArms(j, j.alongM));
     // Nothing stands in a river either.

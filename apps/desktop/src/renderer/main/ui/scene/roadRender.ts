@@ -428,8 +428,8 @@ export class RoadRenderer {
   }
 
   /** The turn whose arc the view is in (test hook data-turn), or ''. */
-  turning(f: RoadFrame): '' | 'corner' | 'ring' {
-    let kind: '' | 'corner' | 'ring' = '';
+  turning(f: RoadFrame): '' | Turn['kind'] {
+    let kind: '' | Turn['kind'] = '';
     const d = f.camera.distanceM;
     f.shape?.forEachIn(d - 12, d + 12, (t, shift) => {
       if (d > t.knots[0]![0] + shift - 6 && d < t.knots[t.knots.length - 1]![0] + shift + 6)
@@ -616,7 +616,10 @@ export class RoadRenderer {
     this.model = this.plan?.model ?? f.scenery ?? null;
     if (this.model)
       this.scene.update(this.model, strip, vp, f.camera, FOG_LEVELS, SCENERY_LIMITS, shape);
-    else this.scene.clear();
+    else {
+      this.scene.clear();
+      if (shape) this.scene.turnsOnly(strip, f.camera.distanceM, shape);
+    }
     if (this.probe) this.probe.length = 0;
 
     // Sky, then the ground, then what lies on it: none of it ever covers what stands.
@@ -1114,6 +1117,8 @@ export class RoadRenderer {
       // The roads not taken; and of the one behind the rider what the strip no longer has.
       const roads = plan.legs.flatMap((l, i) => {
         if (l.arm.own === 'out') return [];
+        // Of the way back the strip has everything.
+        if (l.arm.own === 'in' && t.kind === 'back') return [];
         if (l.arm.own === null) return [{ i, from: l.reachM, to: l.arm.lengthM, l }];
         const covered = s0 + t.pz - strip.s[0]!;
         return covered < 40 ? [{ i, from: Math.max(l.reachM, covered), to: 45, l }] : [];
@@ -1166,10 +1171,10 @@ export class RoadRenderer {
         if (depth > 130) continue;
         const half = ROAD.dashWidthM / 2;
         if (l.arm.major || l.arm.own)
-          for (let u = from + 2; u + 3 < Math.min(to, 50); u += 7)
+          for (let u = from + 2; u + 3 < Math.min(to, l.arm.ahead ? 120 : 50); u += 7)
             band(i, u, u + 3, -half, half, fog.mark);
         // Give way, on the lane towards the junction.
-        if (l.arm.own === null && !t.ring)
+        if (l.arm.own === null && !l.arm.ahead && !t.ring)
           for (let v = 0.4; v + 0.5 < h; v += 0.95)
             band(i, from - 0.9, from - 0.4, -v - 0.5, -v, fog.mark);
       }
@@ -1254,7 +1259,7 @@ export class RoadRenderer {
       this.edgings(f, side, this.plan.edgings, fog);
     }
     this.movers(f, fog);
-    side.forEachIn(f.camera.distanceM + 1, f.camera.distanceM + ROADSIDE_FAR_M, (o, at) =>
+    side.forEachIn(strip.fromM + 1, f.camera.distanceM + ROADSIDE_FAR_M, (o, at) =>
       this.roadsideObject(f, o, at, fog),
     );
     const pu = f.powerUps;
@@ -1274,7 +1279,7 @@ export class RoadRenderer {
   /** Trees of the plain roadside: slots every 13 m per side, about half of them used. */
   private trees(f: RoadFrame, roadside: Roadside, fog: FogColours): void {
     const strip = this.strip;
-    const sMin = f.camera.distanceM + 1.5;
+    const sMin = strip.fromM + 1.5;
     const sMax = strip.s[strip.count - 1]!;
     const hw = ROAD.halfWidthM;
     const slot = 13;

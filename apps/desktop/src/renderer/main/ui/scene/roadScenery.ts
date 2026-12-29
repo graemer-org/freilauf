@@ -35,7 +35,14 @@ import {
 } from './roadMath';
 import { churchShape, churchTip } from './detailDraw';
 import { type OrderedBox, orderBoxes, sightSpan } from './roadOrder';
-import { distanceTo, insideReach, onJunction, type RoadShape, type Turn } from './roadTurns';
+import {
+  distanceTo,
+  drawsJunction,
+  insideReach,
+  onJunction,
+  type RoadShape,
+  type Turn,
+} from './roadTurns';
 
 /** Junctions, lights and signs are drawn up to this far ahead (m). */
 export const ROADSIDE_FAR_M = 420;
@@ -359,6 +366,12 @@ export class SceneryFrame {
     if (at < to) fn(at, to);
   }
 
+  /** The turns in reach, for a route without surroundings. */
+  turnsOnly(strip: RoadStrip, d: number, shape: RoadShape): void {
+    if (strip.turned)
+      shape.forEachIn(d - 60, d + ROADSIDE_FAR_M, (t, shift) => this.turns.push({ t, shift }));
+  }
+
   /** Whether water passes under the road there (with a margin). */
   onWater(s: number, side: 1 | -1, marginM: number): boolean {
     return this.water.some(
@@ -403,7 +416,7 @@ export class SceneryFrame {
     this.clear();
     if (strip.count < 2) return;
     const d = cam.distanceM;
-    const sMin = d + 1;
+    const sMin = strip.fromM + 1;
     const sMax = strip.s[strip.count - 1]!;
     this.fromM = d;
     const slots = Math.ceil((sMax - d) / 10) + 2;
@@ -419,7 +432,7 @@ export class SceneryFrame {
     if (model.junctions)
       forEachPointIn(model.junctions, model, d - 60, far, (p, at) => {
         this.junctions.push({ p, at });
-        if (!shape?.turns.some((t) => t.junction === p)) this.arms.push(...placeArms(p, at));
+        if (!shape?.turns.some((t) => drawsJunction(t, p))) this.arms.push(...placeArms(p, at));
       });
     if (shape && strip.turned)
       shape.forEachIn(d - 60, far, (t, shift) => this.turns.push({ t, shift }));
@@ -446,6 +459,9 @@ export class SceneryFrame {
       const a0 = turn ? a - b.lengthM / 2 : Math.max(sMin, a - b.lengthM / 2);
       const a1 = turn ? a + b.lengthM / 2 : Math.min(sMax, a + b.lengthM / 2);
       if (turn ? a < d - 30 || a > sMax : a1 <= a0 + 0.2) return;
+      // Where the route turns round, a house stands there once, not for each way.
+      if (strip.isAgain(a) || (turn?.t.kind === 'back' && a < turn.at && (a < sMin || d > turn.at)))
+        return;
       const side: 1 | -1 = b.offsetM >= 0 ? 1 : -1;
       const li = b.offsetM - (side * b.depthM) / 2;
       const lo = b.offsetM + (side * b.depthM) / 2;

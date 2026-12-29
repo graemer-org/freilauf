@@ -20,7 +20,13 @@
  *
  * Once these are part of `App`'s type this file can read them directly.
  */
-import type { RouteTrack, SceneryFeatures, SceneryModel, WindProfile } from '@freilauf/routes';
+import {
+  bothWays,
+  type RouteTrack,
+  type SceneryFeatures,
+  type SceneryModel,
+  type WindProfile,
+} from '@freilauf/routes';
 import type { App, AppState, SceneryStatus, WeatherStatus } from '../appStore';
 import { useApp, useAppState } from './hooks';
 
@@ -127,7 +133,7 @@ export function sceneScenery(s: AppState): SceneryModel | null {
   if (s.settings?.scenery?.enabled === false) return null;
   const m = s.routeScenery ?? null;
   const t = routeTrackOf(s);
-  return m && t && m.routeId === t.id ? m : null;
+  return m && t && m.routeId === t.id ? bothWays(m, t) : null;
 }
 
 export const useSceneScenery = (): SceneryModel | null => useAppState(sceneScenery);

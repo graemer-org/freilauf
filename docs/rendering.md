@@ -241,7 +241,24 @@ the ring, round it to the exit and out.
   same place.
 - A bend without a junction, a hairpin for instance, stays a bend. Without surroundings, or with
   **Settings → Routes → Turn off at junctions** off, there are no turns and the road is laid out
-  as before.
+  as before (turnarounds excepted, see below).
+
+## Turning round
+
+Where a route comes back along the road it went out on, its smoothed direction would draw a loop of
+some 60 m. `turnarounds` (`packages/routes/src/turnaround.ts`) finds these places on the prepared
+track, and `RoadShape` gives each a turn of its own kind, `back`, with any settings and without
+surroundings. The road goes straight on beyond it; the rider makes a U-turn to the left on to the
+other lane and rides the same road back.
+
+- The way back lies exactly on the way there. `RoadStrip` draws each piece of it once: what lies
+  between the rider and a turnaround ahead is left out of the way back (`isAgain`), for the road and
+  for everything that stands. Ask `strip.fromM` for where standing things begin, not the rider's
+  distance.
+- While turning, the rider's place is smoothed (`turningRound`): it stops a few metres short of the
+  turnaround and is back in step with the route a few metres after it. Only the picture changes.
+- `bothWays` (`sceneryTurnaround.ts`) puts houses, trees and sights near a turnaround on both ways;
+  the stored surroundings have them once.
 
 ## Looking at it
 
