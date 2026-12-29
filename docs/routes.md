@@ -105,10 +105,22 @@ What a jump changes and what it does not:
 
 ### Difficulty
 
-**Difficulty** (0–100 %, default 100 %) sets how much of each gradient you feel on the trainer:
+**Climb difficulty** (0–100 %, default 100 %) sets how much of each climb you feel on the trainer:
 at 50 % a 10 % climb feels like 5 %. Your speed on screen, the distance and the recorded ride
 still follow the real road — the climb takes as long as it would, you just can ride it in an
 easier gear. This is how "trainer difficulty" works in most indoor-cycling apps.
+
+Descents have two settings of their own, because a trainer that is told the real descent unloads
+almost completely and there is nothing left to push against:
+
+- **Descent feel** (0–100 %, default 50 %): the share of a descent's gradient the trainer is told.
+- **Steepest felt descent** (−10 % to flat, default −0.5 %): the trainer is never told anything
+  steeper. "Flat" makes every descent feel like a flat road.
+
+With the defaults every descent steeper than −1 % feels like −0.5 %, a little easier than flat. Speed on screen,
+distance and the recording still use the real gradient, so descents stay fast. How hard you push
+also depends on the gear: shift up downhill for more resistance. 100 % and −10 % give (nearly)
+the real road. ERG workouts and the manual gradient of a ride without a route are not affected.
 
 ## Sharing in a group ride
 

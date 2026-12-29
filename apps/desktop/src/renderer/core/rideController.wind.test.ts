@@ -133,7 +133,7 @@ describe('RideController with the wind of a day', () => {
     const full = await ride((t) => wind(t, 6, 0), 30);
     const half = await ride((t) => wind(t, 6, 0), 30, {
       ...DEFAULT_SETTINGS,
-      route: { difficulty: 50 },
+      route: { ...DEFAULT_SETTINGS.route, difficulty: 50 },
     });
     const sentFull = full.winds.filter((w) => w !== 0);
     const sentHalf = half.winds.filter((w) => w !== 0);

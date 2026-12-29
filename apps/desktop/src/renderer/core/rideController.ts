@@ -2355,8 +2355,19 @@ export class RideController {
   }
 
   /**
+   * What the trainer is told for a road gradient: climbs × difficulty; descents × descentFeel,
+   * but never below the floor, so there is something to push against (docs/routes.md).
+   */
+  #feltGrade(roadPercent: number): number {
+    if (roadPercent >= 0) return Math.round(roadPercent * this.#difficulty()) / 100;
+    const { descentFeel, descentFloorPercent } = this.#settings.route;
+    const felt = Math.round(roadPercent * descentFeel) / 100;
+    return Math.max(descentFloorPercent, felt) + 0; // + 0: never −0
+  }
+
+  /**
    * Route position for this tick (from the distance ridden so far); sets the road gradient for
-   * the physics and, rate-limited, the felt gradient (× difficulty) for the trainer.
+   * the physics and, rate-limited, the felt gradient (#feltGrade) for the trainer.
    */
   #driveRoute(): RoutePosition | null {
     const route = this.#route;
@@ -2374,7 +2385,7 @@ export class RideController {
         distanceKm: round(route.track.totalDistanceM / 1000, 2),
       });
     }
-    const target = Math.round(pos.gradePercent * this.#difficulty()) / 100;
+    const target = this.#feltGrade(pos.gradePercent);
     const now = this.#now();
     const sent = route.sent;
     const diff = sent ? Math.abs(target - sent.gradePercent) : Infinity;
