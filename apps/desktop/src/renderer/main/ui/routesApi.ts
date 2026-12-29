@@ -302,6 +302,14 @@ export function setRouteDifficulty(app: App, value: number): void {
   );
 }
 
+/** Writes how descents feel on the trainer. */
+export function setRouteDescent(
+  app: App,
+  route: { descentFeel?: number; descentFloorPercent?: number },
+): void {
+  void fire(app, () => app.updateSettings({ route }));
+}
+
 export function useRouteActions(): RouteActions | null {
   return routeActions(useApp());
 }

@@ -29,6 +29,8 @@ const settings = (drafting: Partial<DraftingSettings> = {}): Settings => ({
   ride: { ...DEFAULT_SETTINGS.ride, countdownS: 0 },
   powerUps: { ...DEFAULT_SETTINGS.powerUps, enabled: false },
   events: { ...DEFAULT_SETTINGS.events, frequency: 'off' },
+  // Descents as the real road, as in the ride whose hash is compared below.
+  route: { difficulty: 100, descentFeel: 100, descentFloorPercent: -10 },
   drafting: { ...DEFAULT_SETTINGS.drafting, ...drafting },
 });
 

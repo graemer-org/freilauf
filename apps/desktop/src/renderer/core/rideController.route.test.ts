@@ -1,4 +1,5 @@
-import { getBuiltinRoute, gradeAt } from '@freilauf/routes';
+import type { RouteTrack } from '@freilauf/routes';
+import { buildRoute, getBuiltinRoute, gradeAt, unproject } from '@freilauf/routes';
 import type { RecordedRide } from '@freilauf/session';
 import { createSimulatedRig } from '@freilauf/sim';
 import type { Workout } from '@freilauf/workouts';
@@ -10,6 +11,15 @@ import { ROUTE_GRADE_MIN_INTERVAL_MS, RideController } from './rideController';
 
 const climb = getBuiltinRoute('builtin-steady-climb')!;
 const loop = getBuiltinRoute('builtin-punchy-circuit')!;
+
+/** 6 km straight north at a constant gradient. */
+function constantSlope(gradePercent: number): RouteTrack {
+  const points = Array.from({ length: 601 }, (_, i) => ({
+    ...unproject({ lat0: 46.5, lon0: 8 }, 0, i * 10),
+    ele: 1000 + (i * gradePercent) / 10,
+  }));
+  return buildRoute({ name: `Slope ${gradePercent}`, hasElevation: true, points });
+}
 
 describe('RideController riding a route', () => {
   beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) }));
@@ -110,7 +120,10 @@ describe('RideController riding a route', () => {
   });
 
   it('difficulty scales what the trainer feels, not the speed physics', async () => {
-    const half: Settings = { ...DEFAULT_SETTINGS, route: { difficulty: 50 } };
+    const half: Settings = {
+      ...DEFAULT_SETTINGS,
+      route: { ...DEFAULT_SETTINGS.route, difficulty: 50 },
+    };
     const a = await setup(half);
     a.controller.selectRoute(climb);
     a.controller.start();
@@ -120,10 +133,53 @@ describe('RideController riding a route', () => {
     expect(a.gradeCommands().at(-1)!.grade).toBeLessThan(4);
     expect(eased.ride.gradePercent).toBeGreaterThan(4.5); // the road is still 6 %
     // Changing it while riding takes effect within a second or two.
-    a.controller.updateSettings({ ...half, route: { difficulty: 100 } });
+    a.controller.updateSettings({ ...half, route: DEFAULT_SETTINGS.route });
     const full = await a.run(3);
     expect(full.routeControl!.trainerGradePercent!).toBeGreaterThan(4.5);
     await a.rig.dispose();
+  });
+
+  it.each([
+    // road, settings, sent
+    [-6, {}, -0.5],
+    [-0.6, {}, -0.3],
+    [6, {}, 6],
+    [-6, { difficulty: 50 }, -0.5], // the climb difficulty is not for descents …
+    [6, { difficulty: 50, descentFeel: 100, descentFloorPercent: 0 }, 3], // … nor vice versa
+    [-6, { descentFloorPercent: 0 }, 0],
+    [-6, { descentFeel: 0 }, 0],
+    [-6, { descentFeel: 100, descentFloorPercent: -10 }, -6], // as the real road
+  ])('a %d % road with %j is sent as %d %', async (road, over, sent) => {
+    const settings = { ...DEFAULT_SETTINGS, route: { ...DEFAULT_SETTINGS.route, ...over } };
+    const { rig, controller, run, gradeCommands } = await setup(settings);
+    controller.selectRoute(constantSlope(road));
+    controller.start();
+    const live = await run(30);
+    expect(live.ride.gradePercent).toBeCloseTo(road, 1); // the screen shows the real road
+    expect(live.routeControl!.trainerGradePercent!).toBeCloseTo(sent, 1);
+    expect(gradeCommands().at(-1)!.grade).toBeCloseTo(sent, 1);
+    await rig.dispose();
+  });
+
+  it('the descent settings change the trainer only: same power, same speed', async () => {
+    const ride = async (over: Partial<Settings['route']>) => {
+      const settings = { ...DEFAULT_SETTINGS, route: { ...DEFAULT_SETTINGS.route, ...over } };
+      const { rig, controller, run } = await setup(settings);
+      // A trainer that ignores the gradient: the rider's power is the same in both rides.
+      const told = vi.spyOn(rig.trainer, 'setSimulation').mockResolvedValue(undefined);
+      controller.selectRoute(constantSlope(-6));
+      controller.start();
+      const { ride: r } = await run(60);
+      const grade = told.mock.calls.at(-1)![0].gradePercent;
+      await rig.dispose();
+      return { grade, powerW: r.powerW, speedMps: r.speedMps, distanceM: r.distanceM };
+    };
+    const real = await ride({ descentFeel: 100, descentFloorPercent: -10 });
+    const eased = await ride({});
+    expect(real.grade).toBeCloseTo(-6, 1);
+    expect(eased.grade).toBeCloseTo(-0.5, 1);
+    expect(eased.speedMps).toBeGreaterThan(12);
+    expect({ ...eased, grade: 0 }).toEqual({ ...real, grade: 0 });
   });
 
   it('laps on a loop route and records positions for the FIT file', async () => {

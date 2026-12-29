@@ -40,7 +40,11 @@ describe('RideController: start point and jumps along the route', () => {
     const saved: RecordedRide[] = [];
     let live: LiveState | null = null;
     const controller = new RideController({
-      settings: DEFAULT_SETTINGS,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        // Descents as the real road, so a jump from one to a climb is a big step.
+        route: { difficulty: 100, descentFeel: 100, descentFloorPercent: -10 },
+      },
       onLive: (s) => (live = s),
       saveRide: async (ride, finished) => void (finished && saved.push(ride)),
     });

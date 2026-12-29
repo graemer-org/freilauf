@@ -663,6 +663,22 @@ export function sanitizeSettings(
         0,
         100,
       ),
+      descentFeel: num(
+        route.descentFeel,
+        fallback.route.descentFeel,
+        'route.descentFeel',
+        problems,
+        0,
+        100,
+      ),
+      descentFloorPercent: num(
+        route.descentFloorPercent,
+        fallback.route.descentFloorPercent,
+        'route.descentFloorPercent',
+        problems,
+        -10,
+        0,
+      ),
     },
     powerUps: {
       enabled: bool(powerUps.enabled, fallback.powerUps.enabled, 'powerUps.enabled', problems),

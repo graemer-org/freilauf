@@ -18,7 +18,7 @@ import { RideSettings } from './RideSettings';
 import { SoundSettings } from './SoundSettings';
 import { statLabel } from './format';
 import { useApp, useAppState } from './hooks';
-import { routeDifficultyOf, setRouteDifficulty } from './routesApi';
+import { routeDifficultyOf, setRouteDescent, setRouteDifficulty } from './routesApi';
 import { DiagnosticsCard } from './SettingsExtras';
 
 export const MAX_NAME_LENGTH = 24;
@@ -585,6 +585,8 @@ function WeatherSettings() {
 function RouteSettings() {
   const app = useApp();
   const difficulty = useAppState(routeDifficultyOf);
+  const descentFeel = useAppState((s) => s.settings?.route.descentFeel ?? null);
+  const descentFloor = useAppState((s) => s.settings?.route.descentFloorPercent ?? null);
   if (difficulty === null) return null;
   return (
     <section
@@ -606,13 +608,40 @@ function RouteSettings() {
           format={(v) => `${Math.round(v)} %`}
           onCommit={(v) => setRouteDifficulty(app, v)}
         />
+        {descentFeel !== null && (
+          <RangeField
+            label="Descent feel"
+            testId="settings-route-descent-feel"
+            value={descentFeel}
+            min={0}
+            max={100}
+            step={5}
+            format={(v) => `${Math.round(v)} %`}
+            onCommit={(v) => setRouteDescent(app, { descentFeel: v })}
+          />
+        )}
+        {descentFloor !== null && (
+          <RangeField
+            label="Steepest felt descent"
+            testId="settings-route-descent-floor"
+            value={descentFloor}
+            min={-10}
+            max={0}
+            step={0.5}
+            format={(v) => (v < 0 ? `−${Math.abs(v).toFixed(1)} %` : 'Flat')}
+            onCommit={(v) => setRouteDescent(app, { descentFloorPercent: v })}
+          />
+        )}
         <ScenerySettings />
         <WeatherSettings />
       </div>
       <p className="hint section-foot">
-        How much of each route gradient the trainer makes you feel. 100 % is the real road; at 50 %
-        an 8 % climb feels like 4 %. Speed, distance and the recording always use the real gradient.
-        A day’s wind is scaled the same way for the trainer.
+        How much of each climb the trainer makes you feel. 100 % is the real road; at 50 % an 8 %
+        climb feels like 4 %. A day’s wind is scaled the same way for the trainer.
+      </p>
+      <p className="hint section-foot">
+        Descents have their own share and a limit, so you keep something to push against. Speed on
+        screen, distance and the recording always use the real gradient.
       </p>
     </section>
   );
