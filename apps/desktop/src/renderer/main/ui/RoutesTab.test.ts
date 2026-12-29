@@ -301,7 +301,10 @@ describe('Ride tab on a route (SSR)', () => {
     expect(render(onRoute(position()), 'ride')).not.toContain(
       'data-testid="route-difficulty-note"',
     );
-    const settings = { ...structuredClone(DEFAULT_SETTINGS), route: { difficulty: 50 } };
+    const settings = {
+      ...structuredClone(DEFAULT_SETTINGS),
+      route: { ...DEFAULT_SETTINGS.route, difficulty: 50 },
+    };
     const html = render(onRoute(position(), { settings }), 'ride');
     expect(html).toContain('climbs felt at 50 %');
   });

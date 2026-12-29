@@ -69,9 +69,9 @@ Implemented in `packages/routes` (pure, no dependencies) and wired in
 
 Every tick (4 Hz) the controller looks up the position from the distance ridden so far and
 sets the **road gradient** for the speed physics and the recording. The **trainer gradient**
-(road × difficulty) goes through the existing `Shifter.setGradient` path when it differs from
+(section 3) goes through the existing `Shifter.setGradient` path when it differs from
 the last value sent by **≥ 0.15 percentage points and ≥ 1 s** has passed since the last send;
-smaller differences are sent after **5 s**, so the trainer ends up exactly on the road. With
+smaller differences are sent after **5 s**, so the trainer ends up exactly on its target. With
 10 m samples and σ = 40 m smoothing the gradient changes slowly; on a 6 % climb this is one
 write every few seconds, never more than one per second (tested). Gear shifts still send
 immediately (ADR 0002), with the current route gradient. On trainer reconnect the shifter
@@ -89,14 +89,18 @@ a loop the ridden distance wraps (`route.lap`). The route stays selected after t
 ### 3. Difficulty
 
 `Settings.route.difficulty`, 0 … 100 %, default 100. It scales **only what the trainer makes
-the rider feel**; speed, distance and the recorded gradient always use the real road. This
+the rider feel on climbs**; speed, distance and the recorded gradient always use the real road. This
 is the standard behaviour of indoor-cycling apps' "trainer difficulty": the virtual ride stays
 true to the route (a 10 % climb is as slow as a 10 % climb at the rider's power), the rider
 just gets a lower effective resistance and therefore an easier gear choice. Scaling both
-would make the route a different (flatter) route, which is what a flat route is for. Descents
-are scaled alike (the trainer cannot push anyway; scaling avoids a sudden drop to minimum
-resistance at 50 %). The value in effect and the gradient sent are in
-`LiveState.routeControl`.
+would make the route a different (flatter) route, which is what a flat route is for. The value
+in effect and the gradient sent are in `LiveState.routeControl`.
+
+**Descents** were first scaled like climbs. On a real trainer that left hardly any resistance
+downhill, so they have their own rule: sent = max(`descentFloorPercent`, road × `descentFeel`),
+defaults −1.5 % and 50 %. The physics keep the real gradient. The rule applies before virtual
+gearing (ADR 0002), which scales it with the gear like any other gradient, and does not limit
+the felt wind (ADR 0012), which stays scaled by `difficulty`.
 
 ### 4. Storage: localStorage, not files
 

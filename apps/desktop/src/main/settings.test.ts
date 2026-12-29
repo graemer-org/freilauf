@@ -51,6 +51,20 @@ describe('sanitizeSettings', () => {
     expect(s.overlay).toEqual(DEFAULT_SETTINGS.overlay);
   });
 
+  it('gives an older file the default descent settings and keeps its difficulty', () => {
+    expect(sanitizeSettings({ route: { difficulty: 70 } }).route).toEqual({
+      difficulty: 70,
+      descentFeel: 50,
+      descentFloorPercent: -1.5,
+    });
+    const problems: string[] = [];
+    const bad = { descentFeel: 120, descentFloorPercent: 2 };
+    expect(sanitizeSettings({ route: bad }, DEFAULT_SETTINGS, problems).route).toEqual(
+      DEFAULT_SETTINGS.route,
+    );
+    expect(problems).toHaveLength(2);
+  });
+
   it('replaces only the invalid parts and reports them', () => {
     const problems: string[] = [];
     const s = sanitizeSettings(

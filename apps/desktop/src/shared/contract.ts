@@ -214,11 +214,18 @@ export interface Settings {
   /** Riding routes (docs/routes.md, docs/adr/0004-routes.md). */
   route: {
     /**
-     * Trainer difficulty in percent (0 … 100, default 100): the share of each route gradient
+     * Trainer difficulty in percent (0 … 100, default 100): the share of each climb's gradient
      * the trainer makes the rider feel. Speed, distance and the recording always use the
-     * real gradient. Descents are scaled alike.
+     * real gradient. Descents have their own share, below.
      */
     difficulty: number;
+    /** The share of a descent's gradient the trainer is told, percent (0 … 100, default 50). */
+    descentFeel: number;
+    /**
+     * The steepest descent the trainer is ever told, percent (−10 … 0, default −1.5), so there
+     * is something to push against downhill; 0 = descents feel flat.
+     */
+    descentFloorPercent: number;
   };
   /** Power-ups (docs/power-ups.md): never change the recording, only the race position. */
   powerUps: { enabled: boolean; challenges: boolean };
@@ -452,7 +459,7 @@ export const DEFAULT_SETTINGS: Settings = {
     editHotkey: 'CommandOrControl+Shift+O',
   },
   group: { useOwnServer: false, signallingUrl: '', relayUrls: [] },
-  route: { difficulty: 100 },
+  route: { difficulty: 100, descentFeel: 50, descentFloorPercent: -1.5 },
   powerUps: { enabled: true, challenges: true },
   events: DEFAULT_EVENTS,
   drafting: DEFAULT_DRAFTING,
@@ -664,8 +671,8 @@ export interface RouteControl {
   /** Settings.route.difficulty in effect, 0 … 100. */
   difficulty: number;
   /**
-   * The gradient last sent to the trainer (road gradient × difficulty, before virtual gearing);
-   * null while an ERG workout segment holds the power instead.
+   * The gradient last sent to the trainer (climbs × difficulty, descents × descentFeel and
+   * never below descentFloorPercent; before virtual gearing); null while an ERG workout segment holds the power instead.
    */
   trainerGradePercent: number | null;
   /** Where on the route this ride starts (or started), metres; 0 = the start (docs/routes.md). */
