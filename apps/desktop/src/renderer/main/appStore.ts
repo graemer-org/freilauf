@@ -52,6 +52,7 @@ import { describeError, describeUrl, maskCode } from '../core/logFormat';
 import { Logger } from '../core/logger';
 import type { ScopedLog } from '../core/logger';
 import { RideController, groupsOnFor } from '../core/rideController';
+import type { PromptInput } from '../../shared/prompt';
 import type { ShiftSource } from '../core/rideController';
 import type { EpisodeOptions, EpisodePlan, Workout } from '@freilauf/workouts';
 import type { GroupLink } from '../core/rideController';
@@ -1042,8 +1043,10 @@ export class App {
 
   #startSimulation(): void {
     const rig = createSimulatedRig({ trainer: { riderEffortW: this.store.getState().simEffortW } });
-    // Simulation only: end-to-end tests read what the simulated trainer was told.
+    // Simulation only: end-to-end tests read what the simulated trainer was told,
+    // and press the simulated controller's buttons.
     (globalThis as { __freilaufSimTrainer?: unknown }).__freilaufSimTrainer = rig.trainer;
+    (globalThis as { __freilaufSimController?: unknown }).__freilaufSimController = rig.controller;
     this.#rig = rig;
     this.#bleLog.info('simulation mode: using simulated trainer, heart rate and controller');
     for (const device of [rig.trainer, rig.heartRate, rig.controller]) {
@@ -1235,6 +1238,11 @@ export class App {
 
   dismissPowerUpChallenge(): void {
     this.#controller?.dismissPowerUpChallenge();
+  }
+
+  /** Answers the card of the moment (shared/prompt.ts); false when it has no use for the input. */
+  promptInput(input: PromptInput, source: ShiftSource = 'ui'): boolean {
+    return this.#controller?.promptInput(input, source) ?? false;
   }
 
   /** The host's switch for the group ride (only the host's counts; see GroupRules). */

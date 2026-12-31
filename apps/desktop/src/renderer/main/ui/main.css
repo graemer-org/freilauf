@@ -1705,6 +1705,58 @@ td.actions .button-row {
   margin: 0 0.1em;
 }
 
+/* No higher than the keys: the scene has the room above. */
+.shortcuts .pad-btn {
+  width: 1.125rem;
+  height: 1.125rem;
+  font-size: 0.6875rem;
+}
+
+/* ───────── what answers a card: a controller's button or a key (PromptUi.tsx) ───────── */
+
+.pad-btn {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: inset 0 0 0 1px var(--surface);
+  color: var(--surface);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.pad-arrow {
+  flex: none;
+  width: 0.625rem;
+  height: 0.75rem;
+  color: var(--text);
+}
+
+/* A key and a button have the same room, but for Esc. */
+.prompt-hint {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.375rem;
+  height: 1.375rem;
+  vertical-align: middle;
+
+  kbd {
+    font-weight: 600;
+  }
+}
+
+.prompt-hint[data-off] {
+  visibility: hidden;
+}
+
 .panel-sim {
   display: grid;
   gap: var(--s-3);
@@ -6307,17 +6359,29 @@ div.server-note {
 .pu-dismiss {
   display: inline-grid;
   place-items: center;
-  width: 1.5rem;
+  grid-auto-flow: column;
+  gap: 0.125rem;
+  min-width: 1.5rem;
   height: 1.5rem;
   margin-right: calc(-1 * var(--s-1));
+  padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--text-2);
   font: inherit;
   font-size: var(--text-md);
   line-height: 1;
   cursor: pointer;
+}
+
+/* In little room the button (or the key) stands for the cross. */
+.pu-dock:not([data-form='full'], [data-form='none']) .pu-dismiss,
+.rb-middle:not([data-form='full'], [data-form='none']) .pu-dismiss {
+  .prompt-hint[data-off],
+  .prompt-hint:not([data-off]) + .pu-x {
+    display: none;
+  }
 }
 
 .pu-dismiss:hover {
@@ -8531,9 +8595,27 @@ div.server-note {
   fill: var(--tone);
 }
 
+.ev-dodge .prompt-hint {
+  margin: 0 -0.375rem 0 0.375rem;
+}
+
+/* The answer that A (or Enter) gives now has the colour and a ring. */
+.grp-answers[data-choice] .ev-dodge {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.grp-answers[data-choice] .ev-dodge.is-picked {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
 .grp-answers {
   display: flex;
-  gap: var(--s-2);
+  align-items: center;
+  gap: 0.625rem;
   margin-top: var(--s-1);
 }
 
@@ -8673,13 +8755,12 @@ div.server-note {
   display: none;
 }
 
-/* Asked in the least room: the question and one answer. The other is to leave it. */
+/* Asked in little room: only the question and the two answers. */
 .scene .ev-card.grp-card[data-form='short'][data-turn='asked'] {
   padding: var(--s-1) var(--s-1) var(--s-1) var(--s-2);
 
   .ev-badge,
-  .ev-line,
-  .grp-no {
+  .ev-line {
     display: none;
   }
 
@@ -8690,6 +8771,7 @@ div.server-note {
   }
 
   .grp-answers {
+    gap: var(--s-1);
     margin: 0;
   }
 
@@ -8701,9 +8783,21 @@ div.server-note {
   }
 }
 
-/* Where no more fits: the question and one answer, or a word. */
+/* The road view has the room for both answers under the question rather than beside it. */
+.scene[data-view='road'] .ev-card.grp-card[data-form='short'][data-turn='asked'] {
+  .ev-text {
+    grid-auto-flow: row;
+    justify-items: start;
+    gap: var(--s-1);
+  }
+}
+
+/* Where no more fits: the question and the highlighted answer (the usual one without), or a word. */
 .scene .ev-card.grp-card[data-form='icon'][data-phase] {
-  :is(.ev-line, .ev-badge, .grp-no) {
+  .ev-line,
+  .ev-badge,
+  .grp-answers:not([data-choice='no']) .grp-no,
+  .grp-answers[data-choice='no'] .grp-yes {
     display: none !important;
   }
 

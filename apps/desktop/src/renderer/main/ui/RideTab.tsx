@@ -13,6 +13,7 @@ import { CountdownView } from './Countdown';
 import { RideScene } from './scene/SceneView';
 import { RideRoute } from './RideRoute';
 import { routeTrackOf } from './routesApi';
+import { hasController, PadArrow, PadButton } from './PromptUi';
 
 export const GRADIENT_MIN = -10;
 export const GRADIENT_MAX = 15;
@@ -121,9 +122,25 @@ function useRideShortcuts(app: App): void {
           app.sound.toggleMute();
           break;
         case 'Escape':
-          // Cancels a countdown before the ride starts or resumes; otherwise not ours.
-          if (!app.cancelCountdown()) return;
+          // Cancels a countdown before the ride starts or resumes, or puts the card of the moment
+          // away; an open side panel closes first (RideView).
+          if (app.cancelCountdown()) break;
+          if (document.getElementById('ride-sheet')) return;
+          if (e.repeat || !app.promptInput('decline', 'keyboard')) return;
           break;
+        case 'ArrowLeft':
+          if (!app.promptInput('left', 'keyboard')) return;
+          break;
+        case 'ArrowRight':
+          if (!app.promptInput('right', 'keyboard')) return;
+          break;
+        case 'Enter': {
+          // A focused button is pressed by it, as with Space.
+          const tag = (e.target as HTMLElement | null)?.tagName;
+          if (tag === 'BUTTON' || tag === 'A' || e.repeat) return;
+          if (!app.promptInput('confirm', 'keyboard')) return;
+          break;
+        }
         case ' ': {
           // Let a focused button handle its own Space activation.
           const tag = (e.target as HTMLElement | null)?.tagName;
@@ -653,6 +670,7 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
   const turnAsked = useAppState((s) => s.live?.passing?.active?.turn?.phase === 'asked');
   const soundOn = useAppState((s) => s.settings?.sound?.enabled === true);
   const muted = useAppState((s) => s.soundMuted === true);
+  const controller = useAppState(hasController);
   return (
     <>
       <div
@@ -696,14 +714,27 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
           </div>
         </section>
         <p className="hint shortcuts">
-          <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>+</kbd> <kbd>−</kbd> shift ·{' '}
-          {!gradientLocked && (
+          {/* With a controller, its buttons take the place of the keys it makes unnecessary. */}
+          {controller ? (
             <>
-              <kbd>[</kbd> <kbd>]</kbd> gradient ∓0.5 % ·{' '}
+              <span data-testid="shortcuts-controller">
+                Cards: <PadArrow to="left" /> <PadArrow to="right" /> <PadButton name="A" /> yes{' '}
+                <PadButton name="B" /> no
+              </span>{' '}
+              · Keys: <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>S</kbd> brake (hold)
             </>
-          )}
-          <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>S</kbd> brake (hold) · <kbd>Space</kbd> start /
-          pause
+          ) : (
+            <>
+              <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>+</kbd> <kbd>−</kbd> shift ·{' '}
+              {!gradientLocked && (
+                <>
+                  <kbd>[</kbd> <kbd>]</kbd> gradient ∓0.5 % ·{' '}
+                </>
+              )}
+              <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>S</kbd> brake (hold)
+            </>
+          )}{' '}
+          · <kbd>Space</kbd> start / pause
           {powerUpsOn &&
             (rumble ? (
               <>
@@ -720,7 +751,7 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
             <>
               {' '}
               · <kbd>E</kbd> quick events {eventsOn ? 'off' : 'on'}
-              {eventsOn && (
+              {eventsOn && !controller && (
                 <>
                   {' '}
                   · <kbd>X</kbd> dodge
@@ -732,7 +763,7 @@ export function RideTab({ onOpenWorkouts, onFinished, toolbar }: RideTabProps = 
             <>
               {' '}
               · <kbd>G</kbd> simulated groups {groupsOn ? 'off' : 'on'}
-              {turnAsked && (
+              {turnAsked && !controller && (
                 <>
                   {' '}
                   · <kbd>T</kbd> take your turn

@@ -12,6 +12,7 @@ import type {
 import type { GroupRider } from '@freilauf/p2p';
 import type { RoutePosition } from '@freilauf/routes';
 import type { RecordedRide, RideRouteInfo, RideSnapshot } from '@freilauf/session';
+import type { PromptLive } from './prompt';
 import type { EpisodeEffort, EpisodePattern } from '@freilauf/workouts';
 import type { GroupMode, PowerUpLive } from './powerUps';
 import type { DraftLive, DraftingSettings, PassingLive } from './drafting';
@@ -563,6 +564,8 @@ export interface LiveState {
   passing?: PassingLive | null;
   /** Drink and eat reminders (docs/reminders.md); absent before the ride starts. */
   reminders?: RemindersLive | null;
+  /** The card that controller and keyboard answer now (prompt.ts); absent without one. */
+  prompt?: PromptLive | null;
   /** Energy estimates of the current ride so far (docs/energy.md); absent before the ride. */
   energy?: LiveEnergy | null;
   /** Present while a countdown runs before the ride starts or resumes. */

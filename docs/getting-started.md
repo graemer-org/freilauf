@@ -173,7 +173,13 @@ it on, and pair the computer on the watch as a power meter, heart-rate sensor an
   switches [quick events](events.md) and <kbd>G</kbd> [simulated groups](drafting.md) off or on for
   this ride. **Finish** saves the ride
   and shows the summary. Now and then a card in the scene [reminds you to drink and to eat](reminders.md);
-  <kbd>R</kbd> or a click puts that away.
+  **B** on the controller, <kbd>R</kbd> or a click puts that away.
+- **Cards that ask something** can be answered without the keyboard, whatever the buttons are set to:
+  ◀ ▶ on the d-pad choose, **A** confirms, **B** says no or puts the card away (keyboard:
+  <kbd>←</kbd> <kbd>→</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>). If several cards are open, they are
+  for the most urgent one: a quick event, then a group's question, then a power-up challenge, then a
+  reminder. The cards show the controller's buttons while one is connected, and keys otherwise.
+  Without a card the buttons do what you set them to.
 - A quiet toolbar on top reaches what you need mid-ride without leaving it: the **device dots**
   (status and reconnect messages), **Group** (riders, invite, start together) and **Overlay**
   (its tiles and opacity). **‹ Start screen** goes back to the start screen while the ride keeps

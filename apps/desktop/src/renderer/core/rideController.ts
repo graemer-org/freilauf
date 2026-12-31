@@ -1,5 +1,6 @@
 import type {
   Controller,
+  ControllerButton,
   ControllerButtonEvent,
   Device,
   DeviceKind,
@@ -109,6 +110,8 @@ import { PassingGroups, groupsConfig } from './passingGroups';
 import { Reminders, reminderConfig } from './reminders';
 import { DEFAULT_REMINDERS } from '../../shared/reminders';
 import type { RemindersLive } from '../../shared/reminders';
+import type { PromptId, PromptInput, PromptLive } from '../../shared/prompt';
+import { PROMPT_CHOICES, PROMPT_ORDER } from '../../shared/prompt';
 import type { EventsOff, RideEventsLive } from '../../shared/rideEvents';
 import { eventsOnByDefault } from '../../shared/rideEvents';
 import type { BestTimes, EventPlace, RoadMoment } from './rideEvents';
@@ -230,6 +233,15 @@ const AUTOSAVE_INTERVAL_MS = 30_000;
 
 /** Rumble: a missed quick event costs this much of the place in the race, about a second. */
 const MISSED_EVENT_LOSS_M = 8;
+
+/** Buttons that answer the card of the moment before they do anything else. */
+const PROMPT_BUTTONS: Partial<Record<ControllerButton, PromptInput>> = {
+  left: 'left',
+  right: 'right',
+  a: 'confirm',
+  b: 'decline',
+};
+const CHOOSING: ReadonlySet<ControllerButton> = new Set(['left', 'right']);
 
 /** Buttons that use the right item in a Rumble when set to "Use power-up". */
 const RIGHT_ITEM_BUTTONS: ReadonlySet<string> = new Set(['powerUpRight']);
@@ -360,7 +372,10 @@ export class RideController {
   /** Ridden distance at the last tick (the route position for the next one). */
   #distanceM = 0;
   readonly #routeLimit: RateLimiter;
-  #steerButtons = new Set<'steerLeft' | 'steerRight'>();
+  /** Buttons held down that steer, and which way. */
+  #steerButtons = new Map<ControllerButton, 'steerLeft' | 'steerRight'>();
+  /** The prompt of the moment and the highlighted one of its choices (#activePrompt). */
+  #promptAt: { id: PromptId; index: number } | null = null;
   /** Signed lever positions, −1 … 1 per grip (see levers.ts). */
   #paddles = { left: 0, right: 0 };
   /** Brake from outside the controller (keyboard), 0 … 1. */
@@ -1096,9 +1111,11 @@ export class RideController {
     this.#powerUps?.setTerrain(null);
   }
 
-  /** Waves the effort challenge on offer away. */
-  dismissPowerUpChallenge(): void {
-    if (this.#powerUps?.dismissChallenge()) this.#log.info('effort challenge dismissed');
+  /** Waves the effort challenge on offer away; false when there is none. */
+  dismissPowerUpChallenge(): boolean {
+    const had = this.#powerUps?.dismissChallenge() ?? false;
+    if (had) this.#log.info('effort challenge dismissed');
+    return had;
   }
 
   /**
@@ -1377,6 +1394,70 @@ export class RideController {
       }
     }
     return had;
+  }
+
+  // ───────────── the card that A, B and the d-pad are for (shared/prompt.ts) ─────────────
+
+  #isPromptOpen(id: PromptId): boolean {
+    switch (id) {
+      case 'event':
+        return this.#events?.wantsButton ?? false;
+      case 'turn':
+        return this.#groups?.asking ?? false;
+      case 'challenge':
+        return this.#powerUps?.challengeOpen ?? false;
+      case 'reminder':
+        return this.#reminders?.present ?? false;
+    }
+  }
+
+  /** The most urgent open card. A new one starts on its first choice. */
+  #activePrompt(): PromptLive | null {
+    const id = PROMPT_ORDER.find((p) => this.#isPromptOpen(p));
+    if (!id) {
+      this.#promptAt = null;
+      return null;
+    }
+    if (this.#promptAt?.id !== id) this.#promptAt = { id, index: 0 };
+    return { id, choice: PROMPT_CHOICES[id]?.[this.#promptAt.index] ?? null };
+  }
+
+  /**
+   * Answers the card of the moment, from the controller or the keyboard. False when there is none,
+   * or when it has no use for this input: then a button does its own job.
+   */
+  promptInput(input: PromptInput, source: ShiftSource = 'ui'): boolean {
+    const prompt = this.#activePrompt();
+    if (!prompt || !this.#answerPrompt(prompt, input, source)) return false;
+    // Seen at once, not only with the next tick.
+    const last = this.#lastLive;
+    if (last) {
+      this.#lastLive = { ...last, prompt: this.#activePrompt() };
+      this.#options.onLive(this.#lastLive);
+    }
+    return true;
+  }
+
+  #answerPrompt({ id, choice }: PromptLive, input: PromptInput, source: ShiftSource): boolean {
+    if (input === 'left' || input === 'right') {
+      const choices = PROMPT_CHOICES[id];
+      const at = this.#promptAt;
+      if (!choices || !at) return false;
+      const index = at.index + (input === 'left' ? -1 : 1);
+      this.#promptAt = { id, index: Math.max(0, Math.min(choices.length - 1, index)) };
+      return true;
+    }
+    switch (id) {
+      case 'event':
+        return input === 'confirm' && this.dodgeEvent(source);
+      case 'turn':
+        return this.answerTurn(input === 'confirm' && choice === 'yes', source);
+      case 'challenge':
+        // It is accepted by riding: "confirm" must not put it away.
+        return input === 'decline' && this.dismissPowerUpChallenge();
+      case 'reminder':
+        return this.dismissReminder(source);
+    }
   }
 
   /** Intervals and timing of the reminders (tests, simulation mode); null for the defaults. */
@@ -1902,6 +1983,7 @@ export class RideController {
     const passing = this.#driveGroups(ride, workout, routePosition, powerUps);
     const reminders = this.#driveReminders(ride, workout, powerUps, passing);
     const draft = this.#draftLive(ride);
+    const prompt = this.#activePrompt();
     this.#group?.setLocalState({
       name: this.#settings.rider.name,
       distanceM: ride.distanceM,
@@ -1954,6 +2036,7 @@ export class RideController {
       ...(events ? { events } : {}),
       ...(passing ? { passing } : {}),
       ...(reminders ? { reminders } : {}),
+      ...(prompt ? { prompt } : {}),
       ...(draft ? { draft } : {}),
       ...(ride.state !== 'idle' ? { energy: liveEnergy(this.#session.energy()) } : {}),
       ...(this.#ghost && this.#route ? { ghost: this.#driveGhost(ride) } : {}),
@@ -2216,14 +2299,21 @@ export class RideController {
 
   #onButton(event: ControllerButtonEvent): void {
     const action = this.#settings.shifting.buttons[event.button] ?? 'none';
+    const source = `button:${event.button}` as const;
+    const input = PROMPT_BUTTONS[event.button];
+    const answered = event.pressed && input !== undefined && this.promptInput(input, source);
+    if (!event.pressed) this.#steerButtons.delete(event.button);
     // Steering is the only action that lasts as long as the button is held.
-    if (action === 'steerLeft' || action === 'steerRight') {
-      if (event.pressed) this.#steerButtons.add(action);
-      else this.#steerButtons.delete(action);
+    else if (action === 'steerLeft' || action === 'steerRight') {
+      // The d-pad is known to be held also while it chooses (#buttonSteering ignores it then).
+      if (!answered || CHOOSING.has(event.button)) {
+        this.#steerButtons.set(event.button, action);
+        // A short press may be over before the next tick could see it.
+        if (!answered) this.dodgeEvent(source);
+      }
       return;
     }
-    if (!event.pressed) return;
-    const source = `button:${event.button}` as const;
+    if (!event.pressed || answered) return;
     // Any button dodges what lies on the road. It still does its own job, except that an item
     // is not used up by a rider who only wanted to get out of the way.
     if (action !== 'startPause' && this.dodgeEvent(source) && action === 'usePowerUp') return;
@@ -2271,11 +2361,13 @@ export class RideController {
     }
   }
 
-  /** −1, 0 or 1 from held steer buttons. */
+  /** −1, 0 or 1 from held steer buttons; while the d-pad chooses on a card, it does not steer. */
   #buttonSteering(): number {
-    return (
-      (this.#steerButtons.has('steerRight') ? 1 : 0) - (this.#steerButtons.has('steerLeft') ? 1 : 0)
-    );
+    const choosing = (this.#activePrompt()?.choice ?? null) !== null;
+    const held = new Set<string>();
+    for (const [button, action] of this.#steerButtons)
+      if (!choosing || !CHOOSING.has(button)) held.add(action);
+    return (held.has('steerRight') ? 1 : 0) - (held.has('steerLeft') ? 1 : 0);
   }
 
   /** Releases held steer buttons and returns both levers to rest (disconnect, detach). */

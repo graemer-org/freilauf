@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { atStart, finishRide, launch, openRideView, windows } from './helpers';
+import { atStart, finishRide, launch, openRideView, press, windows } from './helpers';
 
 const FAR = { notBeforeS: 7000 };
 
@@ -66,6 +66,40 @@ test('a drink, then both at once: seen, heard, in the overlay, put away by key a
     await expect(chip).toBeHidden({ timeout: 10_000 });
     await finishRide(main);
     await expect(chip).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('put away with the controller, whose button the card shows; without one it shows the key', async () => {
+  test.setTimeout(120_000);
+  const { app, main, errors } = await start(folder(), {
+    reminders: { drinkS: 8, eatS: 7000, showS: 6 },
+  });
+  try {
+    await openRideView(main);
+    await main.getByTestId('ride-start').click();
+    const chip = main.getByTestId('reminder');
+    const hint = chip.locator('.prompt-hint');
+    for (const button of ['b', 'a']) {
+      await expect(chip).toBeVisible({ timeout: 30_000 });
+      await expect(hint).toBeVisible();
+      await expect(hint).toHaveText('B');
+      await press(main, button);
+      await expect(chip).toBeHidden({ timeout: 1_000 });
+    }
+    await main.evaluate(() => {
+      const g = globalThis as unknown as {
+        __freilaufSimController: { disconnect(): Promise<void> };
+      };
+      return g.__freilaufSimController.disconnect();
+    });
+    await expect(hint).toHaveText('R', { timeout: 20_000 });
+    await expect(hint).toBeVisible();
+    await main.keyboard.press('Escape');
+    await expect(chip).toBeHidden({ timeout: 1_000 });
+    await finishRide(main);
     expect(errors).toEqual([]);
   } finally {
     await app.close();

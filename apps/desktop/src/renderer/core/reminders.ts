@@ -114,6 +114,11 @@ export class Reminders {
     if (this.#active?.kinds.some((k) => !next[k].enabled)) this.#active = null;
   }
 
+  /** A reminder is on screen. */
+  get present(): boolean {
+    return this.#active !== null;
+  }
+
   /** The rider has seen it; false when there is none. */
   dismiss(): boolean {
     const had = this.#active !== null;

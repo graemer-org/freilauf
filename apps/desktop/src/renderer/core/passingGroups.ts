@@ -259,6 +259,11 @@ export class PassingGroups {
     }));
   }
 
+  /** "Your turn?" is asked and not answered yet. */
+  get asking(): boolean {
+    return this.#active?.turn?.phase === 'asked' && this.#answer === null;
+  }
+
   /** The answer to "your turn?"; false when nothing was asked. Declining costs nothing. */
   answerTurn(yes: boolean): boolean {
     if (this.#active?.turn?.phase !== 'asked' || this.#answer !== null) return false;

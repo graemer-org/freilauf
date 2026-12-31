@@ -1170,6 +1170,11 @@ export class PowerUpEngine {
     return true;
   }
 
+  /** An effort challenge is on offer or under way. */
+  get challengeOpen(): boolean {
+    return this.#challenge !== null;
+  }
+
   /** The rider waved the challenge away. */
   dismissChallenge(): boolean {
     if (!this.#challenge) return false;

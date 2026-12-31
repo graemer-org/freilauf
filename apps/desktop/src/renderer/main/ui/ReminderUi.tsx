@@ -17,6 +17,7 @@ import {
 } from '../../../shared/reminders';
 import { NumberField, SelectField, TextField, Toggle } from './fields';
 import { useApp, useAppState } from './hooks';
+import { PromptHint, useCardHints } from './PromptUi';
 
 /** A drinking bottle with its nozzle and some left in it; a bar with a bite off, half unwrapped. */
 export function ReminderIcon({ kind }: { kind: ReminderKind }) {
@@ -62,6 +63,7 @@ function ReminderChip({
 }) {
   const app = useApp();
   const title = reminderTitle(r.kinds);
+  const hints = useCardHints('reminder');
   return (
     <button
       type="button"
@@ -85,9 +87,9 @@ function ReminderChip({
         <strong className="rem-title">{title}</strong>
         {r.text && <span className="rem-text">{r.text}</span>}
       </span>
-      <kbd className="rem-key" aria-hidden="true">
-        {REMINDER_KEY}
-      </kbd>
+      <span className="rem-key">
+        <PromptHint hints={hints} pad="B" keyName={REMINDER_KEY} />
+      </span>
     </button>
   );
 }
@@ -341,8 +343,8 @@ export function ReminderSettingsSection() {
       <p className="hint section-foot">
         Only the time you ride counts, not pauses. A reminder waits until a quick event, a group or
         a change of workout step has passed. In an FTP test you are only reminded to drink, and not
-        in the hardest part. It goes by itself after a few seconds; <kbd>{REMINDER_KEY}</kbd> or a
-        click puts it away sooner.
+        in the hardest part. It goes by itself after a few seconds; A or B on the controller,{' '}
+        <kbd>{REMINDER_KEY}</kbd> or a click puts it away sooner.
       </p>
     </section>
   );
