@@ -8,6 +8,8 @@ import type {
 import { POWER_UP_HINT, POWER_UP_INFO, formatRaceGain } from '../../../shared/powerUps';
 import { ItemSlots } from './ItemSlots';
 import { useApp, useAppState } from './hooks';
+import type { CardHints } from './PromptUi';
+import { NO_CONTROLLER, PromptHint, useCardHints } from './PromptUi';
 import { PowerUpIcon } from './PowerUpIcon';
 
 /** Why a held power-up cannot be used right now, in plain words (null: it can). */
@@ -129,9 +131,11 @@ export function HeldCard({
 export function ChallengeCard({
   challenge,
   onDismiss,
+  hints = NO_CONTROLLER,
 }: {
   challenge: PowerUpChallengeLive;
   onDismiss: () => void;
+  hints?: CardHints;
 }) {
   const { targetW, powerW, holdS, heldS, phase } = challenge;
   // The track is 125 % of the target wide; the tick marks the target.
@@ -153,9 +157,11 @@ export function ChallengeCard({
           data-testid="powerup-challenge-dismiss"
           aria-label="Not now"
           title="Not now"
+          aria-keyshortcuts="Escape"
           onClick={onDismiss}
         >
-          ×
+          <PromptHint hints={hints} pad="B" keyName="Esc" />
+          <span className="pu-x">×</span>
         </button>
       </div>
       <p className="pu-challenge-goal">
@@ -216,10 +222,18 @@ export interface PowerUpDockViewProps {
   cue?: string | null;
   onUse: () => void;
   onDismiss: () => void;
+  hints?: CardHints;
 }
 
 /** Presentational: the held card or the running effect, the challenge, the gain, a cue. */
-export function PowerUpDockView({ pu, riding, cue, onUse, onDismiss }: PowerUpDockViewProps) {
+export function PowerUpDockView({
+  pu,
+  riding,
+  cue,
+  onUse,
+  onDismiss,
+  hints,
+}: PowerUpDockViewProps) {
   const card = pu.effect ? (
     <EffectChip effect={pu.effect} />
   ) : pu.held ? (
@@ -241,7 +255,13 @@ export function PowerUpDockView({ pu, riding, cue, onUse, onDismiss }: PowerUpDo
           {cue}
         </p>
       )}
-      {pu.challenge && <ChallengeCard challenge={pu.challenge} onDismiss={onDismiss} />}
+      {pu.challenge && (
+        <ChallengeCard
+          challenge={pu.challenge}
+          onDismiss={onDismiss}
+          hints={hints ?? NO_CONTROLLER}
+        />
+      )}
       {card}
       {pu.raceOffsetM >= 1 && (
         <p
@@ -262,6 +282,7 @@ export function PowerUpHud() {
   const pu = useAppState((s) => s.live?.powerUps ?? null);
   const riding = useAppState((s) => s.live?.ride.state === 'riding');
   const cue = useCue(pu?.event ?? null);
+  const hints = useCardHints('challenge');
   if (!pu) return null;
   // Freilauf Rumble: the two item slots instead of the single power-up (docs/rumble.md).
   if (pu.rumble) return <ItemSlots />;
@@ -272,6 +293,7 @@ export function PowerUpHud() {
       cue={cue}
       onUse={() => void app.usePowerUp('ui')}
       onDismiss={() => app.dismissPowerUpChallenge()}
+      hints={hints}
     />
   );
 }

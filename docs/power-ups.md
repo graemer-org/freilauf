@@ -18,7 +18,7 @@ quiet "Already holding a power-up".
 **By effort — an offer, never a nag.** When your power has clearly dropped for a few minutes,
 the app sometimes offers a short challenge, for example _Hold 250 W for 30 s_. The card shows
 the target, your power against it and a countdown. Reach the target and hold it, and you get a
-power-up. Miss it, ignore it or wave it away (×) and nothing happens.
+power-up. Miss it, ignore it or wave it away (**B** on the controller, <kbd>Esc</kbd> or ×) and nothing happens.
 
 Exactly when it is offered:
 

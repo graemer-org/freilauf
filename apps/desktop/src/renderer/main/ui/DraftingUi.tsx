@@ -8,6 +8,7 @@ import {
   groupCard,
   stay,
 } from '../../../shared/drafting';
+import type { PromptChoice } from '../../../shared/prompt';
 import type { EventFrequency } from '../../../shared/rideEvents';
 import { EVENT_FREQUENCIES } from '../../../shared/rideEvents';
 import { groupsOnIn, groupsPossible } from '../appStore';
@@ -15,6 +16,8 @@ import type { RideDraftSummary } from '../rideSummary';
 import { SelectField, Toggle } from './fields';
 import { formatDistance } from './format';
 import { useApp, useAppState } from './hooks';
+import type { CardHints } from './PromptUi';
+import { NO_CONTROLLER, PadArrow, PromptHint, useCardHints } from './PromptUi';
 
 /** Wheel to wheel: one rider, two or three, by the size of the group. */
 function GroupGlyph({ size, side = false }: { size: number; side?: boolean }) {
@@ -38,10 +41,15 @@ export function GroupCard({
   group: g,
   drafted,
   onTurn,
+  hints = NO_CONTROLLER,
+  choice = null,
 }: {
   group: PassingGroupLive;
   drafted: boolean;
   onTurn: (yes: boolean) => void;
+  hints?: CardHints;
+  /** The highlighted answer, while this card is the active prompt. */
+  choice?: PromptChoice | null;
 }) {
   const card = groupCard(g, drafted);
   if (!card) return null;
@@ -70,25 +78,30 @@ export function GroupCard({
         </strong>
         <span className="ev-line">{card.line}</span>
         {asked && (
-          <span className="grp-answers">
+          <span className="grp-answers" data-choice={choice ?? undefined}>
+            <PadArrow to="left" />
             <button
               type="button"
-              className="ev-dodge"
+              className={`ev-dodge grp-yes${choice === 'yes' ? ' is-picked' : ''}`}
               data-testid="group-turn-yes"
               aria-keyshortcuts={TURN_KEY}
               title={`Take a turn at the front (${TURN_KEY})`}
               onClick={() => onTurn(true)}
             >
               Take it
+              <PromptHint hints={hints} pad="A" keyName={TURN_KEY} applies={choice !== 'no'} />
             </button>
             <button
               type="button"
-              className="ev-dodge grp-no"
+              className={`ev-dodge grp-no${choice === 'no' ? ' is-picked' : ''}`}
               data-testid="group-turn-no"
+              aria-keyshortcuts="Escape"
               onClick={() => onTurn(false)}
             >
               Not now
+              <PromptHint hints={hints} pad={choice === 'no' ? 'A' : 'B'} keyName="Esc" />
             </button>
+            <PadArrow to="right" />
           </span>
         )}
       </span>
@@ -131,6 +144,8 @@ export function DraftingHud() {
   const app = useApp();
   const group = useAppState((s) => s.live?.passing?.active ?? null);
   const draft = useAppState((s) => s.live?.draft ?? null);
+  const hints = useCardHints('turn');
+  const choice = useAppState((s) => (s.live?.prompt?.id === 'turn' ? s.live.prompt.choice : null));
   return (
     <>
       {draft && <DraftChip draft={draft} />}
@@ -139,6 +154,8 @@ export function DraftingHud() {
           group={group}
           drafted={(draft?.saving ?? 0) >= DRAFT_SHOWN}
           onTurn={(yes) => void app.answerTurn(yes)}
+          hints={hints}
+          choice={choice}
         />
       )}
     </>

@@ -69,3 +69,12 @@ export async function finishRide(main: Page): Promise<void> {
   await main.getByTestId('ride-finish-confirm').click();
   await expect(main.getByTestId('summary-screen')).toBeVisible();
 }
+
+/** Presses a button of the simulated controller. */
+export const press = (main: Page, button: string): Promise<void> =>
+  main.evaluate((b) => {
+    const { __freilaufSimController: pad } = globalThis as unknown as {
+      __freilaufSimController: { tap(button: string): boolean };
+    };
+    pad.tap(b);
+  }, button);

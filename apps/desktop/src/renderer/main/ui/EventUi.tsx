@@ -13,6 +13,8 @@ import { eventsOnFor } from '../appStore';
 import { EventIcon } from './EventIcon';
 import { SelectField } from './fields';
 import { useApp, useAppState } from './hooks';
+import type { CardHints } from './PromptUi';
+import { NO_CONTROLLER, PromptHint, useCardHints } from './PromptUi';
 
 /** Whether this ride could have quick events at all (off in Settings and FTP tests: no). */
 export const canHaveEvents = (s: AppState): boolean =>
@@ -24,11 +26,13 @@ export function EventCard({
   streak,
   missCostM,
   onDodge,
+  hints = NO_CONTROLLER,
 }: {
   event: RideEventLive;
   streak: number;
   missCostM?: number | undefined;
   onDodge: () => void;
+  hints?: CardHints;
 }) {
   const info = RIDE_EVENT_INFO[e.kind];
   const open = e.phase === 'announce' || e.phase === 'act';
@@ -64,6 +68,7 @@ export function EventCard({
           onClick={onDodge}
         >
           Dodge
+          <PromptHint hints={hints} pad="A" keyName={EVENT_DODGE_KEY} />
         </button>
       )}
       {open && (
@@ -82,6 +87,7 @@ export function EventCard({
 export function EventHud() {
   const app = useApp();
   const events = useAppState((s) => s.live?.events ?? null);
+  const hints = useCardHints('event');
   if (!events?.active) return null;
   return (
     <EventCard
@@ -89,6 +95,7 @@ export function EventHud() {
       streak={events.streak}
       missCostM={events.missCostM}
       onDodge={() => void app.dodgeEvent('ui')}
+      hints={hints}
     />
   );
 }

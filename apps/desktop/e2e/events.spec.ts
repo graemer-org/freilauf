@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { atStart, finishRide, launch, openRideView, windows } from './helpers';
+import { atStart, finishRide, launch, openRideView, press, windows } from './helpers';
 
 const QUICK = { notBeforeS: 6, gapS: [4, 4], announceS: 2, windowS: 6, resultS: 3 };
 const num = (v: string | null): number => Number(v ?? Number.NaN);
@@ -33,7 +33,7 @@ const cues = (main: Page): Promise<string[]> =>
 const card = (main: Page, phase: string) =>
   main.locator(`[data-testid="event-card"][data-phase="${phase}"]`);
 
-test('dodged with X, missed without; sounds, overlay, scene, summary and the stored counters', async () => {
+test('dodged with A on the controller, missed without; sounds, overlay, scene, summary and the stored counters', async () => {
   test.setTimeout(150_000);
   const { app, main, overlay, errors } = await start('events');
   try {
@@ -52,7 +52,8 @@ test('dodged with X, missed without; sounds, overlay, scene, summary and the sto
     await expect(card(main, 'announce')).toContainText('Pothole!');
     await expect(main.getByTestId('ride-scene')).toHaveAttribute('data-event', /^pothole:/);
     await expect(overlay.getByTestId('overlay-powerup-event')).toContainText('Pothole!');
-    await main.keyboard.press('x');
+    await expect(main.getByTestId('event-dodge').locator('.prompt-hint')).toHaveText('A');
+    await press(main, 'a');
     await expect(card(main, 'made')).toContainText('+10 points', { timeout: 10_000 });
     expect(await cues(main)).toEqual(['event-dodge', 'event-dodge-made']);
 

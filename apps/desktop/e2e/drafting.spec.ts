@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { atStart, finishRide, launch, openRideView, windows } from './helpers';
+import { atStart, finishRide, launch, openRideView, press, windows } from './helpers';
 
 const QUICK = {
   notBeforeS: 6,
@@ -179,7 +179,7 @@ test('hang on, feel the draft, get dropped: lighter trainer, sounds, overlay, th
   }
 });
 
-test('a turn at the front with T; G sends them away for this ride only', async () => {
+test('a turn at the front: chosen with the d-pad and the arrows, taken with T; G sends them away for this ride only', async () => {
   test.setTimeout(240_000);
   const { app, main, errors } = await start('draft-turn', { ...QUICK, askAfterS: [12, 12] });
   try {
@@ -189,7 +189,14 @@ test('a turn at the front with T; G sends them away for this ride only', async (
     await main.getByTestId('stat-power').click();
     await ride(main, 'hang on');
     await expect(main.getByTestId('group-turn-yes')).toBeVisible({ timeout: 120_000 });
-    await expect(main.locator('.shortcuts')).toContainText('T take your turn');
+    await expect(main.locator('.shortcuts')).toContainText('A yes');
+    const picked = main.locator('.grp-answers .is-picked');
+    await expect(picked).toHaveAttribute('data-testid', 'group-turn-yes');
+    await expect(picked.locator('.prompt-hint')).toHaveAttribute('data-hint', 'A');
+    await press(main, 'right');
+    await expect(picked).toHaveAttribute('data-testid', 'group-turn-no');
+    await main.keyboard.press('ArrowLeft');
+    await expect(picked).toHaveAttribute('data-testid', 'group-turn-yes');
     await main.keyboard.press('t');
     await expect(card(main)).toContainText('You lead', { timeout: 60_000 });
     await expect(card(main)).toContainText('Thanks!', { timeout: 40_000 });

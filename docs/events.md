@@ -27,8 +27,9 @@ and ghost races are the same with and without them. The one exception is the rac
   your FTP, for 2 seconds in all. You have 8 seconds.
 - **Turn faster**: 10 rpm more than before, for 2 seconds in all. You have 8 seconds.
 - **Ease off**: to about two thirds of what you were riding, for 1.5 seconds. You have 7 seconds.
-- **Press a button**: any button of the controller except start/pause, <kbd>X</kbd>, **Dodge** on the
-  card, or steer away. A button does its usual job as well, but a power-up is not used up by it.
+- **Press a button**: any button of the controller except one set to start/pause, <kbd>X</kbd> or
+  <kbd>Enter</kbd>, **Dodge** on the card, or steer away. **A** always dodges, and only that; any other
+  button does its usual job as well, but a power-up is not used up by it.
   You have 3 seconds.
 
 An event that would make no sense is not offered: no push while you already ride above your FTP or

@@ -2,8 +2,8 @@
 
 On a trainer it is easy to forget the bottle. Freilauf can remind you to **drink** and to **eat**
 while you ride. A reminder is a calm card in the ride scene, with a soft sound. It never covers you,
-the gradient or another card. It goes by itself after 8 seconds; <kbd>R</kbd> or a click puts it away
-sooner. There is nothing to confirm, to miss or to score, and your ride and the trainer do not notice
+the gradient or another card. It goes by itself after 8 seconds; **A** or **B** on the controller, <kbd>R</kbd>,
+<kbd>Esc</kbd> or a click puts it away sooner. There is nothing to confirm, to miss or to score, and your ride and the trainer do not notice
 it. The [overlay](getting-started.md) shows it too.
 
 ## Settings

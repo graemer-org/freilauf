@@ -24,6 +24,8 @@ import {
 } from '../../../shared/powerUps';
 import { useApp, useAppState } from './hooks';
 import { ChallengeCard, cueText } from './PowerUpHud';
+import type { CardHints } from './PromptUi';
+import { NO_CONTROLLER, useCardHints } from './PromptUi';
 import { PowerUpIcon } from './PowerUpIcon';
 
 export type ItemRole = 'boost' | 'attack' | 'guard';
@@ -386,10 +388,18 @@ export interface ItemSlotsViewProps {
   incoming?: { kind: PowerUpKind; by: string } | null;
   onUse: (slot: 0 | 1) => void;
   onDismiss: () => void;
+  hints?: CardHints;
 }
 
 /** Presentational: the Rumble layer of the scene. */
-export function ItemSlotsView({ pu, notice, incoming, onUse, onDismiss }: ItemSlotsViewProps) {
+export function ItemSlotsView({
+  pu,
+  notice,
+  incoming,
+  onUse,
+  onDismiss,
+  hints = NO_CONTROLLER,
+}: ItemSlotsViewProps) {
   const rumble = pu.rumble!;
   const line = raceLine(rumble);
   const puddle = puddleAhead(rumble);
@@ -437,7 +447,9 @@ export function ItemSlotsView({ pu, notice, incoming, onUse, onDismiss }: ItemSl
           />
         ))}
         <div className="rb-middle">
-          {pu.challenge && <ChallengeCard challenge={pu.challenge} onDismiss={onDismiss} />}
+          {pu.challenge && (
+            <ChallengeCard challenge={pu.challenge} onDismiss={onDismiss} hints={hints} />
+          )}
           <RumbleEffects effect={pu.effect} rumble={rumble} />
           {puddle && (
             <p className="rb-line is-attack" data-testid="rumble-puddle-ahead">
@@ -546,6 +558,7 @@ export function ItemSlots() {
   const app = useApp();
   const pu = useAppState((s) => s.live?.powerUps ?? null);
   const { notice, incoming } = useRumbleNotice(pu);
+  const hints = useCardHints('challenge');
   if (!pu?.rumble) return null;
   return (
     <ItemSlotsView
@@ -554,6 +567,7 @@ export function ItemSlots() {
       incoming={incoming}
       onUse={(slot) => void app.useItem(slot, 'ui')}
       onDismiss={() => app.dismissPowerUpChallenge()}
+      hints={hints}
     />
   );
 }

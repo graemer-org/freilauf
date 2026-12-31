@@ -62,9 +62,12 @@ that you cannot steer to the metre is good enough.
 five seconds, they ride on without you. If you are stronger, simply ride past. After 12 to 20 minutes a
 group turns off by itself.
 
-**A turn at the front.** When you have sat in for a while, the group may ask you to take a turn. Press
-<kbd>T</kbd>, the button on the card, or a controller button you have set to _Simulated group: take your
-turn_. They let you through, you ride about 30 seconds in the wind, then they come past and you drop
+**A turn at the front.** When you have sat in for a while, the group may ask you to take a turn. On the
+controller, choose with ◀ ▶ of the d-pad and confirm with **A**; **B** is _Not now_. While the
+question is open the d-pad does not steer, the levers do. On the keyboard it is <kbd>←</kbd>
+<kbd>→</kbd> with <kbd>Enter</kbd>, <kbd>T</kbd> to take it at once and <kbd>Esc</kbd> for _Not now_.
+A click works too, as does a controller button you have set to _Simulated group: take your turn_. They
+let you through, you ride about 30 seconds in the wind, then they come past and you drop
 back in. **Not now**, or no answer, has no consequence at all; they ask again much later. Riding to
 the front without being asked is fine too.
 
