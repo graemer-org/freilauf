@@ -5175,6 +5175,10 @@ div.server-note {
   margin-bottom: var(--s-3);
 }
 
+.rt-search {
+  flex: 0 1 14rem;
+}
+
 .rt-sort {
   display: inline-flex;
   gap: var(--s-2);

@@ -1,55 +1,31 @@
 /**
- * Builds the built-in real-road routes from `src/catalogue/catalogue.json`: roads from Overture
+ * Builds the built-in real-road routes listed in `src/catalogue/parts`: roads from Overture
  * Maps, height from public terrain tiles (docs/built-in-routes.md). Run by developers, never by
  * the app; the results in `src/catalogue/data` are committed.
  *
- *   pnpm --filter @freilauf/routes generate [--cache <dir>] [--index-only] [id …]
+ *   pnpm --filter @freilauf/routes generate [--cache <dir>] [id …]   (no id: every route)
+ *   pnpm --filter @freilauf/routes generate --index                  (no network)
+ *
+ * With ids only those routes' data files are written, and the index. `--index` rebuilds the
+ * index from the parts and the data files, and fails when they do not belong together.
  */
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildRoute, type SmoothingOptions } from '../src/build';
-import type { CatalogueItem, CatalogueKind } from '../src/catalogue/types';
-import { decodeRoute, encodeRoute } from '../src/codec';
+import { buildRoute } from '../src/build';
 import { haversineM } from '../src/geo';
 import type { RawPoint } from '../src/gpx';
-import { outline, profile } from '../src/query';
 import type { RouteTrack } from '../src/types';
+import { saveRoute, writeIndex } from './catalogueIndex';
 import { Terrain } from './elevation';
 import { Graph, type LatLon, type Path } from './graph';
 import { pool, Roads, type Box, type Segment } from './overture';
+import { readParts, type Source } from './parts';
 import { roadProfile, type GroundSample } from './roadProfile';
 
-interface Source {
-  id: string;
-  name: string;
-  region: string;
-  country: string;
-  kinds: CatalogueKind[];
-  description: string;
-  /** Start, any number of via points, end: [lat, lon]. Legs are routed one by one. */
-  waypoints: LatLon[];
-  /** Back to the first waypoint at the end. */
-  loop?: boolean;
-  /** How far the roads around a leg are read (km beyond its box); default 3 + 15 % of the leg. */
-  marginKm?: number;
-  smoothing?: Partial<SmoothingOptions>;
-  /**
-   * Set when a public road on the way is mapped as closed to everybody for a known, passing
-   * reason (a pass in winter); says which. Without it a closed road is never used.
-   */
-  closure?: string;
-  /** Published figures the result is checked against; `sure` false = only an estimate. */
-  reference?: { distanceKm?: number; ascentM?: number; sure: boolean; note: string };
-  /** An idea that goes with the route, shown with it ("Six times up is …"). */
-  challenge?: string;
-}
-interface CatalogueFile {
-  release: string;
-  terrainZoom: number;
-  routes: Source[];
-}
+/** The road data's release; older ones are taken off the server after a while. */
+const ROADS_RELEASE = '2026-12-16.0';
+const TERRAIN_ZOOM = 13;
 
 const DIR = path.resolve(import.meta.dirname, '../src/catalogue');
 const SAMPLE_M = 10;
@@ -193,27 +169,6 @@ function uTurns({ lat, lon, loop, count }: RouteTrack): string[] {
   return out;
 }
 
-const round = (v: number, step: number): number => Math.round(v / step) * step;
-
-function indexItem(source: Source, track: RouteTrack): CatalogueItem {
-  const { id, name, region, country, kinds, description, challenge } = source;
-  return {
-    id,
-    name,
-    region,
-    country,
-    kinds,
-    description,
-    ...(challenge ? { challenge } : {}),
-    totalDistanceM: Math.round(track.totalDistanceM * 10) / 10,
-    ascentM: Math.round(track.ascentM),
-    descentM: Math.round(track.descentM),
-    loop: track.loop,
-    profile: profile(track, 120).map((e) => Math.round(e)),
-    outline: outline(track, 90).map(([x, y]) => [round(x, 5), round(y, 5)]),
-  };
-}
-
 function report(source: Source, track: RouteTrack, bytes: number): void {
   const steepest = (spanM: number): string => {
     const span = Math.max(1, Math.round(spanM / track.stepM));
@@ -238,67 +193,34 @@ function report(source: Source, track: RouteTrack, bytes: number): void {
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { cache: { type: 'string' }, 'index-only': { type: 'boolean' } },
+  options: { cache: { type: 'string' }, index: { type: 'boolean' } },
 });
-const cache = values.cache ?? path.join(tmpdir(), 'freilauf-route-data');
-const catalogue = JSON.parse(
-  await readFile(path.join(DIR, 'catalogue.json'), 'utf8'),
-) as CatalogueFile;
-const roads = new Roads(catalogue.release, cache);
-const terrain = new Terrain(cache, catalogue.terrainZoom);
-const dataDir = path.join(DIR, 'data');
-await mkdir(dataDir, { recursive: true });
+if (values.index && positionals.length > 0) throw new Error('--index takes no route ids');
 
-const unknown = positionals.filter((id) => !catalogue.routes.some((r) => r.id === id));
-if (unknown.length > 0) throw new Error(`Not in the catalogue: ${unknown.join(', ')}`);
 let failed = 0;
-for (const source of catalogue.routes) {
-  if (values['index-only'] || (positionals.length > 0 && !positionals.includes(source.id)))
-    continue;
-  const started = Date.now();
-  console.log(source.name);
-  try {
-    const track = await build(source, roads, terrain);
-    const text = encodeRoute(track);
-    await writeFile(path.join(dataDir, `${source.id}.json`), `${text}\n`);
-    report(source, track, text.length);
-    console.log(`  ${((Date.now() - started) / 1000).toFixed(1)} s`);
-  } catch (e) {
-    failed++;
-    console.error(`  ✗ ${e instanceof Error ? e.message : String(e)}`);
+if (!values.index) {
+  const sources = await readParts(path.join(DIR, 'parts'));
+  const unknown = positionals.filter((id) => !sources.some((r) => r.id === id));
+  if (unknown.length > 0) throw new Error(`Not in any part: ${unknown.join(', ')}`);
+  const cache = values.cache ?? path.join(tmpdir(), 'freilauf-route-data');
+  const roads = new Roads(ROADS_RELEASE, cache);
+  const terrain = new Terrain(cache, TERRAIN_ZOOM);
+  for (const source of sources) {
+    if (positionals.length > 0 && !positionals.includes(source.id)) continue;
+    const started = Date.now();
+    console.log(source.name);
+    try {
+      const track = await build(source, roads, terrain);
+      report(source, track, await saveRoute(DIR, track));
+      console.log(`  ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    } catch (e) {
+      failed++;
+      console.error(`  ✗ ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 }
 
-// The index the app lists routes from, and the module that bundles the route files.
-const items: CatalogueItem[] = [];
-for (const source of catalogue.routes) {
-  const text = await readFile(path.join(dataDir, `${source.id}.json`), 'utf8').catch(() => null);
-  if (text === null) continue;
-  const decoded = decodeRoute(text);
-  if (!decoded.ok) throw new Error(`${source.id}: ${decoded.errors.join(' ')}`);
-  items.push(indexItem(source, decoded.track));
-}
-for (const file of await readdir(dataDir)) {
-  if (!items.some((i) => file === `${i.id}.json`)) await rm(path.join(dataDir, file));
-}
-await writeFile(
-  path.join(DIR, 'index.json'),
-  `[\n${items.map((i) => JSON.stringify(i)).join(',\n')}\n]\n`,
-);
-const constant = (id: string): string => id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
-await writeFile(
-  path.join(DIR, 'data.ts'),
-  [
-    '// Generated by scripts/generate.ts; do not edit.',
-    ...items.map(
-      (i) => `import ${constant(i.id)} from './data/${i.id}.json' with { type: 'json' };`,
-    ),
-    '',
-    'export const CATALOGUE_DATA: Readonly<Record<string, unknown>> = {',
-    ...items.map((i) => `  '${i.id}': ${constant(i.id)},`),
-    '};',
-    '',
-  ].join('\n'),
-);
-console.log(`${items.length} routes in the index${failed ? `, ${failed} failed` : ''}`);
+const { count, problems } = await writeIndex(DIR, { strict: values.index === true });
+for (const p of problems) console.warn(`! ${p}`);
+console.log(`${count} routes in the index${failed ? `, ${failed} failed` : ''}`);
 process.exitCode = failed ? 1 : 0;

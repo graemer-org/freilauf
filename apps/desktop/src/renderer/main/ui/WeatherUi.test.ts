@@ -91,7 +91,7 @@ function stubApp(s: AppState, recorded = true): App {
     importRoute: () => ({ ok: false, errors: [] }),
     selectRoute: () => true,
     deleteRoute: noop,
-    exportRoute: () => null,
+    exportRoute: async () => null,
     loadScenery: () => true,
     loadWeather: () => true,
     cancelWeather: noop,
@@ -106,7 +106,7 @@ const actions = {
   importRoute: () => ({ ok: false as const, errors: [] }),
   select: () => undefined,
   remove: () => undefined,
-  exportRoute: () => null,
+  exportRoute: async () => null,
 };
 
 const details = (e: RouteEntry, s: AppState, recorded = true): string =>

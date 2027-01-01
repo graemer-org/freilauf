@@ -65,7 +65,12 @@ export { bothWays } from './sceneryTurnaround';
 export { builtinRoutes, getBuiltinRoute } from './builtin';
 export type { CatalogueItem, CatalogueKind } from './catalogue/types';
 export { CATALOGUE_KINDS } from './catalogue/types';
-export { CATALOGUE_ATTRIBUTION, catalogueItems, getCatalogueRoute } from './catalogue/index';
+export {
+  CATALOGUE_ATTRIBUTION,
+  catalogueItems,
+  getCatalogueRoute,
+  loadCatalogueRoute,
+} from './catalogue/index';
 export type { Projection } from './geo';
 export { haversineM, project, unproject, utf8ByteLength } from './geo';
 

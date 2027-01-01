@@ -77,11 +77,17 @@ describe('RouteLibrary', () => {
     expect(lib.list()).toHaveLength(BUILTINS);
   });
 
-  it('offers real roads with where they are, and credits the data in an exported file', () => {
+  it('offers real roads with where they are, and credits the data in an exported file', async () => {
     const lib = new RouteLibrary(null);
     const real = lib.list().filter((e) => e.region);
     expect(real).toHaveLength(catalogueItems().length);
-    const found = lib.get(real[0]!.id)!;
+    // Listed, and given a start point, without the track; that is loaded when it is needed.
+    expect(lib.get(real[0]!.id)).toBeNull();
+    expect(lib.setStart(real[0]!.id, 500)).toBe(500);
+    expect(lib.startOf(real[0]!.id)).toBe(500);
+    expect(await lib.load('no-such-route')).toBeNull();
+    const found = (await lib.load(real[0]!.id))!;
+    expect(lib.get(real[0]!.id)).toEqual(found);
     expect(found.track.id).toBe(real[0]!.id);
     expect(found.track.totalDistanceM).toBeCloseTo(real[0]!.totalDistanceM, -1);
     expect(lib.export(real[0]!.id)!.text).toContain('© OpenStreetMap contributors (ODbL)');

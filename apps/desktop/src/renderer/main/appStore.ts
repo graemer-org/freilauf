@@ -91,7 +91,7 @@ import {
   ghostLabel,
   resolveGhostChoice,
 } from '../core/ghost';
-import { RouteLibrary } from '../core/routeLibrary';
+import { isRealRoad, RouteLibrary } from '../core/routeLibrary';
 import type { RouteEntry, RouteImportResult } from '../core/routeLibrary';
 import { decodeSharedRoutes, shareRouteInGroup } from '../core/routeSharing';
 import {
@@ -723,8 +723,9 @@ export class App {
       storage,
       track: (id) => {
         const found = this.#routes.get(id);
-        return found?.entry.source === 'imported' ? found.track : null;
+        return found && isRealRoad(found.entry) ? found.track : null;
       },
+      prepareTrack: (id) => this.#routes.load(id),
       servers: () => {
         const s = this.store.getState().settings?.scenery ?? DEFAULT_SETTINGS.scenery;
         return overpassServers(s.overpassUrl, s.useFallbackServers);
@@ -1442,11 +1443,21 @@ export class App {
 
   /**
    * Chooses the route for the next ride (null = none). Ignored while riding. Combines with a
-   * selected workout; the route stays selected after the ride.
+   * selected workout; the route stays selected after the ride. A built-in real road is selected
+   * as soon as its track has been loaded (unless another choice is made first).
    */
   selectRoute(id: string | null): boolean {
+    const token = ++this.#selectToken;
     const found = id === null ? null : this.#routes.get(id);
-    if (id !== null && !found) return false;
+    if (id !== null && !found) {
+      if (!this.#routes.entry(id)) return false;
+      if ((this.#controller?.rideState ?? 'idle') === 'idle') {
+        this.#withRoute(id, () => {
+          if (token === this.#selectToken) this.selectRoute(id);
+        });
+        return true;
+      }
+    }
     const startM = id === null ? 0 : this.#routes.startOf(id);
     if (!this.#controller?.selectRoute(found?.track ?? null, startM)) {
       this.notify('info', 'Finish the current ride before changing the route.');
@@ -1457,6 +1468,22 @@ export class App {
     void this.#refreshGhost();
     void this.#refreshRouteScenery();
     return true;
+  }
+
+  /** Counts choices of a route: a track that arrives after a later choice is not selected. */
+  #selectToken = 0;
+
+  /** Calls `use` with a route and its track: at once, or when the track has been loaded. */
+  #withRoute(id: string, use: (found: { entry: RouteEntry; track: RouteTrack }) => void): void {
+    const found = this.#routes.get(id);
+    if (found) return use(found);
+    void this.#routes.load(id).then(
+      (loaded) => loaded && use(loaded),
+      (err: unknown) => {
+        this.#logger.log('warn', 'routes', 'route not loaded', { id, error: errorMessage(err) });
+        this.notify('error', 'This route could not be loaded. Try again.');
+      },
+    );
   }
 
   // ───────────── the weather of a day (docs/adr/0012-historical-wind.md) ─────────────
@@ -1573,30 +1600,30 @@ export class App {
   }
 
   /**
-   * Imports the surroundings of an imported route in the background and stores them (the rider
-   * asked for it: on import or in the route's details). Built-in routes have none.
+   * Imports the surroundings of a real road in the background and stores them (the rider asked
+   * for it: on import or in the route's details). The made-up built-in routes have none.
    */
   loadScenery(id: string, features?: SceneryFeatures): boolean {
-    const found = this.#routes.get(id);
-    if (!found || found.entry.source !== 'imported') return false;
-    this.#scenery.load(found.track, features);
+    const entry = this.#routes.entry(id);
+    if (!entry || !isRealRoad(entry)) return false;
+    this.#withRoute(id, ({ track }) => this.#scenery.load(track, features));
     return true;
   }
 
   /** Loads houses, junctions and lights again, for surroundings of an older version. */
   updateScenery(id: string): boolean {
-    const found = this.#routes.get(id);
-    if (!found || found.entry.source !== 'imported') return false;
-    this.#scenery.load(found.track, null, ['surroundings']);
+    const entry = this.#routes.entry(id);
+    if (!entry || !isRealRoad(entry)) return false;
+    this.#withRoute(id, ({ track }) => this.#scenery.load(track, null, ['surroundings']));
     return true;
   }
 
   /** Adds the details that stored surroundings were loaded without (trees, sights, …). */
   loadSceneryDetails(id: string): boolean {
-    const found = this.#routes.get(id);
+    const entry = this.#routes.entry(id);
     const missing = this.#scenery.status(id).stored?.summary?.detailsMissing ?? [];
-    if (!found || found.entry.source !== 'imported' || missing.length === 0) return false;
-    this.#scenery.load(found.track, null, missing);
+    if (!entry || !isRealRoad(entry) || missing.length === 0) return false;
+    this.#withRoute(id, ({ track }) => this.#scenery.load(track, null, missing));
     return true;
   }
 
@@ -1734,30 +1761,46 @@ export class App {
     }
   }
 
-  /** The full track of a library route (exact elevation and gradient for the Routes tab). */
+  /**
+   * The full track of a library route (exact elevation and gradient for the Routes tab); null
+   * for a built-in real road until loadRouteTrack has brought it.
+   */
   routeTrackFor(id: string): RouteTrack | null {
     return this.#routes.get(id)?.track ?? null;
   }
 
+  /** The same, loading it if need be; null when there is none. */
+  async loadRouteTrack(id: string): Promise<RouteTrack | null> {
+    try {
+      return (await this.#routes.load(id))?.track ?? null;
+    } catch (err) {
+      this.#logger.log('warn', 'routes', 'route not loaded', { id, error: errorMessage(err) });
+      return null;
+    }
+  }
+
   /** GPX file name and contents of a route (the prepared, smoothed track). */
-  exportRoute(id: string): { fileName: string; text: string } | null {
-    return this.#routes.export(id);
+  async exportRoute(id: string): Promise<{ fileName: string; text: string } | null> {
+    return (await this.loadRouteTrack(id)) && this.#routes.export(id);
   }
 
   /** Offers a route to the group, at a resolution that fits the group's document budget. */
   shareRoute(id: string): void {
-    const found = this.#routes.get(id);
+    this.#withRoute(id, ({ track }) => this.#shareTrack(id, track));
+  }
+
+  #shareTrack(id: string, track: RouteTrack): void {
     const group = this.#group;
-    if (!group || !found) return;
+    if (!group) return;
     const log = this.#logger.scope('routes');
-    const prepared = shareRouteInGroup(group, this.#community, found.track);
+    const prepared = shareRouteInGroup(group, this.#community, track);
     if (!prepared.ok) {
       log.warn('route not shared', { id, reason: prepared.reason });
       this.store.setState({ sharingRouteId: null });
       this.notify('error', `Could not share the route: ${prepared.reason}.`);
       return;
     }
-    log.info(`route shared: ${found.track.name}`, {
+    log.info(`route shared: ${track.name}`, {
       id,
       bytes: prepared.bytes,
       stepM: Math.round(prepared.stepM * 10) / 10,

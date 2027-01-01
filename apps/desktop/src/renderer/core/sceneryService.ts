@@ -92,6 +92,8 @@ export interface SceneryServiceDeps {
   storage: KeyValueStorage | null;
   /** The route of a restored job, or null when it is gone. */
   track(routeId: string): RouteTrack | null;
+  /** Makes the route of a restored job available to `track` (built-in ones are loaded on demand). */
+  prepareTrack?(routeId: string): Promise<unknown>;
   /** The map servers to ask, first choice first (overpassServers of the settings). */
   servers(): readonly string[];
   /** Status of every route with something to show changed. */
@@ -266,7 +268,15 @@ export class SceneryService {
     } catch (e) {
       this.#deps.log.warn('could not list stored scenery', { error: String(e) });
     }
-    const restored = readJobs(this.#deps.storage).filter(
+    const queued = readJobs(this.#deps.storage);
+    for (const j of queued) {
+      await this.#deps
+        .prepareTrack?.(j.routeId)
+        .catch((e: unknown) =>
+          this.#deps.log.warn('route of an import not loaded', { error: String(e) }),
+        );
+    }
+    const restored = queued.filter(
       (j) => this.#deps.track(j.routeId) && !this.#jobs.some((x) => x.routeId === j.routeId),
     );
     this.#jobs = [...restored, ...this.#jobs];
