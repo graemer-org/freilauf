@@ -356,7 +356,6 @@ export class SceneRenderer {
     if (pu?.rumble) this.rumbleLocal(f, pu, slope, p);
 
     this.gradeLabel(f.gradeLabel, slope, p);
-    if (pu) this.gateTag(pu, slope, p);
 
     if (f.state === 'paused') this.pill('Paused', p, true);
     else if (f.state === 'idle') this.pill('Ready', p, false);
@@ -1109,53 +1108,16 @@ export class SceneRenderer {
     }
   }
 
-  /** The next gate beyond the edge of the view: a quiet tag at the road's right end. */
-  private gateTag(pu: PowerUpSceneFrame, slope: number, p: ScenePalette): void {
+  /**
+   * How far it is (m) to a next gate that is still beyond the edge of the view, in tens; null if
+   * there is none. Its chip is one of the cards over the scene (scenePlace.ts, `gate`).
+   */
+  gateBeyond(pu: PowerUpSceneFrame): number | null {
     const reach = (this.w - this.riderX) / this.px;
     const next = pu.gates.find((g) => g > -1);
-    // Only while the next gate is still beyond the view: then the gate itself shows.
-    if (next === undefined || next < reach - 0.5 || next > GATE_DRAW_M + 180) return;
-    const ctx = this.ctx;
-    ctx.font = this.pillFont;
-    const text = `${Math.max(10, Math.round(next / 10) * 10)} m`;
-    const fs = Math.max(11, Math.min(17, this.h * 0.04));
-    const tw = ctx.measureText(text).width;
-    const ph = fs * 1.75;
-    const chev = fs * 0.9;
-    const pw = tw + chev + fs * 1.6;
-    const x = this.w - pw - Math.max(8, this.h * 0.03);
-    const y = this.roadY(this.w, slope) - this.halfDepth - ph - this.halfDepth * 0.9;
-    ctx.save();
-    ctx.fillStyle = p.surface;
-    ctx.strokeStyle = p.boost;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.roundRect(x, y, pw, ph, ph / 2);
-    // The plate is opaque: a rider may be behind it.
-    ctx.fill();
-    ctx.globalAlpha = pu.holding ? 0.6 : 1;
-    ctx.stroke();
-    // A small glyph (an arch, or the feed bag in a Rumble), then the distance.
-    const gx = x + fs * 0.75;
-    const gy = y + ph / 2;
-    if (pu.feedBags) {
-      drawFeedBag(ctx, p, gx + chev / 2, gy - chev * 0.62, chev * 0.62);
-    } else {
-      ctx.strokeStyle = p.boost;
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(gx, gy + chev * 0.45);
-      ctx.lineTo(gx, gy - chev * 0.1);
-      ctx.quadraticCurveTo(gx + chev * 0.5, gy - chev * 0.75, gx + chev, gy - chev * 0.1);
-      ctx.lineTo(gx + chev, gy + chev * 0.45);
-      ctx.stroke();
-    }
-    ctx.fillStyle = p.ink;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, gx + chev + fs * 0.45, gy + 0.5);
-    ctx.restore();
+    // Once it is in the view, the gate itself shows.
+    if (next === undefined || next < reach - 0.5 || next > GATE_DRAW_M + 180) return null;
+    return Math.max(10, Math.round(next / 10) * 10);
   }
 
   /**

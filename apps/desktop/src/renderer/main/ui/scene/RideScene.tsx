@@ -12,7 +12,12 @@ import { buildPalette } from './palette';
 import { sceneNow, sceneProbe } from './sceneProbe';
 import { friendKits } from './friendKit';
 import { GroupSceneState, groupKey, NearState } from './groupScene';
-import { PowerUpSceneState, powerUpAttributes, rumbleKey } from './powerUpScene';
+import {
+  PowerUpSceneState,
+  powerUpAttributes,
+  rumbleKey,
+  type PowerUpSceneFrame,
+} from './powerUpScene';
 import { ProfileRenderer, SceneRenderer, type SceneFrame } from './sceneRender';
 import {
   crankRate,
@@ -99,6 +104,7 @@ export function SideScene({
   const profileRef = useRef<HTMLCanvasElement>(null);
   const brakeRef = useRef<HTMLSpanElement>(null);
   const attributionRef = useRef<HTMLSpanElement>(null);
+  const gateRef = useRef<HTMLSpanElement>(null);
   // Initial attributes only; afterwards the loop owns them (React never re-sets them).
   const [initial] = useState(() => {
     const live = app.store.getState().live;
@@ -115,7 +121,7 @@ export function SideScene({
     const profile = profileRef.current;
     if (!root || !view || !profile) return;
     const stopBrake = startBrakeCue(app, root, brakeRef.current);
-    const stopScene = startScene(app, root, view, profile, attributionRef.current);
+    const stopScene = startScene(app, root, view, profile, attributionRef.current, gateRef.current);
     return () => {
       stopBrake();
       stopScene();
@@ -154,6 +160,13 @@ export function SideScene({
           <span className="scene-brake-dot" />
           <span className="scene-brake-text">Brake</span>
         </span>
+        <span ref={gateRef} className="gate-chip" data-testid="gate-chip" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path className="gate-chip-arch" d="M2.5 14V7.5Q8 -1 13.5 7.5V14" />
+            <path className="gate-chip-bag" d="M5 6.5 8 1l3 5.5M4.5 6.5h7L13 14q-5 2-10 0Z" />
+          </svg>
+          <span className="gate-chip-text" />
+        </span>
       </div>
       <div className="scene-profile" hidden={!profile}>
         <canvas
@@ -190,6 +203,18 @@ export function startBrakeCue(app: App, root: HTMLElement, badge: HTMLElement | 
   };
   update(app.store.getState().live);
   return app.store.subscribe((s) => update(s.live));
+}
+
+/** The chip with the distance to the next gate (in a Rumble: feed bag), hidden without one. */
+function showGate(chip: HTMLElement, aheadM: number | null, pu: PowerUpSceneFrame): void {
+  const key = aheadM === null ? '' : `${aheadM} ${pu.feedBags} ${pu.holding}`;
+  if (chip.dataset.shown === key) return;
+  chip.dataset.shown = key;
+  chip.hidden = aheadM === null;
+  if (aheadM === null) return;
+  chip.dataset.kind = pu.feedBags ? 'bag' : 'gate';
+  chip.dataset.holding = String(pu.holding);
+  chip.querySelector('.gate-chip-text')!.textContent = `${aheadM} m`;
 }
 
 /** Held steering keys (A/D), ignored while typing or while a modal is open. */
@@ -244,6 +269,7 @@ function startScene(
   viewCanvas: HTMLCanvasElement,
   profileCanvas: HTMLCanvasElement,
   attribution: HTMLElement | null = null,
+  gateChip: HTMLElement | null = null,
 ): () => void {
   let view: SceneRenderer;
   let profile: ProfileRenderer;
@@ -486,6 +512,8 @@ function startScene(
         }).map((v) => ({ aheadM: v.aheadM, style: v.item.style }))
       : undefined;
     const boostKey = `${(frame.chalk ?? []).map((c) => Math.round(c.aheadM)).join(',')}|${frame.powerUps.gates.map((g) => Math.round(g)).join(',')}|${frame.powerUps.effect}|${frame.powerUps.phase}|${frame.powerUps.flash >= 0}|${rumbleKey(frame.powerUps.rumble)}|${frame.others.map((o) => (o.fx ? `${o.fx.hit}${o.fx.cape}${o.fx.protected}${o.fx.repair}` : '')).join(',')}`;
+
+    if (gateChip) showGate(gateChip, view.gateBeyond(frame.powerUps), frame.powerUps);
 
     // Reduced motion: draw only when something visible changed.
     const changed =

@@ -6473,6 +6473,7 @@ div.server-note {
   .rb-middle,
   .rb-notice,
   .rb-incoming,
+  .gate-chip,
   .rem-hud
 ) {
   position: absolute;
@@ -7809,6 +7810,47 @@ div.server-note {
 
 .summary-wind {
   margin: 0;
+}
+
+/* How far it is to the next power-up gate or feed bag beyond the side view. */
+.gate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gate-chip[hidden] {
+  display: none;
+}
+
+.gate-chip svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gate-chip:not([data-kind='bag']) .gate-chip-bag,
+.gate-chip[data-kind='bag'] .gate-chip-arch {
+  display: none;
+}
+
+/* Holding a power-up: riding through a gate skips it. */
+.gate-chip[data-holding='true'] > * {
+  opacity: 0.6;
 }
 
 /* The wind chip on the ride scene: the arrow shows how the wind blows. */
