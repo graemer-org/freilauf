@@ -3,7 +3,13 @@
  * the gradient classes of the profile ahead, and the words. No React, no
  * DOM — unit-tested directly.
  */
-import { mapLine, type RouteTrack, type Turnaround, turnarounds } from '@freilauf/routes';
+import {
+  drawnHeadingAt,
+  mapLine,
+  type RouteTrack,
+  type Turnaround,
+  turnarounds,
+} from '@freilauf/routes';
 import { createTrackPoint, routeDistance, sampleTrack } from './scene/routeSample';
 
 const MINUS = '−';
@@ -337,8 +343,10 @@ export function trackPosition(
   distanceM: number,
 ): { x: number; y: number; headingRad: number } {
   const line = { ...track, ...mapLine(track) } as RouteTrack;
-  const p = sampleTrack(line, routeDistance(track, distanceM), createTrackPoint());
-  return { x: p.x, y: p.y, headingRad: p.headingRad };
+  const at = routeDistance(track, distanceM);
+  const p = sampleTrack(line, at, createTrackPoint());
+  // The arrow points the way the road view looks.
+  return { x: p.x, y: p.y, headingRad: drawnHeadingAt(track, at) };
 }
 
 /** Share of the route done, 0…1 (of the current lap on a loop). */

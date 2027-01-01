@@ -53,6 +53,9 @@ export {
 export type { RoadMatch, RoadPlace, RoadStretch, RoadWay } from './roads';
 export { matchRoads, riddenWays, roadMatch, roadPlaceAt, setRoads } from './roads';
 
+export type { DrawnHeadings } from './roadHeading';
+export { drawnHeadingAt, drawnHeadings } from './roadHeading';
+
 export type { Turnaround } from './turnaround';
 export { gpsTurnarounds, mapLine, turnarounds } from './turnaround';
 export { bothWays } from './sceneryTurnaround';

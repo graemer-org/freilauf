@@ -226,6 +226,27 @@ of their own:
 - Call `note(...)` with its box, add it to `e2e/sceneTour.spec.ts`, and `rendering.spec.ts` checks
   it along with the rest.
 
+## The direction of the road
+
+The road is laid out from its heading at each distance (`routeSample.ts`). Where the route runs on
+mapped roads that is the heading of the way, `drawnHeadings` in the route package
+(`roadHeading.ts`); elsewhere it is the track's own, which is smoothed over some 10 m either way.
+
+- Ways that meet at a node are one line. Each of its corners becomes an arc that leaves the mapped
+  line by about 1.5 m, no further than half-way to the next corner and with a radius of 6 m or more
+  where there is room; a Gaussian of 3 m rounds what is left. A hairpin keeps its 180° and its
+  length.
+- The place on the way follows the track (`RoadMatch.knots`), averaged over 50 m. So a way that is
+  longer or shorter than its recording is spread evenly, and a corner lies at its node.
+- From track to way and back it goes over in 25 m. Less than 30 m between two ways is bridged, and
+  less than 30 m of a way is left out.
+- It is worked out once per track, a value every 2.5 m or less; a lookup is one index.
+
+Everything in the scene that asks for a direction gets this one: the strip, the camera, the turns
+below, the lean, guard rails in bends, what is said about the bend ahead, and the arrow on the mini
+map. In tight bends `RoadStrip` adds boundaries so that they are round. The wind keeps using the
+track's heading (`headingAt` of the route package).
+
 ## Turns at junctions
 
 A route's direction is smoothed when it is prepared, so a corner is a bend of some 60 m. With

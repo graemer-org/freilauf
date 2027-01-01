@@ -1,14 +1,17 @@
 /**
  * Reading a `RouteTrack` at any distance: elevation, heading, position and
  * gradient, linearly interpolated between the resampled points
- * (index = distance / stepM). Kept local to the scene on purpose, so the
- * renderer has no dependency on the route engine's helper names.
+ * (index = distance / stepM).
+ *
+ * The heading is the one to draw the road with: where the route runs on
+ * mapped roads, theirs (drawnHeadings in the route package); elsewhere the
+ * track's own.
  *
  * Distances outside the route: on a loop they wrap; otherwise the route is
  * extended straight and level beyond either end (so the road ahead of the
  * finish is drawn, flat, instead of ending in the air).
  */
-import type { RouteTrack } from '@freilauf/routes';
+import { drawnHeadings, type RouteTrack } from '@freilauf/routes';
 
 export interface TrackPoint {
   elevationM: number;
@@ -28,6 +31,8 @@ export function createTrackPoint(): TrackPoint {
  * continuous when the distance wraps from one lap into the next.
  */
 export function lapTurn(track: RouteTrack): number {
+  const drawn = drawnHeadings(track);
+  if (drawn) return drawn.lapTurn;
   const h = track.headingRad;
   if (!track.loop || h.length < 2) return 0;
   const turns = Math.round((h[h.length - 1]! - h[0]!) / (2 * Math.PI));
@@ -56,7 +61,7 @@ export function sampleTrack(track: RouteTrack, distanceM: number, out: TrackPoin
   if (track.loop && total > 0) {
     const lap = Math.floor(d / total);
     d -= lap * total;
-    headingOffset = lap * lapTurn(track);
+    if (lap !== 0) headingOffset = lap * lapTurn(track);
   }
   let extra = 0;
   if (d < 0) {
@@ -72,7 +77,13 @@ export function sampleTrack(track: RouteTrack, distanceM: number, out: TrackPoin
   const j = Math.min(n - 1, i + 1);
   const lerp = (a: number[]): number => a[i]! + (a[j]! - a[i]!) * t;
   out.elevationM = lerp(track.elevationM);
-  out.headingRad = lerp(track.headingRad) + headingOffset;
+  const drawn = drawnHeadings(track);
+  if (drawn) {
+    const { rad, stepM } = drawn;
+    const g = d / stepM;
+    const k = Math.min(rad.length - 2, Math.floor(g));
+    out.headingRad = rad[k]! + (rad[k + 1]! - rad[k]!) * Math.min(1, g - k) + headingOffset;
+  } else out.headingRad = lerp(track.headingRad) + headingOffset;
   out.x = lerp(track.x);
   out.y = lerp(track.y);
   if (extra !== 0) {

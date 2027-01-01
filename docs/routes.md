@@ -264,7 +264,14 @@ small loop) or has the way back at another height. The road view then goes strai
 turn instead of round a bend. Two legs of a hairpin are different places on the road and stay a
 bend. Where no mapped road is near, the rule above for the track alone applies.
 
-Distances, heights and gradients stay those of the track. Limits:
+The **shape of the road** comes from it too: where the track lies on a mapped road, the road view
+bends as that road does, not as the recording wobbles. A straight road is straight, a hairpin is as
+tight as it is, and a turn-off is where the roads meet. Where no mapped road is near, the smoothed
+track is drawn as before; over 25 m the one goes over into the other. How it is worked out is in
+[rendering.md](rendering.md#the-direction-of-the-road).
+
+Distances, heights and gradients stay those of the track, and so do the line on the map and the
+wind. Limits:
 
 - Surroundings loaded by an older version hold no roads. The route's details say so; **Update
   junctions** loads them, the route itself need not be imported again.
@@ -272,6 +279,9 @@ Distances, heights and gradients stay those of the track. Limits:
   ways on the map: there the rule for the track alone decides.
 - Around a turn the road is drawn straight, for the length of the turn and the detour (up to some
   120 m either side).
+- A bend is drawn as it is mapped: a road mapped with too few points has its corners rounded, not
+  its real course. Things beside the road keep their distance from the track, so they may stand a
+  few metres nearer to the road or further from it than they are.
 - It has been tested with made-up roads only, not with real map data.
 
 ### Details along the road

@@ -51,6 +51,8 @@ export interface RoadMatch {
   stretches: readonly RoadStretch[];
   /** The ways ridden, by id. */
   ways: ReadonlyMap<number, RoadWay>;
+  /** Per stretch: where it is along its way (`s`), at increasing route distances (`m`). */
+  knots: readonly { m: readonly number[]; s: readonly number[] }[];
 }
 
 /** Ways further from the track than this are not the ridden one (m). */
@@ -197,14 +199,9 @@ class Ways {
   }
 }
 
-interface Matched extends RoadMatch {
-  /** Per stretch: where it is along its way, at increasing route distances. */
-  knots: readonly { m: number[]; s: number[] }[];
-}
+const NO_MATCH: RoadMatch = { stretches: [], ways: new Map(), knots: [] };
 
-const NO_MATCH: Matched = { stretches: [], ways: new Map(), knots: [] };
-
-function match(track: RouteTrack, list: readonly SceneryWay[]): Matched {
+function match(track: RouteTrack, list: readonly SceneryWay[]): RoadMatch {
   const n = track.count;
   if (n < 2 || list.length === 0) return NO_MATCH;
   const { proj, x, y } = routeXY(track);
@@ -320,7 +317,7 @@ function stretchesOf(
   net: Ways,
   cands: readonly Candidate[][],
   states: Int16Array,
-): Matched {
+): RoadMatch {
   const step = track.stepM;
   const stretches: RoadStretch[] = [];
   const knots: { m: number[]; s: number[] }[] = [];
@@ -418,7 +415,7 @@ export function riddenWays(track: RouteTrack, ways: readonly SceneryWay[]): Scen
   return ways.filter((w) => ridden.has(w.id));
 }
 
-const known = new WeakMap<RouteTrack, { of: readonly SceneryWay[]; match: Matched }>();
+const known = new WeakMap<RouteTrack, { of: readonly SceneryWay[]; match: RoadMatch }>();
 
 /**
  * Tells a track the ways it may run on (those stored with its surroundings; null: none are
