@@ -49,7 +49,7 @@ that data. The app around it stays MIT. See [docs/built-in-routes.md](docs/built
 
 Heights were sampled from the public [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/),
 which ask for these credits (all of them, as published by the tiles' makers; the routes so far use
-only the European, Austrian, global and United States sources):
+only the European, Austrian, Norwegian, global and United States sources):
 
 - ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under
   National Science Foundation awards 1043681, 1559691, and 1542736;

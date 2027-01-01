@@ -1,0 +1,463 @@
+[
+  {
+    "id": "builtin-col-du-galibier",
+    "name": "Col du Galibier from Valloire",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The northern side of the pass: gentle along the Valloirette to Plan Lachat, then hairpins up a bare mountainside.",
+    "waypoints": [
+      [45.16528, 6.42999],
+      [45.06448, 6.40922]
+    ],
+    "closure": "Mapped as closed to everybody in the winter snapshot; the pass is open in summer",
+    "reference": {
+      "distanceKm": 18.1,
+      "ascentM": 1245,
+      "sure": true,
+      "note": "Valloire 1401 m to the pass 2642 m"
+    }
+  },
+  {
+    "id": "builtin-col-de-l-iseran",
+    "name": "Col de l'Iseran from Bourg-Saint-Maurice",
+    "region": "Graian Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The whole upper Isère valley, past the Chevril reservoir and Val d'Isère, to a paved pass at 2764 m.",
+    "waypoints": [
+      [45.61271, 6.77299],
+      [45.59932, 6.87046],
+      [45.41705, 7.03097]
+    ],
+    "reference": {
+      "distanceKm": 48,
+      "sure": true,
+      "note": "Bourg-Saint-Maurice 815 m to the pass 2764 m; net height gain 1955 m, the climbing with the dips on the way is higher"
+    }
+  },
+  {
+    "id": "builtin-cime-de-la-bonette",
+    "name": "Cime de la Bonette from Jausiers",
+    "region": "Maritime Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "From the Ubaye valley past the Col de la Bonette and on to the road that loops around the summit cone at 2802 m.",
+    "waypoints": [
+      [44.41292, 6.72904],
+      [44.41266, 6.75587],
+      [44.40448, 6.76043],
+      [44.32075, 6.80801]
+    ],
+    "reference": {
+      "distanceKm": 24,
+      "ascentM": 1589,
+      "sure": true,
+      "note": "Jausiers 1213 m to the top of the road 2802 m"
+    }
+  },
+  {
+    "id": "builtin-col-d-izoard",
+    "name": "Col d'Izoard from Briançon",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The northern side of the pass, through Cervières and the larch woods above Le Laus.",
+    "waypoints": [
+      [44.894, 6.63765],
+      [44.89045, 6.63885],
+      [44.89298, 6.64022],
+      [44.81989, 6.73502]
+    ],
+    "reference": {
+      "distanceKm": 20,
+      "ascentM": 1141,
+      "sure": false,
+      "note": "Briançon about 1210 m to the pass 2360 m; figures vary with the start in the town"
+    }
+  },
+  {
+    "id": "builtin-col-agnel",
+    "name": "Col Agnel from Ville-Vieille",
+    "region": "Cottian Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "Through Molines-en-Queyras and Fontgillarde to the border with Italy at 2744 m.",
+    "waypoints": [
+      [44.76178, 6.821],
+      [44.68458, 6.9804]
+    ],
+    "reference": {
+      "distanceKm": 20.7,
+      "ascentM": 1370,
+      "sure": true,
+      "note": "Ville-Vieille (Château-Ville-Vieille) 1375 m to the pass 2744 m"
+    }
+  },
+  {
+    "id": "builtin-col-de-la-madeleine",
+    "name": "Col de la Madeleine from La Chambre",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The southern side of the pass, out of the Maurienne valley through Saint-François-Longchamp.",
+    "waypoints": [
+      [45.36065, 6.30138],
+      [45.43455, 6.37555]
+    ],
+    "reference": {
+      "distanceKm": 19.5,
+      "ascentM": 1520,
+      "sure": true,
+      "note": "La Chambre 475 m to the pass 1993 m"
+    }
+  },
+  {
+    "id": "builtin-col-de-la-croix-de-fer",
+    "name": "Col de la Croix de Fer from Saint-Jean-de-Maurienne",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "Up the Arvan valley with two descents on the way, then past Saint-Sorlin-d'Arves to the pass.",
+    "waypoints": [
+      [45.27599, 6.34586],
+      [45.25018, 6.31609],
+      [45.22749, 6.20338]
+    ],
+    "reference": {
+      "distanceKm": 29.5,
+      "sure": true,
+      "note": "Saint-Jean-de-Maurienne 546 m to the pass 2067 m; net height gain 1520 m, the climbing with the two descents is higher"
+    }
+  },
+  {
+    "id": "builtin-col-du-glandon",
+    "name": "Col du Glandon from the Romanche valley",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The long southern side: past two reservoirs and through the Olle valley, with two short descents on the way.",
+    "waypoints": [
+      [45.11419, 6.00561],
+      [45.23955, 6.17562]
+    ],
+    "closure": "Mapped as closed to everybody in the winter snapshot; the pass is open in summer",
+    "reference": {
+      "sure": false,
+      "note": "Rochetaillée 711 m to the pass 1924 m; no published figure known for certain"
+    }
+  },
+  {
+    "id": "builtin-huez-hairpins",
+    "name": "21 hairpins from Le Bourg-d'Oisans to Huez",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "From the floor of the Romanche valley up 21 numbered hairpins, through the village of Huez and into the ski resort above it.",
+    "waypoints": [
+      [45.06157, 6.03738],
+      [45.08217, 6.06227],
+      [45.08308, 6.05759],
+      [45.08357, 6.06264],
+      [45.09158, 6.05582],
+      [45.09275, 6.06165],
+      [45.0954, 6.07058]
+    ],
+    "reference": {
+      "distanceKm": 13.8,
+      "ascentM": 1120,
+      "sure": true,
+      "note": "Le Bourg-d'Oisans 720 m to the upper resort at about 1850 m"
+    }
+  },
+  {
+    "id": "builtin-mont-ventoux-bedoin",
+    "name": "Mont Ventoux from Bédoin",
+    "region": "Provence",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The southern side: vineyards, a steady steep forest, then bare limestone from Chalet Reynard to the summit.",
+    "waypoints": [
+      [44.12435, 5.1848],
+      [44.12005, 5.21002],
+      [44.11782, 5.23471],
+      [44.17399, 5.27949]
+    ],
+    "reference": {
+      "distanceKm": 21.3,
+      "ascentM": 1600,
+      "sure": true,
+      "note": "Bédoin 300 m to the summit 1910 m"
+    }
+  },
+  {
+    "id": "builtin-mont-ventoux-malaucene",
+    "name": "Mont Ventoux from Malaucène",
+    "region": "Provence",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "The northern side, past the Groseau spring and Mont Serein to the summit.",
+    "waypoints": [
+      [44.17395, 5.13318],
+      [44.17399, 5.27949]
+    ],
+    "reference": {
+      "distanceKm": 21.2,
+      "ascentM": 1570,
+      "sure": true,
+      "note": "Malaucène 340 m to the summit 1910 m"
+    }
+  },
+  {
+    "id": "builtin-grand-colombier",
+    "name": "Grand Colombier from Culoz",
+    "region": "Jura",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "From the Rhône up the southern flank of the Jura, with hairpins cut into the rock above Culoz.",
+    "waypoints": [
+      [45.84774, 5.78495],
+      [45.90344, 5.76131]
+    ],
+    "reference": {
+      "distanceKm": 18.3,
+      "ascentM": 1255,
+      "sure": true,
+      "note": "Culoz 240 m to the top of the road 1501 m"
+    }
+  },
+  {
+    "id": "builtin-lacets-de-montvernier",
+    "name": "Lacets de Montvernier",
+    "region": "French Alps",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "A short cliff road in the Maurienne valley with about 17 hairpins stacked one above the other.",
+    "waypoints": [
+      [45.31582, 6.33832],
+      [45.3203, 6.3455]
+    ],
+    "reference": {
+      "distanceKm": 3.4,
+      "ascentM": 280,
+      "sure": false,
+      "note": "Pontamafrey 500 m to Montvernier 780 m"
+    }
+  },
+  {
+    "id": "builtin-furka-pass",
+    "name": "Furka Pass from Realp",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "The eastern side of the pass, out of the Urseren valley in hairpins and then along an open slope.",
+    "waypoints": [
+      [46.59779, 8.50176],
+      [46.57334, 8.41576]
+    ],
+    "reference": {
+      "distanceKm": 12.3,
+      "ascentM": 890,
+      "sure": false,
+      "note": "Realp 1538 m to the pass 2429 m"
+    }
+  },
+  {
+    "id": "builtin-grimsel-pass",
+    "name": "Grimsel Pass from Innertkirchen",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "Up the Haslital between granite slabs and past the Räterichsboden and Grimsel reservoirs to the pass.",
+    "waypoints": [
+      [46.70584, 8.22913],
+      [46.56143, 8.33759]
+    ],
+    "reference": {
+      "distanceKm": 26,
+      "ascentM": 1540,
+      "sure": true,
+      "note": "Innertkirchen 625 m to the pass 2164 m"
+    }
+  },
+  {
+    "id": "builtin-nufenen-pass",
+    "name": "Nufenen Pass from Ulrichen",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "From the Goms valley up the Ägene valley to the highest paved pass road that lies wholly in Switzerland.",
+    "waypoints": [
+      [46.50661, 8.30759],
+      [46.47803, 8.39094]
+    ],
+    "reference": {
+      "distanceKm": 13.4,
+      "ascentM": 1130,
+      "sure": false,
+      "note": "Ulrichen 1346 m to the pass 2478 m; the distance is often given as 13 to 13.5 km, the mapped road is longer"
+    }
+  },
+  {
+    "id": "builtin-gotthard-tremola",
+    "name": "Gotthard Pass by the Tremola from Airolo",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "The old pass road: cobbled hairpins stacked up the Val Tremola to the hospice.",
+    "waypoints": [
+      [46.52901, 8.60921],
+      [46.55546, 8.56697]
+    ],
+    "reference": {
+      "distanceKm": 12.7,
+      "ascentM": 916,
+      "sure": true,
+      "note": "Airolo 1175 m to the hospice 2091 m; the height usually given for the pass, 2106 m, is that of the road just beyond"
+    }
+  },
+  {
+    "id": "builtin-susten-pass",
+    "name": "Susten Pass from Wassen",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "Along the whole Meien valley at an even gradient to the summit tunnel, which marks the end.",
+    "waypoints": [
+      [46.70582, 8.59924],
+      [46.72951, 8.4437]
+    ],
+    "reference": {
+      "distanceKm": 17.9,
+      "ascentM": 1310,
+      "sure": true,
+      "note": "Wassen 916 m to the tunnel 2224 m"
+    }
+  },
+  {
+    "id": "builtin-great-st-bernard",
+    "name": "Great St Bernard Pass from Aosta",
+    "region": "Pennine Alps",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "From the Roman town through Étroubles and Saint-Rhémy, then the old pass road to the hospice on the Swiss border.",
+    "waypoints": [
+      [45.74248, 7.31777],
+      [45.86892, 7.17103]
+    ],
+    "reference": {
+      "distanceKm": 33,
+      "ascentM": 1885,
+      "sure": false,
+      "note": "Aosta 585 m to the pass 2469 m"
+    }
+  },
+  {
+    "id": "builtin-umbrail-pass",
+    "name": "Umbrail Pass from Santa Maria",
+    "region": "Swiss Alps",
+    "country": "Switzerland",
+    "kinds": ["climb"],
+    "description": "From the Val Müstair through larch wood and hairpins to a pass at 2501 m, just below the Stelvio.",
+    "waypoints": [
+      [46.60201, 10.42489],
+      [46.5428, 10.43339]
+    ],
+    "reference": {
+      "distanceKm": 13.4,
+      "ascentM": 1125,
+      "sure": true,
+      "note": "Santa Maria 1375 m to the pass 2501 m"
+    }
+  },
+  {
+    "id": "builtin-maloja-pass",
+    "name": "Maloja Pass from Chiavenna",
+    "region": "Swiss Alps",
+    "country": "Italy, Switzerland",
+    "kinds": ["climb"],
+    "description": "The length of the Bregaglia valley from chestnut woods to the Engadine, with a stack of hairpins at the end.",
+    "waypoints": [
+      [46.31951, 9.3989],
+      [46.40442, 9.69471]
+    ],
+    "reference": {
+      "distanceKm": 32.5,
+      "ascentM": 1480,
+      "sure": false,
+      "note": "Chiavenna 333 m to the pass 1815 m"
+    }
+  },
+  {
+    "id": "builtin-gavia-pass",
+    "name": "Passo Gavia from Ponte di Legno",
+    "region": "Ortler Alps",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "A narrow road through Santa Apollonia and, after a tunnel near the top, to an open saddle.",
+    "waypoints": [
+      [46.26003, 10.50891],
+      [46.34365, 10.48823]
+    ],
+    "reference": {
+      "distanceKm": 17.3,
+      "ascentM": 1363,
+      "sure": true,
+      "note": "Ponte di Legno 1258 m to the pass 2621 m"
+    }
+  },
+  {
+    "id": "builtin-mortirolo-pass",
+    "name": "Passo del Mortirolo from Grosio",
+    "region": "Valtellina",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "A longer and less steep way out of the Adda valley than the road from Mazzo, mostly in forest.",
+    "waypoints": [
+      [46.29824, 10.27483],
+      [46.30107, 10.29037],
+      [46.2871, 10.28037],
+      [46.248, 10.298]
+    ],
+    "reference": {
+      "distanceKm": 14.8,
+      "ascentM": 1200,
+      "sure": false,
+      "note": "Grosio 656 m to the pass 1852 m; the distance is from memory and may be from the turn-off outside the town"
+    }
+  },
+  {
+    "id": "builtin-stelvio-pass-bormio",
+    "name": "Stelvio Pass from Bormio",
+    "region": "Ortler Alps",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "The western side: through the gallery tunnels of the Braulio gorge, a stack of hairpins and a high open valley.",
+    "waypoints": [
+      [46.46855, 10.3718],
+      [46.5287, 10.453]
+    ],
+    "reference": {
+      "distanceKm": 21.5,
+      "ascentM": 1533,
+      "sure": true,
+      "note": "Bormio 1225 m to the pass 2757 m"
+    }
+  },
+  {
+    "id": "builtin-torri-di-fraele",
+    "name": "Torri di Fraele from Bormio",
+    "region": "Valtellina",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "Hairpins up an open mountainside to two medieval towers, which guard the way to the Cancano reservoirs.",
+    "waypoints": [
+      [46.46855, 10.3718],
+      [46.5028, 10.311]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "Bormio 1225 m to the towers at about 1940 m; the last 8.7 km are usually given with about 590 m of climbing"
+    }
+  }
+]

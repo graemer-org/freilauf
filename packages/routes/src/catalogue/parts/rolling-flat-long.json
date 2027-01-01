@@ -1,0 +1,508 @@
+[
+  {
+    "id": "builtin-munich-lake-garda",
+    "name": "Munich to Lake Garda",
+    "region": "Bavaria to Trentino",
+    "country": "Germany, Austria, Italy",
+    "kinds": ["long"],
+    "description": "From the Isar in Munich past the Tegernsee and the Achensee, over the Brenner and down through Bolzano and Trento to the lake at Torbole.",
+    "waypoints": [
+      [48.10099, 11.548],
+      [47.88371, 11.6967],
+      [47.7068, 11.75825],
+      [47.64194, 11.74467],
+      [47.59861, 11.63648],
+      [47.52745, 11.70869],
+      [47.38865, 11.77396],
+      [47.25854, 11.39681],
+      [46.99994, 11.50311],
+      [46.89456, 11.42926],
+      [46.71853, 11.65912],
+      [46.49496, 11.32951],
+      [46.41594, 11.23975],
+      [46.06036, 11.11965],
+      [45.85111, 10.97915],
+      [45.87113, 10.87552]
+    ]
+  },
+  {
+    "id": "builtin-lake-constance-lake-como",
+    "name": "Lake Constance to Lake Como",
+    "region": "Rhine valley and Splügen",
+    "country": "Austria, Switzerland, Italy",
+    "kinds": ["long", "climb"],
+    "description": "Up the Rhine valley from Bregenz to Chur and Thusis, over the Splügen Pass to Chiavenna and along the shore of Lake Como to Mandello.",
+    "waypoints": [
+      [47.49889, 9.73398],
+      [47.23846, 9.59827],
+      [47.13912, 9.52159],
+      [47.01414, 9.52631],
+      [46.85447, 9.53469],
+      [46.697, 9.43954],
+      [46.603, 9.42623],
+      [46.5521, 9.32336],
+      [46.50278, 9.32981],
+      [46.40024, 9.35315],
+      [46.31952, 9.39889],
+      [46.21085, 9.45064],
+      [46.13506, 9.36994],
+      [46.0095, 9.28457],
+      [45.91799, 9.32234]
+    ]
+  },
+  {
+    "id": "builtin-vienna-trieste",
+    "name": "Vienna to Trieste",
+    "region": "Semmering, Styria and Slovenia",
+    "country": "Austria, Slovenia, Italy",
+    "kinds": ["long"],
+    "description": "Over the Semmering to Graz, across Slovenia by Maribor, Celje and Ljubljana, and over the Karst down to the Adriatic.",
+    "waypoints": [
+      [48.14118, 16.30006],
+      [48.00017, 16.22998],
+      [47.80782, 16.24222],
+      [47.67523, 15.94019],
+      [47.65506, 15.87186],
+      [47.63277, 15.82997],
+      [47.60757, 15.67108],
+      [47.41031, 15.26889],
+      [47.26956, 15.32199],
+      [47.0639, 15.43387],
+      [46.84927, 15.53796],
+      [46.77942, 15.53825],
+      [46.71081, 15.63414],
+      [46.55736, 15.64998],
+      [46.3894, 15.57119],
+      [46.24029, 15.26684],
+      [46.18944, 14.88911],
+      [46.05377, 14.51061],
+      [45.96479, 14.29735],
+      [45.77525, 14.21369],
+      [45.70775, 13.87024],
+      [45.68603, 13.7838],
+      [45.65559, 13.77108]
+    ]
+  },
+  {
+    "id": "builtin-geneva-nice",
+    "name": "Geneva to Nice over the high passes",
+    "region": "Western Alps",
+    "country": "France",
+    "kinds": ["long", "climb"],
+    "description": "Aravis, Saisies, Roselend, Iseran, Galibier, Izoard, Vars and Bonette: eight high passes one after the other, from the lake to the sea.",
+    "waypoints": [
+      [46.18766, 6.18186],
+      [46.07998, 6.41045],
+      [45.92306, 6.41027],
+      [45.87225, 6.46493],
+      [45.81818, 6.51466],
+      [45.75804, 6.53356],
+      [45.71916, 6.57336],
+      [45.69145, 6.68773],
+      [45.62036, 6.77094],
+      [45.44805, 6.98],
+      [45.41912, 7.02984],
+      [45.28533, 6.8801],
+      [45.20036, 6.67016],
+      [45.21553, 6.47513],
+      [45.20098, 6.44394],
+      [45.06394, 6.40815],
+      [45.03562, 6.40497],
+      [44.89944, 6.63337],
+      [44.81955, 6.73216],
+      [44.66011, 6.6534],
+      [44.53896, 6.7027],
+      [44.41465, 6.72839],
+      [44.32539, 6.80625],
+      [44.25746, 6.9257],
+      [44.08318, 7.10543],
+      [43.8608, 7.19891],
+      [43.67072, 7.22176],
+      [43.69346, 7.25505]
+    ],
+    "closure": "The Galibier is mapped as closed to everybody in the winter snapshot; the high passes open about June to October"
+  },
+  {
+    "id": "builtin-calvi-porto",
+    "name": "Corsica west coast, Calvi to Porto",
+    "region": "Corsica",
+    "country": "France",
+    "kinds": ["rolling", "long"],
+    "description": "The old coast road above red cliffs and empty bays, over the Col de Palmarella to the gulf of Porto.",
+    "waypoints": [
+      [42.5598, 8.75659],
+      [42.50078, 8.68115],
+      [42.40902, 8.68829],
+      [42.26697, 8.69939]
+    ]
+  },
+  {
+    "id": "builtin-corniche-esterel",
+    "name": "Corniche de l’Estérel",
+    "region": "Côte d’Azur",
+    "country": "France",
+    "kinds": ["rolling"],
+    "description": "Along the red rocks of the Estérel, from Saint-Raphaël by Agay and Le Trayas to La Napoule.",
+    "waypoints": [
+      [43.42169, 6.76765],
+      [43.43138, 6.8571],
+      [43.47405, 6.92415],
+      [43.50773, 6.9405],
+      [43.52438, 6.94177]
+    ]
+  },
+  {
+    "id": "builtin-chapmans-peak",
+    "name": "Chapman’s Peak and the Cape coast",
+    "region": "Cape Peninsula",
+    "country": "South Africa",
+    "kinds": ["rolling"],
+    "description": "From Hout Bay along the cliffs of Chapman’s Peak to Noordhoek, then by Kommetjie and Scarborough round to Simon’s Town.",
+    "waypoints": [
+      [-34.04396, 18.3595],
+      [-34.08912, 18.35394],
+      [-34.10519, 18.38113],
+      [-34.14573, 18.34594],
+      [-34.19806, 18.37563],
+      [-34.25574, 18.45006],
+      [-34.19379, 18.4377]
+    ]
+  },
+  {
+    "id": "builtin-big-sur",
+    "name": "Big Sur coast road",
+    "region": "California",
+    "country": "United States",
+    "kinds": ["rolling", "long"],
+    "description": "Highway 1 between the Santa Lucia Mountains and the Pacific, from Carmel over the Bixby Bridge to Ragged Point.",
+    "waypoints": [
+      [36.53724, -121.91163],
+      [36.26982, -121.80766],
+      [36.01855, -121.53675],
+      [35.77981, -121.3294]
+    ],
+    "reference": {
+      "distanceKm": 120,
+      "sure": false,
+      "note": "Carmel to Ragged Point, about 75 miles by the highway signs"
+    }
+  },
+  {
+    "id": "builtin-ring-of-kerry",
+    "name": "Ring of Kerry",
+    "region": "County Kerry",
+    "country": "Ireland",
+    "kinds": ["rolling", "long"],
+    "description": "The full circle round the Iveragh peninsula from Killarney, by Cahersiveen, Waterville and Sneem and back over Moll’s Gap.",
+    "waypoints": [
+      [52.05882, -9.51193],
+      [52.10148, -9.77007],
+      [52.05637, -9.93956],
+      [51.94849, -10.22563],
+      [51.828, -10.17204],
+      [51.7678, -10.09935],
+      [51.83823, -9.89973],
+      [51.8804, -9.61291],
+      [51.89976, -9.5989],
+      [51.93662, -9.65272],
+      [51.98044, -9.57437]
+    ],
+    "reference": {
+      "distanceKm": 175,
+      "sure": false,
+      "note": "Usually given as 170 to 180 km, depending on the way out of Killarney"
+    },
+    "loop": true
+  },
+  {
+    "id": "builtin-scotland-north-coast",
+    "name": "Scotland’s north coast, Durness to Bettyhill",
+    "region": "Sutherland",
+    "country": "United Kingdom",
+    "kinds": ["rolling", "long"],
+    "description": "Single-track road round Loch Eriboll and over the moor to the Kyle of Tongue and on to Bettyhill.",
+    "waypoints": [
+      [58.56597, -4.7463],
+      [58.45754, -4.71244],
+      [58.47813, -4.41888],
+      [58.52489, -4.22339]
+    ]
+  },
+  {
+    "id": "builtin-atlantic-road",
+    "name": "Atlantic Ocean Road",
+    "region": "Nordmøre",
+    "country": "Norway",
+    "kinds": ["rolling"],
+    "description": "From the fishing village of Bud along an open coast and across the eight bridges of the Atlantic Road to Averøy.",
+    "waypoints": [
+      [62.90658, 6.91649],
+      [63.01501, 7.39812],
+      [63.07355, 7.61883]
+    ]
+  },
+  {
+    "id": "builtin-chianti-loop",
+    "name": "Chianti loop from Greve",
+    "region": "Tuscany",
+    "country": "Italy",
+    "kinds": ["rolling", "long"],
+    "description": "Vineyard hills from Greve by Panzano, Castellina and Radda and back over the Badiaccia.",
+    "waypoints": [
+      [43.57984, 11.31696],
+      [43.54583, 11.31327],
+      [43.47664, 11.29704],
+      [43.48632, 11.37352],
+      [43.54026, 11.4084],
+      [43.57901, 11.38779]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-vosges-crest-road",
+    "name": "Vosges crest road",
+    "region": "Alsace",
+    "country": "France",
+    "kinds": ["rolling", "long"],
+    "description": "Along the ridge of the Vosges from the Col du Bonhomme by the Schlucht and the Grand Ballon down to Cernay.",
+    "waypoints": [
+      [48.16466, 7.07916],
+      [48.06333, 7.02157],
+      [47.92312, 7.03191],
+      [47.90581, 7.10029],
+      [47.81532, 7.1782]
+    ]
+  },
+  {
+    "id": "builtin-black-forest-high-road",
+    "name": "Black Forest High Road",
+    "region": "Black Forest",
+    "country": "Germany",
+    "kinds": ["rolling", "climb", "long"],
+    "description": "Up from Baden-Baden to the ridge and along it past the Mummelsee and the Ruhestein to Freudenstadt.",
+    "waypoints": [
+      [48.74799, 8.25491],
+      [48.6704, 8.23229],
+      [48.59741, 8.20475],
+      [48.5632, 8.2224],
+      [48.47747, 8.28821],
+      [48.45969, 8.40896]
+    ],
+    "reference": {
+      "distanceKm": 60,
+      "sure": false,
+      "note": "Baden-Baden to Freudenstadt, usually given as about 60 km"
+    }
+  },
+  {
+    "id": "builtin-rur-lake-loop",
+    "name": "Rur lake loop",
+    "region": "Eifel",
+    "country": "Germany",
+    "kinds": ["rolling"],
+    "description": "Round the Rur reservoir in the Eifel, from Heimbach by Schmidt, Rurberg, Einruhr and Gemünd.",
+    "waypoints": [
+      [50.63357, 6.47601],
+      [50.6558, 6.41016],
+      [50.60928, 6.37576],
+      [50.58122, 6.37914],
+      [50.57367, 6.50094]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-lake-constance-loop",
+    "name": "Round the upper Lake Constance",
+    "region": "Lake Constance",
+    "country": "Germany, Switzerland, Austria",
+    "kinds": ["flat", "long"],
+    "description": "Round the upper lake through three countries, from Konstanz by Romanshorn, Bregenz, Lindau and Überlingen.",
+    "waypoints": [
+      [47.64729, 9.18381],
+      [47.56571, 9.37501],
+      [47.47733, 9.4897],
+      [47.48403, 9.5566],
+      [47.46642, 9.60114],
+      [47.48947, 9.69026],
+      [47.50229, 9.74097],
+      [47.55277, 9.69988],
+      [47.59805, 9.5463],
+      [47.65224, 9.47004],
+      [47.69463, 9.26952],
+      [47.75368, 9.19103],
+      [47.81681, 9.05976],
+      [47.73993, 8.97441],
+      [47.71709, 9.06409]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-neusiedler-see",
+    "name": "Round Lake Neusiedl",
+    "region": "Burgenland and Western Hungary",
+    "country": "Austria, Hungary",
+    "kinds": ["flat", "long"],
+    "description": "Round the steppe lake through reeds and vineyards, by Podersdorf, Fertőd and Rust, without a ferry.",
+    "waypoints": [
+      [47.94995, 16.83997],
+      [47.8555, 16.83898],
+      [47.76238, 16.80016],
+      [47.70083, 16.90616],
+      [47.6211, 16.86913],
+      [47.62124, 16.78917],
+      [47.65601, 16.66569],
+      [47.72023, 16.6503],
+      [47.7548, 16.66821],
+      [47.82231, 16.66332],
+      [47.91142, 16.69584]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-moselle-trier-cochem",
+    "name": "Moselle from Trier to Cochem",
+    "region": "Moselle valley",
+    "country": "Germany",
+    "kinds": ["flat", "long"],
+    "description": "Down the winding Moselle between steep vineyards, by Bernkastel, Traben-Trarbach and Zell.",
+    "waypoints": [
+      [49.76107, 6.64077],
+      [49.82178, 6.75305],
+      [49.79576, 6.82708],
+      [49.84341, 6.85395],
+      [49.8227, 6.90003],
+      [49.84235, 6.89557],
+      [49.87985, 6.92488],
+      [49.88632, 6.95306],
+      [49.91396, 7.01409],
+      [49.9151, 7.07477],
+      [49.94056, 7.05393],
+      [49.95475, 7.00979],
+      [49.97264, 7.08442],
+      [49.94958, 7.11609],
+      [49.98017, 7.12525],
+      [50.02184, 7.15126],
+      [50.0276, 7.17599],
+      [50.09521, 7.15551],
+      [50.11236, 7.23935],
+      [50.14514, 7.16721]
+    ],
+    "reference": {
+      "distanceKm": 140,
+      "sure": false,
+      "note": "About 141 km by the river"
+    },
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-rhine-bingen-koblenz",
+    "name": "Rhine gorge from Bingen to Koblenz",
+    "region": "Upper Middle Rhine",
+    "country": "Germany",
+    "kinds": ["flat", "long"],
+    "description": "Along the left bank of the Rhine gorge below its castles, past Bacharach, Sankt Goar and Boppard.",
+    "waypoints": [
+      [49.9686, 7.88975],
+      [50.05801, 7.76828],
+      [50.15202, 7.71307],
+      [50.23097, 7.58983],
+      [50.35047, 7.59696]
+    ],
+    "reference": {
+      "distanceKm": 63,
+      "sure": false,
+      "note": "About 63 km by the river"
+    },
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-loire-blois-tours",
+    "name": "Loire from Blois to Tours",
+    "region": "Loire valley",
+    "country": "France",
+    "kinds": ["flat", "long"],
+    "description": "Along the Loire past the castles of Chaumont and Amboise to Tours.",
+    "waypoints": [
+      [47.58067, 1.33387],
+      [47.48392, 1.19184],
+      [47.46917, 1.14324],
+      [47.41358, 0.9844],
+      [47.39065, 0.82991],
+      [47.39428, 0.70419]
+    ],
+    "reference": {
+      "distanceKm": 63,
+      "sure": false,
+      "note": "About 60 to 65 km by the road along the river"
+    },
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-lake-geneva-north-shore",
+    "name": "Lake Geneva north shore",
+    "region": "Lake Geneva",
+    "country": "Switzerland",
+    "kinds": ["flat", "long"],
+    "description": "From Geneva along the lake by Nyon and Lausanne and below the vineyard terraces of Lavaux to Montreux.",
+    "waypoints": [
+      [46.21729, 6.15065],
+      [46.37997, 6.24055],
+      [46.45683, 6.33721],
+      [46.50965, 6.50106],
+      [46.507, 6.62705],
+      [46.46034, 6.8424],
+      [46.43505, 6.90983]
+    ],
+    "reference": {
+      "distanceKm": 92,
+      "sure": false,
+      "note": "About 90 to 95 km by the lake road"
+    },
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-ijsselmeer-dyke",
+    "name": "IJsselmeer dyke from Hoorn to Lelystad",
+    "region": "North Holland and Flevoland",
+    "country": "Netherlands",
+    "kinds": ["flat"],
+    "description": "Old Zuiderzee shore from Hoorn to Enkhuizen, then a dyke straight across the water to Lelystad.",
+    "waypoints": [
+      [52.6415, 5.07063],
+      [52.61534, 5.43412],
+      [52.51976, 5.4487]
+    ]
+  },
+  {
+    "id": "builtin-po-delta-loop",
+    "name": "Po delta loop from Comacchio",
+    "region": "Po delta",
+    "country": "Italy",
+    "kinds": ["flat", "long"],
+    "description": "Through lagoons and reclaimed land from Comacchio along the sea and by Mesola and Codigoro back.",
+    "waypoints": [
+      [44.69473, 12.19003],
+      [44.70016, 12.23037],
+      [44.78752, 12.25448],
+      [44.90182, 12.22823],
+      [44.831, 12.10899]
+    ],
+    "loop": true
+  }
+]
