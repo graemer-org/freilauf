@@ -394,7 +394,13 @@ The companion page's "Riding now" map draws a land outline derived from **Natura
 
 Surroundings along a route, when you load them, are map data © OpenStreetMap contributors,
 available under the [ODbL](https://www.openstreetmap.org/copyright); the scene shows this
-attribution whenever it draws them. The repository itself contains no OpenStreetMap data.
+attribution whenever it draws them.
+
+The built-in real-road routes are derived from OpenStreetMap data (roads © OpenStreetMap
+contributors, via Overture Maps Foundation) and open elevation data. That route data is not MIT:
+it stays under the ODbL with attribution and share-alike; see
+[docs/built-in-routes.md](docs/built-in-routes.md) and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The weather of a day, when you load it, is **Weather data by Open-Meteo.com**, licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the route details and Settings show

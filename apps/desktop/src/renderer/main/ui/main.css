@@ -5166,6 +5166,28 @@ div.server-note {
   font-size: var(--text-xs);
 }
 
+.rt-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s-3);
+}
+
+.rt-sort {
+  display: inline-flex;
+  gap: var(--s-2);
+  align-items: center;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.rt-credit {
+  max-width: none;
+  margin-top: var(--s-3);
+}
+
 .rt-start-row {
   display: flex;
   flex-wrap: wrap;

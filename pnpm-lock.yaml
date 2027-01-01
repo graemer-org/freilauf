@@ -180,7 +180,11 @@ importers:
         specifier: ^8.23.0
         version: 8.23.0
 
-  packages/routes: {}
+  packages/routes:
+    devDependencies:
+      hyparquet:
+        specifier: 1.35.4
+        version: 1.35.4
 
   packages/session:
     dependencies:
@@ -1219,6 +1223,9 @@ packages:
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
     engines: {node: '>= 14'}
+
+  hyparquet@1.35.4:
+    resolution: {integrity: sha512-Nz0S5m7oNLEczDMt53JHbKbyCNdwqo5szGbHgRSvTfN1XSlyDQyFxTbxxuxx1iyrJTqJqP6dfuhmKxUQdWiAdg==}
 
   inflight@1.0.6:
     resolution: {integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==}
@@ -3090,6 +3097,8 @@ snapshots:
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
+
+  hyparquet@1.35.4: {}
 
   inflight@1.0.6:
     dependencies:

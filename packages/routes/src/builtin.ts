@@ -1,6 +1,6 @@
 /**
- * Built-in routes: original, synthetic and deterministic (generated here, not copied from any
- * real track). They are placed in the open Pacific so a recorded ride's map shows plain water
+ * Made-up built-in routes (the real roads are in ./catalogue): original, synthetic and deterministic (generated here, not copied
+ * from any real track). They are placed in the open Pacific so a recorded ride's map shows plain water
  * rather than pretending to be somewhere real.
  */
 import { buildRoute } from './build';

@@ -96,7 +96,7 @@ A file is refused, with the reason, when it
 
 A file that follows only part of the route is used for that part ("Follows 6.2 of 12.0 km of
 the route"). Freilauf's own `.fit` exports carry no route id, so they are matched by position
-too (the built-in routes lie in the open ocean, so they match only each other). The imported
+too (the made-up built-in routes lie in the open ocean, so they match only each other). The imported
 ghost is kept in memory for this session only; it is never stored.
 
 ## What the ghost never changes

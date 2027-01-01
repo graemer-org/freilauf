@@ -4,3 +4,6 @@ out
 pnpm-lock.yaml
 # Generated test fixture (packages/routes/test/scenery.test.ts checks it byte for byte)
 packages/routes/fixtures/osm
+# Generated route data (packages/routes/scripts/generate.ts)
+packages/routes/src/catalogue/data
+packages/routes/src/catalogue/index.json
