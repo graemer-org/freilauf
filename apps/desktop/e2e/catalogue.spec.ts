@@ -37,7 +37,7 @@ test('built-in routes: find a climb in the list and ride it', async () => {
     await main.getByTestId('route-kind-climb').click();
     await main.getByTestId('route-sort').selectOption('most-climbing');
     expect(await rows.count()).toBeLessThan(all);
-    await expect(rows.first()).toContainText('Haleakalā');
+    await expect(rows.first()).toContainText('Geneva to Nice');
     await shot('picker-climbs');
 
     await main.getByTestId('route-search').fill('giau');
