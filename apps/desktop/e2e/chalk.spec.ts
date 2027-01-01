@@ -267,7 +267,7 @@ test('chalk: one app writes on a route, another app of the circle gets it', asyn
 
     // Anna: Routes → Steady climb → details → click the profile → Write on the road here.
     await anna.getByTestId('ride-kind-route').click();
-    const row = anna.getByTestId('route-row').filter({ hasText: 'Steady climb' });
+    const row = anna.locator('[data-route-id="builtin-steady-climb"]');
     await row.getByTestId('route-details-toggle').click();
     const pick = row.getByTestId('route-details-profile-pick');
     const box = (await pick.boundingBox())!;
@@ -285,7 +285,7 @@ test('chalk: one app writes on a route, another app of the circle gets it', asyn
 
     // Ben's app gets it over the meeting point.
     await ben.getByTestId('ride-kind-route').click();
-    const benRow = ben.getByTestId('route-row').filter({ hasText: 'Steady climb' });
+    const benRow = ben.locator('[data-route-id="builtin-steady-climb"]');
     await benRow.getByTestId('route-details-toggle').click();
     await expect(benRow.getByTestId('chalk-row')).toHaveCount(1, { timeout: 40_000 });
     await expect(benRow.getByTestId('chalk-row')).toContainText('Anna · km');
