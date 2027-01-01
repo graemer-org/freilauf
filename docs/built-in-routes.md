@@ -48,7 +48,7 @@ the repository. It is derived from OpenStreetMap and stays under the
 
 Heights are sampled from the public Terrain Tiles; for the routes so far that is EU-DEM (produced
 using Copernicus data and information funded by the European Union), Digitales Geländemodell (DGM)
-Österreich, 3DEP / SRTM / GMTED2010 (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National
+Österreich, Kartverket (Norway), 3DEP / SRTM / GMTED2010 (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National
 Oceanic and Atmospheric Administration). The full list of credits is in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
@@ -94,6 +94,7 @@ field that matters:
 - `rank`: optional number; lower comes first in the list. Routes without one follow, ordered by the
   name of the part file and then as written in it.
 - `closure`: why a road that is mapped as closed to everybody is used all the same (see below).
+- `steep`: what is known of a real road steeper than 14 % over a kilometre; raises that limit to 18 %.
 - `marginKm`: widens the area read around a leg (default 3 km + 15 % of its length).
 
 **Waypoints.** Put them on the road itself, on a plain stretch: not in a square, a car park, a side

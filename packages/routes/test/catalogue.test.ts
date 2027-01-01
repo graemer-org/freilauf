@@ -87,7 +87,8 @@ describe('the built-in route catalogue', () => {
 
     // Gradients a road has: no spikes, and no steps.
     expect(steepest(track.elevationM, track.stepM, 10)).toBeLessThan(20);
-    expect(steepest(track.elevationM, track.stepM, 1000)).toBeLessThan(14);
+    const steep = sources.find((s) => s.id === id)!.steep !== undefined;
+    expect(steepest(track.elevationM, track.stepM, 1000)).toBeLessThan(steep ? 18 : 14);
 
     // Climbs keep climbing: no dead-level stretch (a tunnel or a gap in the heights).
     if (item.kinds.includes('climb')) {
