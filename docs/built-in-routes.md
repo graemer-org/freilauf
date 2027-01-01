@@ -4,24 +4,120 @@ Freilauf comes with routes on real roads, built from open data. They are in the 
 (start screen → **Route**), each with its region, kind, length and climbing. Filter them by kind —
 **Climb**, **Rolling**, **Flat**, **Long** (about 50 km and more); a route can be several — sort by
 distance or climbing, or search by name or region. They ride like an imported GPX file: the gradient
-follows the road, you can start anywhere on it, share it with a group and export it as GPX. The
+follows the road, you can start anywhere on it, share it with a group (up to about 250 km, see [routes.md](routes.md#sharing-in-a-group-ride)) and export it as GPX. The
 surroundings (houses, junctions, lights) can be loaded from the route's details as for an imported
 route. Historical weather cannot, as nobody rode these on a day.
 
-| Route                          | Where               | Distance | Climbing | Published figures                      |
-| ------------------------------ | ------------------- | -------- | -------- | -------------------------------------- |
-| Stelvio Pass from Prato        | Ortler Alps, Italy  | 25.0 km  | 1851 m   | 24.3 km, 1808 m                        |
-| Col du Tourmalet from Luz      | Pyrenees, France    | 18.8 km  | 1391 m   | 19 km, 1404 m                          |
-| Haleakalā from the sea         | Maui, United States | 56.7 km  | 3043 m   | 56–58 km, about 3050 m                 |
-| Kesselberg from Kochel         | Bavarian Prealps    | 8.8 km   | 275 m    | none; lake 600 m, pass 858 m           |
-| Passo Giau from Selva          | Dolomites, Italy    | 10.3 km  | 899 m    | 10.1 km, 922 m                         |
-| Around the Sella               | Dolomites, Italy    | 51.1 km  | 1620 m   | 52–55 km, 1650–1780 m                  |
-| Amalfi Coast                   | Campania, Italy     | 48.5 km  | 671 m    | 50.4 km (state road); climbing unknown |
-| Wachau along the Danube        | Lower Austria       | 34.8 km  | 58 m     | about 36 km (length of the valley)     |
-| Valepp loop from the Tegernsee | Bavarian Prealps    | 48.9 km  | 688 m    | none known                             |
+There are 86 of them. The reference figures are the commonly quoted ones, entered by hand from memory and
+**not checked against a published source**; “about” marks the less certain ones. They are a check on
+the result, never an input to it. Four more routes in the list (Flat loop, Rolling loop, Punchy circuit,
+Alpine climb) are made up.
 
-The published figures are the commonly quoted ones, entered by hand; they are a check on the
-result, never an input to it.
+### Climbs (56)
+
+| Route                                               | Where                          | Kind  | Distance | Climbing | Reference             |
+| --------------------------------------------------- | ------------------------------ | ----- | -------- | -------- | --------------------- |
+| Grossglockner High Alpine Road from Fusch           | Hohe Tauern, Austria           | Climb | 21.5 km  | 1757 m   | about 22 km, 1758 m   |
+| Kitzbüheler Horn from Kitzbühel                     | Kitzbühel Alps, Austria        | Climb | 11.7 km  | 1202 m   | about 1196 m          |
+| Silvretta High Alpine Road from Partenen            | Montafon, Austria              | Climb | 14.5 km  | 996 m    | about 15 km, 981 m    |
+| Achensee over the Kanzelkehre from Wiesing          | Tyrol, Austria                 | Climb | 9.2 km   | 419 m    | none known            |
+| Kaunertal Glacier Road from Feichten                | Ötztal Alps, Austria           | Climb | 26.4 km  | 1467 m   | about 26 km, 1460 m   |
+| Timmelsjoch from Sölden                             | Ötztal Alps, Austria           | Climb | 23.1 km  | 1271 m   | about 22.8 km         |
+| Col Agnel from Ville-Vieille                        | Cottian Alps, France           | Climb | 20.3 km  | 1364 m   | 20.7 km, 1370 m       |
+| 21 hairpins from Le Bourg-d'Oisans to Huez          | French Alps, France            | Climb | 14.1 km  | 1144 m   | 13.8 km, 1120 m       |
+| Col d'Izoard from Briançon                          | French Alps, France            | Climb | 19.0 km  | 1144 m   | about 20 km, 1141 m   |
+| Col de la Croix de Fer from Saint-Jean-de-Maurienne | French Alps, France            | Climb | 28.2 km  | 1602 m   | 29.5 km               |
+| Col de la Madeleine from La Chambre                 | French Alps, France            | Climb | 18.9 km  | 1509 m   | 19.5 km, 1520 m       |
+| Col du Galibier from Valloire                       | French Alps, France            | Climb | 18.0 km  | 1228 m   | 18.1 km, 1245 m       |
+| Col du Glandon from the Romanche valley             | French Alps, France            | Climb | 28.5 km  | 1348 m   | none known            |
+| Lacets de Montvernier                               | French Alps, France            | Climb | 3.3 km   | 274 m    | about 3.4 km, 280 m   |
+| Col de l'Iseran from Bourg-Saint-Maurice            | Graian Alps, France            | Climb | 47.9 km  | 2014 m   | 48 km                 |
+| Grand Colombier from Culoz                          | Jura, France                   | Climb | 17.6 km  | 1259 m   | 18.3 km, 1255 m       |
+| Cime de la Bonette from Jausiers                    | Maritime Alps, France          | Climb | 24.0 km  | 1592 m   | 24 km, 1589 m         |
+| Mont Ventoux from Bédoin                            | Provence, France               | Climb | 21.0 km  | 1586 m   | 21.3 km, 1600 m       |
+| Mont Ventoux from Malaucène                         | Provence, France               | Climb | 21.0 km  | 1569 m   | 21.2 km, 1570 m       |
+| Col de Peyresourde from Bagnères-de-Luchon          | Pyrenees, France               | Climb | 14.1 km  | 946 m    | 939 m                 |
+| Col du Tourmalet from Luz                           | Pyrenees, France               | Climb | 18.8 km  | 1391 m   | 19 km, 1404 m         |
+| Col d’Aspin from Arreau                             | Pyrenees, France               | Climb | 12.3 km  | 779 m    | 12 km, 779 m          |
+| Col d’Aubisque from Laruns                          | Pyrenees, France               | Climb | 17.1 km  | 1194 m   | 16.6 km, 1190 m       |
+| Hautacam from Argelès-Gazost                        | Pyrenees, France               | Climb | 16.5 km  | 1148 m   | none known            |
+| Luz Ardiden from Luz-Saint-Sauveur                  | Pyrenees, France               | Climb | 14.4 km  | 1031 m   | about 14.7 km, 1008 m |
+| Kesselberg from Kochel                              | Bavarian Prealps, Germany      | Climb | 8.8 km   | 277 m    | about 260 m           |
+| Spitzingsattel from Schliersee                      | Bavarian Prealps, Germany      | Climb | 9.4 km   | 382 m    | none known            |
+| Sudelfeld from Oberaudorf                           | Bavarian Prealps, Germany      | Climb | 16.5 km  | 657 m    | none known            |
+| Rossfeld Panorama Road from Unterau                 | Berchtesgaden Alps, Germany    | Climb | 11.9 km  | 1030 m   | none known            |
+| Monte Zoncolan from Ovaro                           | Carnic Alps, Italy             | Climb | 9.8 km   | 1212 m   | 10.1 km, 1210 m       |
+| Passo Fedaia from Caprile                           | Dolomites, Italy               | Climb | 13.6 km  | 1057 m   | about 14 km, 1057 m   |
+| Passo Giau from Selva di Cadore                     | Dolomites, Italy               | Climb | 10.3 km  | 899 m    | 10.1 km, 922 m        |
+| Passo Pordoi from Arabba                            | Dolomites, Italy               | Climb | 9.1 km   | 649 m    | 9.3 km, 638 m         |
+| Tre Cime di Lavaredo from Misurina                  | Dolomites, Italy               | Climb | 7.6 km   | 608 m    | about 7 km, 600 m     |
+| Passo Gavia from Ponte di Legno                     | Ortler Alps, Italy             | Climb | 17.1 km  | 1355 m   | 17.3 km, 1363 m       |
+| Stelvio Pass from Bormio                            | Ortler Alps, Italy             | Climb | 20.8 km  | 1551 m   | 21.5 km, 1533 m       |
+| Stelvio Pass from Prato                             | Ortler Alps, Italy             | Climb | 25.0 km  | 1850 m   | 24.3 km, 1808 m       |
+| Great St Bernard Pass from Aosta                    | Pennine Alps, Italy            | Climb | 32.2 km  | 1881 m   | about 33 km, 1885 m   |
+| Etna from Catania                                   | Sicily, Italy                  | Climb | 35.3 km  | 1894 m   | about 1900 m          |
+| Passo del Mortirolo from Grosio                     | Valtellina, Italy              | Climb | 15.7 km  | 1195 m   | about 14.8 km, 1200 m |
+| Torri di Fraele from Bormio                         | Valtellina, Italy              | Climb | 12.4 km  | 742 m    | none known            |
+| Maloja Pass from Chiavenna                          | Swiss Alps, Italy, Switzerland | Climb | 32.6 km  | 1494 m   | about 32.5 km, 1480 m |
+| Trollstigen from Åndalsnes                          | Møre og Romsdal, Norway        | Climb | 21.3 km  | 903 m    | none known            |
+| Pico Veleta from Granada                            | Andalusia, Spain               | Climb | 43.4 km  | 2639 m   | none known            |
+| Alto de l’Angliru from La Vega                      | Asturias, Spain                | Climb | 13.8 km  | 1269 m   | 1266 m                |
+| Sa Calobra to the Coll dels Reis                    | Mallorca, Spain                | Climb | 10.3 km  | 641 m    | about 9.5 km, 670 m   |
+| Lagos de Covadonga from Covadonga                   | Picos de Europa, Spain         | Climb | 12.0 km  | 863 m    | about 12.6 km         |
+| Teide from Puerto de la Cruz                        | Tenerife, Spain                | Climb | 40.1 km  | 2288 m   | none known            |
+| Furka Pass from Realp                               | Swiss Alps, Switzerland        | Climb | 12.0 km  | 897 m    | about 12.3 km, 890 m  |
+| Gotthard Pass by the Tremola from Airolo            | Swiss Alps, Switzerland        | Climb | 12.8 km  | 912 m    | 12.7 km, 916 m        |
+| Grimsel Pass from Innertkirchen                     | Swiss Alps, Switzerland        | Climb | 26.5 km  | 1535 m   | 26 km, 1540 m         |
+| Nufenen Pass from Ulrichen                          | Swiss Alps, Switzerland        | Climb | 14.1 km  | 1143 m   | about 13.4 km, 1130 m |
+| Susten Pass from Wassen                             | Swiss Alps, Switzerland        | Climb | 18.1 km  | 1306 m   | 17.9 km, 1310 m       |
+| Umbrail Pass from Santa Maria                       | Swiss Alps, Switzerland        | Climb | 13.1 km  | 1124 m   | 13.4 km, 1125 m       |
+| Mount Blue Sky from Idaho Springs                   | Colorado, United States        | Climb | 44.9 km  | 2036 m   | 45 km, 2012 m         |
+| Pikes Peak Highway from Cascade                     | Colorado, United States        | Climb | 31.0 km  | 2082 m   | 30.6 km, 2052 m       |
+
+### Long routes (6)
+
+| Route                               | Where                                                    | Kind        | Distance | Climbing | Reference       |
+| ----------------------------------- | -------------------------------------------------------- | ----------- | -------- | -------- | --------------- |
+| Vienna to Trieste                   | Semmering, Styria and Slovenia, Austria, Slovenia, Italy | Long        | 493.9 km | 2933 m   | none known      |
+| Lake Constance to Lake Como         | Rhine valley and Splügen, Austria, Switzerland, Italy    | Long, Climb | 233.5 km | 2545 m   | none known      |
+| Geneva to Nice over the high passes | Western Alps, France                                     | Long, Climb | 560.0 km | 11586 m  | none known      |
+| Munich to Lake Garda                | Bavaria to Trentino, Germany, Austria, Italy             | Long        | 364.6 km | 2754 m   | none known      |
+| Mauna Kea from Hilo                 | Hawaii, United States                                    | Climb, Long | 54.7 km  | 2801 m   | 54.7 km, 2804 m |
+| Haleakalā from the sea              | Maui, Hawaii, United States                              | Climb, Long | 56.7 km  | 3043 m   | 57.5 km, 3050 m |
+
+### Rolling roads (15)
+
+| Route                                        | Where                        | Kind                 | Distance | Climbing | Reference     |
+| -------------------------------------------- | ---------------------------- | -------------------- | -------- | -------- | ------------- |
+| Vosges crest road                            | Alsace, France               | Rolling, Long        | 69.7 km  | 824 m    | none known    |
+| Corsica west coast, Calvi to Porto           | Corsica, France              | Rolling, Long        | 81.1 km  | 929 m    | none known    |
+| Corniche de l’Estérel                        | Côte d’Azur, France          | Rolling              | 30.9 km  | 210 m    | none known    |
+| Valepp loop from the Tegernsee               | Bavarian Prealps, Germany    | Rolling, Long        | 48.9 km  | 691 m    | none known    |
+| Black Forest High Road                       | Black Forest, Germany        | Rolling, Climb, Long | 56.2 km  | 1183 m   | about 60 km   |
+| Rur lake loop                                | Eifel, Germany               | Rolling              | 53.0 km  | 865 m    | none known    |
+| Ring of Kerry                                | County Kerry, Ireland        | Rolling, Long        | 167.7 km | 1342 m   | about 175 km  |
+| Amalfi Coast                                 | Campania, Italy              | Rolling, Long        | 48.5 km  | 672 m    | 50.4 km       |
+| Around the Sella                             | Dolomites, Italy             | Rolling, Long        | 51.1 km  | 1621 m   | 53 km, 1700 m |
+| Chianti loop from Greve                      | Tuscany, Italy               | Rolling, Long        | 55.0 km  | 1186 m   | none known    |
+| Atlantic Ocean Road                          | Nordmøre, Norway             | Rolling              | 52.2 km  | 289 m    | none known    |
+| Chapman’s Peak and the Cape coast            | Cape Peninsula, South Africa | Rolling              | 48.8 km  | 505 m    | none known    |
+| Cap de Formentor from Port de Pollença       | Mallorca, Spain              | Rolling              | 18.0 km  | 408 m    | none known    |
+| Scotland’s north coast, Durness to Bettyhill | Sutherland, United Kingdom   | Rolling, Long        | 68.3 km  | 834 m    | none known    |
+| Big Sur coast road                           | California, United States    | Rolling, Long        | 118.9 km | 1534 m   | about 120 km  |
+
+### Flat roads (9)
+
+| Route                                  | Where                                            | Kind       | Distance | Climbing | Reference    |
+| -------------------------------------- | ------------------------------------------------ | ---------- | -------- | -------- | ------------ |
+| Wachau along the Danube                | Lower Austria, Austria                           | Flat       | 34.8 km  | 57 m     | about 36 km  |
+| Round Lake Neusiedl                    | Burgenland and Western Hungary, Austria, Hungary | Flat, Long | 111.1 km | 306 m    | none known   |
+| Loire from Blois to Tours              | Loire valley, France                             | Flat, Long | 57.0 km  | 106 m    | about 63 km  |
+| Moselle from Trier to Cochem           | Moselle valley, Germany                          | Flat, Long | 135.8 km | 361 m    | about 140 km |
+| Rhine gorge from Bingen to Koblenz     | Upper Middle Rhine, Germany                      | Flat, Long | 62.4 km  | 221 m    | about 63 km  |
+| Round the upper Lake Constance         | Lake Constance, Germany, Switzerland, Austria    | Flat, Long | 179.7 km | 592 m    | none known   |
+| Po delta loop from Comacchio           | Po delta, Italy                                  | Flat, Long | 64.1 km  | 55 m     | none known   |
+| IJsselmeer dyke from Hoorn to Lelystad | North Holland and Flevoland, Netherlands         | Flat       | 45.6 km  | 9 m      | none known   |
+| Lake Geneva north shore                | Lake Geneva, Switzerland                         | Flat, Long | 84.1 km  | 260 m    | about 92 km  |
 
 ## How good is the data?
 
@@ -30,9 +126,9 @@ result, never an input to it.
   mountainside single samples are off by 10 m and more, so the profile is smoothed the more the
   steeper the slope is. Long climbs come out within a few percent; short ramps are softened, and
   little hills lose some height (about 15 % of a 1 km hill), so rolling routes climb a bit less than
-  the real road. The top of a pass can be off by some 10 m.
+  the real road. The top of a pass can be off by some 10 m. On cliffs and on very short, steep walls the model is too coarse; some roads were left out for that.
 - **Access** is a snapshot. Roads may be closed in winter, on certain days or to bicycles today;
-  the routes are for riding indoors, not for planning a real ride.
+  the routes are for riding indoors, not for planning a real ride. Some passes are mapped as closed because of winter; they are in the list all the same, each with a note of the reason (`closure`, see below).
 
 ## Licence and sources
 
@@ -98,7 +194,7 @@ field that matters:
 - `marginKm`: widens the area read around a leg (default 3 km + 15 % of its length).
 
 **Waypoints.** Put them on the road itself, on a plain stretch: not in a square, a car park, a side
-street or the middle of a junction. On a dual carriageway mind the direction. Start with just start
+street or the middle of a junction. A waypoint a few metres past a junction can make the way turn round there and gives a warning: move it some 25 m back along the way in. On a dual carriageway mind the direction. Start with just start
 and end, look at the roads taken, and add a via point only where the way goes wrong, one on every
 pass of a longer tour. Each leg is routed on its own and only the roads around it are read, so a route
 across the Alps works like a short one, and short legs are quicker.

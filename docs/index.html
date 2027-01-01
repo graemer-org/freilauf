@@ -6,7 +6,7 @@
     <title>Freilauf — indoor cycling without the virtual world</title>
     <meta
       name="description"
-      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, drink and eat reminders, sound cues, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
+      content="Freilauf is a free, open-source, local-first indoor cycling app: smart trainer control, virtual shifting, 86 built-in real roads and GPX routes with the wind of a real day, a ghost rider, structured workouts and workouts fitted to an episode, drink and eat reminders, sound cues, a stats overlay over your own video, peer-to-peer group rides with a playful race mode, a phone companion for friends to watch, cheer and chalk messages on your road, and a year in review made on your machine. No account, no telemetry."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f3f3f6" media="(prefers-color-scheme: light)" />
@@ -69,7 +69,7 @@
             <li class="nav-wide"><a href="#features">Features</a></li>
             <li class="nav-wide"><a href="#friends">Friends</a></li>
             <li><a href="companion/">Companion</a></li>
-            <li class="nav-wide"><a href="#landmarks">Landmarks</a></li>
+            <li class="nav-wide"><a href="#roads">Routes</a></li>
             <li class="nav-wide"><a href="#wrap">Wrap</a></li>
             <li class="nav-wide"><a href="#status">Status</a></li>
             <li><a href="#join">Join in</a></li>
@@ -88,7 +88,7 @@
           <p class="lede">
             Your own video, your friends, your data. Freilauf connects your smart trainer, shifts
             gears in software and puts your numbers over whatever is on your screen. Ride a free
-            ride, a GPX route — against your own ghost, if you like — or a structured workout, even
+            ride, a real road — against your own ghost, if you like — or a structured workout, even
             one that lasts exactly as long as the episode you are watching, alone or with friends —
             who can also follow along on their phone, cheer, and chalk a message on your road. It
             starts in seconds, needs no account, and keeps every ride on your machine.
@@ -229,11 +229,12 @@
             <div class="feature-text">
               <h3>Real routes from GPX</h3>
               <p>
-                Import a GPX file — from a ride you recorded or a route planner — or pick a built-in
-                route. Its gradient drives the trainer, and the scene shows the road from behind
-                you, bending and climbing as the route does, with a mini map and the profile of what
-                lies ahead. Click the profile to start part-way or jump to any point; loops count
-                laps, and the <code>.fit</code> file gets a lap for every jump.
+                Import a GPX file — from a ride you recorded or a route planner — or pick a
+                <a href="#roads">built-in route</a>. Its gradient drives the trainer, and the scene
+                shows the road from behind you, bending and climbing as the route does, with a mini
+                map and the profile of what lies ahead. Click the profile to start part-way or jump
+                to any point; loops count laps, and the <code>.fit</code> file gets a lap for every
+                jump.
               </p>
               <p>
                 Descents leave you something to push against. A trainer told the real descent has
@@ -262,7 +263,6 @@
 
           <div class="feature">
             <div class="feature-text">
-              <p class="eyebrow">New</p>
               <h3>Out and back on the same road</h3>
               <p>
                 Where a route turns round and comes back the way it came, you now do the same: the
@@ -270,8 +270,9 @@
                 on the other side. The map shows one line. A hairpin stays a bend.
               </p>
               <p>
-                Distance, climbing and gradient stay as they are, and routes you imported earlier
-                need no new import.
+                With the <a href="#landmarks">surroundings</a> loaded, Freilauf works out which
+                mapped road you are on. It then finds the turn even where the recording wobbles or
+                makes a short detour. Distance, climbing and gradient stay as they are.
               </p>
               <p class="small">
                 Tried with the simulated trainer on made-up routes and one long test route only.
@@ -296,14 +297,47 @@
 
           <div class="feature">
             <div class="feature-text">
+              <h3>Riders who come the other way</h3>
+              <p>
+                If your ghost has turned round and you have not, it comes towards you on the other
+                side of the road and rides past. So do friends in a group ride on the same route,
+                and those you left behind, once you are on the way back. In the side view they pass
+                from right to left.
+              </p>
+              <p>
+                Bends look right, too: on a mapped road the road view takes their shape from the
+                map, not from the noisy recording. A straight road is straight, and a hairpin is as
+                tight as it is. Routes whose surroundings you loaded earlier need
+                <strong>Update junctions</strong> once.
+              </p>
+              <p class="small">Tried on made-up roads only, not on real map data.</p>
+            </div>
+            <picture
+              ><source
+                media="(prefers-color-scheme: dark)"
+                srcset="assets/site/oncoming-dark.webp" />
+              <img
+                class="shot"
+                src="assets/site/oncoming-light.webp"
+                width="1280"
+                height="675"
+                loading="lazy"
+                decoding="async"
+                alt="The road view on a street lined with houses: Ben, in an ochre jersey, comes towards the rider on the left side of the road, seen from the front, with the translucent ghost a little further back; a chip reads ‘Ghost −396 m · −48.0 s’."
+            /></picture>
+          </div>
+
+          <div class="feature">
+            <div class="feature-text">
               <h3>The real surroundings, if you want them</h3>
               <p>
-                On request, Freilauf loads what lies beside an imported route from OpenStreetMap —
-                houses, woods, fields, rivers, bridges, the <a href="#landmarks">landmarks</a> of
-                the road and <a href="#roadside">what stands beside it</a> — and keeps it next to
-                the route; every ride after that stays offline. It is off by default: tick the
-                option when importing, or load it later from the route's details. A map server only
-                learns roughly where the route runs.
+                On request, Freilauf loads what lies beside an imported or built-in real route from
+                OpenStreetMap — houses, woods, fields, rivers, bridges, the
+                <a href="#landmarks">landmarks</a> of the road and
+                <a href="#roadside">what stands beside it</a> — and keeps it next to the route;
+                every ride after that stays offline. It is off by default: tick the option when
+                importing, or load it later from the route's details. A map server only learns
+                roughly where the route runs.
               </p>
               <p class="small">
                 Map data © OpenStreetMap contributors, under the ODbL; the scene shows this whenever
@@ -451,6 +485,120 @@
               alt="Freilauf Rumble in the side view: sparkles around the rider show an energy bar at work, and the chip at the top left names it; the left item slot holds another energy bar, the right one a mini tool."
             />
           </div>
+
+          <section id="roads" class="spotlight" aria-labelledby="roads-title">
+            <p class="eyebrow">New</p>
+            <h3 id="roads-title" class="spotlight-title">86 real roads, built in</h3>
+            <p class="intro">
+              No GPX file at hand? Ride up the Stelvio, the Tourmalet or Mont Ventoux, along the
+              Amalfi Coast or down the Danube. The built-in routes follow real roads, and their real
+              gradient drives the trainer.
+            </p>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/ride-stelvio-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/ride-stelvio-light.webp"
+                  width="1920"
+                  height="1080"
+                  loading="lazy"
+                  decoding="async"
+                  alt="Riding the built-in route ‘Stelvio Pass from Prato’ in the ride view: the road climbs at 9 % into a left-hand bend between trees, with the profile of the whole climb, the next few hundred metres all in red, a mini map, ‘To go 5.5 km’ and ‘Climbing left 462 m’."
+              /></picture>
+              <figcaption>
+                High up on the Stelvio, 5.5 km below the pass. Without loaded surroundings the trees
+                are made up.
+              </figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Find your climb</h3>
+              <p>
+                There are climbs in the Alps, the Dolomites and the Pyrenees, summit roads in
+                Hawaii, Colorado and on Tenerife, coast roads and flat roads along rivers and lakes.
+                Filter them by Climb, Rolling, Flat or Long, sort by distance or climbing, or search
+                by name or region. Your own routes always come first, and four made-up routes are
+                still there for a quick ride.
+              </p>
+              <p>
+                Passo Giau comes with a challenge: ten times up is about 9,000 m, more than the
+                height of the highest mountain in the world.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/routes-climbs-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/routes-climbs-light.webp"
+                  width="1280"
+                  height="1261"
+                  loading="lazy"
+                  decoding="async"
+                  alt="The built-in routes, filtered by Climb and sorted by most climbing: Geneva to Nice over the high passes, 560 km and 11586 m up; Haleakalā from the sea; Mauna Kea from Hilo; and Pico Veleta from Granada, each with its region, a small map, a profile and the buttons Select and Details."
+              /></picture>
+              <figcaption>The climbs, most climbing first.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>Across the Alps in one go</h3>
+              <p>
+                Four routes are journeys: Munich to Lake Garda (365 km), Lake Constance to Lake
+                Como, Vienna to Trieste, and Geneva to Nice over eight high passes. Start anywhere
+                along the way by clicking the profile, so a long route can also be many evenings.
+              </p>
+              <p>
+                The route's details show the profile, the steepest stretch and a button to load the
+                <a href="#landmarks">surroundings</a>, as for a route of your own.
+              </p>
+            </div>
+            <figure class="hero-shot">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/site/routes-long-dark.webp" />
+                <img
+                  class="shot"
+                  src="assets/site/routes-long-light.webp"
+                  width="1280"
+                  height="1325"
+                  loading="lazy"
+                  decoding="async"
+                  alt="The built-in routes, filtered by Long with ‘garda’ in the search field: Munich to Lake Garda with its details open, a map and a large profile over the Brenner, the button Load surroundings, distance 365 km, climbing 2754 m, steepest 200 m about 10.4 %, and Save as GPX file."
+              /></picture>
+              <figcaption>Munich to Lake Garda, with its details open.</figcaption>
+            </figure>
+            <div class="feature-text">
+              <h3>How true are they?</h3>
+              <p>
+                The roads come from OpenStreetMap, usually within a few metres. The heights come
+                from public terrain data, which is coarser than a road: long climbs come out within
+                a few percent, but little hills lose about 15 % of their climbing. It is weakest on
+                cliffs and very short, steep walls; some roads were left out for that.
+              </p>
+              <p>
+                A few passes are in the list although the map marks them as closed in winter. The
+                routes are for riding indoors, not for planning a real ride.
+              </p>
+            </div>
+            <p class="note">
+              <strong>Status:</strong> ridden with the simulated trainer only. The reference figures
+              the routes were checked with were entered from memory, not taken from a published
+              source. Routes over about 250 km cannot be shared in a group ride.
+            </p>
+            <p class="small">
+              Route data © OpenStreetMap contributors, via the Overture Maps Foundation, under the
+              ODbL. The app itself stays MIT.
+            </p>
+            <p class="links">
+              <a href="https://github.com/graemer-org/freilauf/blob/main/docs/built-in-routes.md"
+                >All built-in routes, and how they are made</a
+              >
+            </p>
+          </section>
 
           <section id="reminders" class="spotlight" aria-labelledby="reminders-title">
             <h3 id="reminders-title" class="spotlight-title">Time to drink, time to eat</h3>
@@ -1631,7 +1779,7 @@
           <p>
             Freilauf is <strong>early</strong> and has <strong>no published releases yet</strong>;
             you build it from source, or build the installers with the release workflow. Everything
-            on this page works and is tested end to end against simulated devices — over 2,600 unit
+            on this page works and is tested end to end against simulated devices — over 2,900 unit
             tests plus Playwright end-to-end tests of the desktop app and the browser build. Some of
             it has met real hardware; much has not.
           </p>
@@ -1692,6 +1840,14 @@
               and side roads included, have never seen real map data.
             </li>
             <li class="open">Turnarounds: tried on made-up routes and one long test route only.</li>
+            <li class="open">
+              Matching the track to the mapped roads, the bend shapes taken from them, and riders
+              who come towards you: tried on made-up roads only, not on real map data.
+            </li>
+            <li class="open">
+              The built-in real roads: checked by rules and ridden in simulation only. Their
+              reference figures come from memory, not from a published source.
+            </li>
             <li class="open">
               Descents that keep some resistance: the default values were checked with the simulated
               trainer only. How they feel on a real one is untested.
@@ -1861,9 +2017,16 @@
                   <a href="https://github.com/graemer-org/freilauf/blob/main/docs/routes.md"
                     >Riding real routes</a
                   >
-                  — GPX files, the road view, turnarounds, jumping, climb difficulty and descents,
-                  surroundings from OpenStreetMap, junctions, traffic lights and town signs, the
-                  weather of that day
+                  — GPX files, the road view, turnarounds, the mapped roads, jumping, climb
+                  difficulty and descents, surroundings from OpenStreetMap, junctions, traffic
+                  lights and town signs, the weather of that day
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/graemer-org/freilauf/blob/main/docs/built-in-routes.md"
+                    >Built-in routes on real roads</a
+                  >
+                  — the list, how good the data is, licence and sources, adding a route
                 </li>
                 <li>
                   <a
