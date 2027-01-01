@@ -15,6 +15,7 @@ import {
   type RouteTrack,
   type SceneryModel,
   type SceneryPlace,
+  type Oncoming,
 } from '@freilauf/routes';
 import { friendKits } from './friendKit';
 import { drawnSideM, type GroupSceneFrame } from './groupScene';
@@ -58,6 +59,7 @@ import {
   type RoadShape,
   type Turn,
 } from './roadTurns';
+import { oncomingAlpha, oncomingLateralM, PAST_M, ridesAcross } from './oncoming';
 import { junctionPlan, type PlanPoint } from './junctionPlan';
 import type { ProbeBox } from './sceneProbe';
 import { createTrackPoint, routeDistance, sampleTrack } from './routeSample';
@@ -192,6 +194,8 @@ export interface RoadRider {
   fx?: RiderFx;
   /** The ghost rider (docs/ghost.md): drawn translucent, labelled with its gap. */
   ghost?: boolean;
+  /** Comes the other way after a turnaround (oncoming.ts); null or absent: rides as the rider. */
+  oncoming?: Oncoming | null;
 }
 
 /** How opaque the ghost rider is drawn (both views). */
@@ -2451,8 +2455,9 @@ export class RoadRenderer {
     );
     if (list.length === 0) return;
     // The team car comes up beside the rider on that lane: nobody comes the other way then.
-    const supply = f.powerUps?.rumble?.supply ?? -1;
-    const lane = supply < 0 ? 1 : 1 - Math.min(clamp01(supply / 0.2), clamp01((1 - supply) / 0.18));
+    const lane = this.otherLane(f);
+    // Nor through a rider who comes the other way.
+    const riders = f.others.flatMap((o) => (o.oncoming ? [d + o.oncoming.aheadM] : []));
     // Nor while a simulated group passes there.
     const passing = !f.group
       ? 1
@@ -2473,7 +2478,8 @@ export class RoadRenderer {
       const alpha =
         m.alpha *
         ramp(m.atM - d, ROADSIDE_FAR_M, ROADSIDE_FAR_M - 60) *
-        (m.atM - d < 70 ? Math.min(lane, free, passing) : 1);
+        (m.atM - d < 70 ? Math.min(lane, free, passing) : 1) *
+        Math.min(1, ...riders.map((at) => ramp(Math.abs(m.atM - at), 8, 30)));
       if (alpha <= 0.02) continue;
       if (m.kind === 'car') this.car(f, m.atM, m.lat, alpha, m.tone, true, m.id, fog);
       else if (m.atM > d - 3) this.person(f, m, alpha, timeS, fog);
@@ -2498,27 +2504,17 @@ export class RoadRenderer {
         if (m.kind === 'walker')
           drawWalker(this.ctx, x, y, ppm, m.atM * 4.2, { coat: coat.body[level]!, dark, skin });
         else
-          this.riderFromBehind(
-            x,
-            y,
-            ppm,
-            0,
-            timeS * 7 + m.tone * 6,
-            0,
-            0,
-            {
-              tyre: dark,
-              frame: dark,
-              frameFar: dark,
-              jersey: coat.body[level]!,
-              jerseyShade: coat.shade[level]!,
-              shorts: dark,
-              skin,
-              helmet: coat.roof[level]!,
-              shoe: dark,
-            },
-            false,
-          );
+          this.riderFromFront(x, y, ppm, -(timeS * 7 + m.tone * 6), {
+            tyre: dark,
+            frame: dark,
+            frameFar: dark,
+            jersey: coat.body[level]!,
+            jerseyShade: coat.shade[level]!,
+            shorts: dark,
+            skin,
+            helmet: coat.roof[level]!,
+            shoe: dark,
+          });
       });
       this.ctx.globalAlpha = 1;
       this.note('standing', m.kind, m.id, box, depth, alpha);
@@ -2984,8 +2980,13 @@ export class RoadRenderer {
     const d = f.camera.distanceM;
     const p = this.pal!;
     for (const o of f.others) {
-      if (!(o.gapM > 1.5) || o.gapM > ROADSIDE_FAR_M) continue;
-      const k = strip.pointAt(this.vp, f.camera, d + o.gapM, otherLateralM(o.id), 0, this.a);
+      const coming = o.oncoming ?? null;
+      const gapM = coming ? coming.aheadM : o.gapM;
+      if (!(gapM > (coming ? -PAST_M : 1.5)) || gapM > ROADSIDE_FAR_M) continue;
+      // While the rider is turning round nobody comes the other way (docs/rendering.md).
+      if (coming && f.camera.round) continue;
+      const lat = coming ? oncomingLateralM(o.id, coming) : otherLateralM(o.id);
+      const k = strip.pointAt(this.vp, f.camera, d + gapM, lat, 0, this.a);
       if (k === 0) continue;
       const { x, y, depth } = this.a;
       const ppm = this.vp.focalPx / depth;
@@ -3018,25 +3019,30 @@ export class RoadRenderer {
             jersey: kit.body[level]!,
             jerseyShade: kit.shade[level]!,
           };
-      const across = Math.sin(strip.rel[k]!);
+      const across = Math.sin(strip.rel[k]!) * (coming ? -1 : 1);
       const box: Box = { x0: x - 0.5 * ppm, x1: x + 0.5 * ppm, y0: headY, y1: y };
+      const alpha =
+        (o.ghost ? GHOST_ALPHA : 1) *
+        (coming
+          ? oncomingAlpha(coming) *
+            (gapM < 30 ? this.otherLane(f) : 1) *
+            this.clearOfRider(box, depth)
+          : 1);
+      if (alpha <= 0.02) continue;
       this.stand(x, depth, () => {
-        ctx.globalAlpha = o.ghost ? GHOST_ALPHA : 1;
+        ctx.globalAlpha = alpha;
         this.clipped(k, depth, y, headY, () => {
           // On a road that runs across the view (past a turn) one sees them from the side.
           if (strip.turned && Math.abs(across) > 0.55)
             this.riderFromSide(x, y, ppm, across, o.crank, colours);
+          else if (coming && ridesAcross(coming))
+            this.riderFromSide(x, y, ppm, -1, o.crank, colours);
+          else if (coming) this.riderFromFront(x, y, ppm, o.crank, colours);
           else this.riderFromBehind(x, y, ppm, 0, o.crank, 0, 0, colours, false);
         });
         ctx.globalAlpha = 1;
-        this.note(
-          'standing',
-          o.ghost ? 'ghost' : 'rider',
-          o.id,
-          box,
-          depth,
-          o.ghost ? GHOST_ALPHA : 1,
-        );
+        const kind = (o.ghost ? 'ghost' : 'rider') + (coming ? ' oncoming' : '');
+        this.note('standing', kind, o.id, box, depth, alpha);
         if (o.fx)
           drawRiderFx(
             ctx,
@@ -3050,14 +3056,24 @@ export class RoadRenderer {
             true,
           );
       });
+      // Right beside the rider a name would only flash by.
+      if (coming && (gapM < 7 || alpha < 0.3)) continue;
       if (this.covered(f, x, depth, headY)) continue;
-      const text = o.ghost
-        ? `${o.name} · ${Math.round(o.gapM)} m`
-        : o.gapM >= 100
-          ? `${o.name} · ${f.hideGaps ? '?' : `${Math.round(o.gapM)} m`}`
-          : o.name;
+      const text = coming
+        ? o.name
+        : o.ghost
+          ? `${o.name} · ${Math.round(o.gapM)} m`
+          : o.gapM >= 100
+            ? `${o.name} · ${f.hideGaps ? '?' : `${Math.round(o.gapM)} m`}`
+            : o.name;
       this.nameOver(x, headY - (o.fx ? Math.max(6, 0.45 * ppm) : 4), depth, text, o.stale);
     }
+  }
+
+  /** How free the other lane is beside the rider (0 … 1): the team car comes up there. */
+  private otherLane(f: RoadFrame): number {
+    const supply = f.powerUps?.rumble?.supply ?? -1;
+    return supply < 0 ? 1 : 1 - Math.min(clamp01(supply / 0.2), clamp01((1 - supply) / 0.18));
   }
 
   /** A name over someone's head; `inView`: moved in from the edges of the picture. */
@@ -3446,6 +3462,115 @@ export class RoadRenderer {
       ctx.roundRect(-0.02, hipY - 0.2, 0.04, 0.05, 0.01);
       ctx.fill();
     }
+
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  /**
+   * Bike and rider seen from the front, coming towards the lens: the same figure as from behind,
+   * with what is nearest drawn last. The chest over the legs, the arms reaching forward over it to
+   * the bar, the face under the edge of the helmet, and the whole front wheel in its fork.
+   */
+  private riderFromFront(x: number, y: number, ppm: number, crank: number, c: RiderColours): void {
+    const ctx = this.ctx;
+    const pose = this.pose;
+    computePose(pose, crank, 0, 0, 0);
+    const k = ppm * this.dpr;
+    ctx.setTransform(k, 0, 0, -k, x * this.dpr, y * this.dpr);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const r = 0.336;
+    const hipY = pose.hip.y;
+    const shoulderY = pose.shoulder.y - 0.02;
+    const barY = pose.hand.y + 0.04;
+    const headY = Math.max(pose.head.y, shoulderY + 0.06) - 0.03;
+
+    // Legs: their right foot (index 0) is on the left of the picture. The knees come forward.
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const knee = pose.knee[i]!;
+      const ankle = pose.ankle[i]!;
+      const ax = side * 0.115;
+      this.capsule(side * 0.13, knee.y, ax, ankle.y, 0.056, 0.036, c.skin);
+      this.capsule(side * 0.1, hipY - 0.02, side * 0.13, knee.y + 0.03, 0.085, 0.068, c.shorts);
+      // The toe of the shoe, longer than the heel from behind.
+      ctx.fillStyle = c.shoe;
+      ctx.beginPath();
+      ctx.ellipse(ax, ankle.y - 0.045, 0.045, 0.062, 0, 0, TAU);
+      ctx.fill();
+    }
+
+    // The chest: broad shoulders, and below them the belly in their shade.
+    const chest = (top: number, half: number, foot: number, colour: string): void => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(-half + 0.03, top + 0.02);
+      ctx.quadraticCurveTo(0, top + 0.1, half - 0.03, top + 0.02);
+      ctx.quadraticCurveTo(half + 0.03, top - 0.05, half - 0.035, top - 0.16);
+      ctx.quadraticCurveTo(half * 0.62, foot, 0, foot);
+      ctx.quadraticCurveTo(-half * 0.62, foot, -half + 0.035, top - 0.16);
+      ctx.quadraticCurveTo(-half - 0.03, top - 0.05, -half + 0.03, top + 0.02);
+      ctx.closePath();
+      ctx.fill();
+    };
+    // (The ghost is see-through and of one colour: one shape, or the two would show as a stain.)
+    const plain = c.jerseyShade === c.jersey;
+    if (!plain) chest(shoulderY - 0.1, 0.185, hipY - 0.1, c.jerseyShade);
+    chest(shoulderY, 0.215, hipY + (plain ? -0.04 : 0.06), c.jersey);
+
+    // Front wheel, edge-on, between the blades of its fork.
+    ctx.fillStyle = c.tyre;
+    ctx.beginPath();
+    ctx.ellipse(0, r, 0.032, r, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = c.frame;
+    ctx.lineWidth = 0.026;
+    ctx.beginPath();
+    ctx.moveTo(-0.052, r);
+    ctx.quadraticCurveTo(-0.055, 2 * r, 0, 2 * r + 0.05);
+    ctx.quadraticCurveTo(0.055, 2 * r, 0.052, r);
+    ctx.stroke();
+    ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    ctx.moveTo(0, 2 * r + 0.05);
+    ctx.lineTo(0, barY - 0.01);
+    ctx.stroke();
+    // The bar with its drops.
+    ctx.lineWidth = 0.03;
+    ctx.beginPath();
+    ctx.moveTo(-0.22, barY - 0.13);
+    ctx.quadraticCurveTo(-0.235, barY, -0.19, barY);
+    ctx.lineTo(0.19, barY);
+    ctx.quadraticCurveTo(0.235, barY, 0.22, barY - 0.13);
+    ctx.stroke();
+
+    // Arms reaching forward: sleeves, bare forearms, hands on the hoods.
+    for (const side of [-1, 1]) {
+      const ex = side * 0.26;
+      const ey = (shoulderY + barY) / 2 - 0.01;
+      this.capsule(ex, ey, side * 0.205, barY + 0.03, 0.041, 0.035, c.skin);
+      this.capsule(side * 0.19, shoulderY - 0.03, ex, ey, 0.056, 0.046, c.jerseyShade);
+      ctx.fillStyle = c.shoe;
+      ctx.beginPath();
+      ctx.ellipse(side * 0.205, barY + 0.025, 0.036, 0.048, 0, 0, TAU);
+      ctx.fill();
+    }
+
+    // The face below the edge of the helmet, with dark glasses.
+    ctx.fillStyle = c.skin;
+    ctx.beginPath();
+    ctx.ellipse(0, headY - 0.035, 0.074, 0.1, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = c.helmet;
+    ctx.beginPath();
+    ctx.ellipse(0, headY + 0.025, 0.112, 0.1, 0, 0, Math.PI);
+    ctx.quadraticCurveTo(0, headY + 0.06, 0.112, headY + 0.025);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = c.tyre;
+    ctx.beginPath();
+    ctx.roundRect(-0.072, headY - 0.035, 0.144, 0.045, 0.02);
+    ctx.fill();
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }

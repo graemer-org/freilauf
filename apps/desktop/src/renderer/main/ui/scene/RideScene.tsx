@@ -12,6 +12,7 @@ import { buildPalette } from './palette';
 import { sceneNow, sceneProbe } from './sceneProbe';
 import { friendKits } from './friendKit';
 import { GroupSceneState, groupKey, NearState } from './groupScene';
+import { oncomingKey, OncomingRiders, SIDE_PAST_M, withOncoming } from './oncoming';
 import {
   PowerUpSceneState,
   powerUpAttributes,
@@ -289,6 +290,7 @@ function startScene(
   let profileDirty = true;
   const boost = new PowerUpSceneState();
   const passing = new GroupSceneState();
+  const oncomers = new OncomingRiders();
   // The frame (and its odometer) is set up below; gates are placed relative to it.
   let odometer: { distanceM: number } = { distanceM: 0 };
   const onLive = (next: LiveState | null): void => {
@@ -321,6 +323,16 @@ function startScene(
     }
     const routeM = track ? unwrappedDistance(track, s.live?.route ?? null) : null;
     routeOffset = routeM === null ? null : routeM - odometer.distanceM;
+    // Where everybody on this route is on it, for those who come the other way.
+    const same = s.live?.group?.riders.filter((r) => r.sameRoute).map((r) => r.peerId) ?? [];
+    oncomers.setLive(
+      routeM === null
+        ? []
+        : placed
+            .filter((o) => o.ghost || same.includes(o.id))
+            .map((o) => ({ id: o.id, distanceM: routeM + o.gapM, speedMps: o.speedMps })),
+      sceneNow(),
+    );
   };
   // What of the details along the road is drawn, worked out once per route and settings.
   let life = lifeOf(app.store.getState().settings?.scenery);
@@ -416,7 +428,7 @@ function startScene(
   let lastLabel = 0;
   let label = root.getAttribute('aria-label') ?? '';
   const near = new NearState();
-  let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '' };
+  let lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '', oncoming: '' };
 
   const tick = (now: number): void => {
     raf = 0;
@@ -439,7 +451,6 @@ function startScene(
     frame.state = state;
     frame.gradeLabel = grade;
     frame.reducedMotion = reducedMotion;
-    frame.others = placed;
     if (reducedMotion) {
       speed = targetSpeed;
       cadence = targetCad;
@@ -491,10 +502,19 @@ function startScene(
     frame.life = life;
     frame.timeS = t / 1000;
     frame.routeM = routeOffset !== null ? frame.distanceM + routeOffset : 0;
+    const coming = oncomers.update(
+      routeOffset !== null ? track : null,
+      frame.routeM,
+      t,
+      dt,
+      reducedMotion || !!pose,
+      SIDE_PAST_M,
+    );
+    frame.others = withOncoming(placed, coming);
     frame.powerUps = boost.update(frame.distanceM, t);
     frame.group = passing.update(t, dt, reducedMotion || !riding || !!pose);
     // What the cards over the scene keep clear of (SceneCards.tsx).
-    near.update(visualSlope(frame.grade), placed, frame.group, t, !pose);
+    near.update(visualSlope(frame.grade), frame.others, frame.group, t, !pose);
     const steep = near.slope.toFixed(2);
     if (root.dataset.slope !== steep) root.dataset.slope = steep;
     if (root.dataset.near !== near.near) root.dataset.near = near.near;
@@ -524,6 +544,7 @@ function startScene(
       lastDrawn.grade !== frame.grade ||
       lastDrawn.lat !== frame.lateral ||
       lastDrawn.state !== state ||
+      lastDrawn.oncoming !== oncomingKey(coming) ||
       lastDrawn.group !== `${groupKey(frame.group)}${frame.groupCard}`;
     if (changed) {
       const t0 = performance.now();
@@ -551,6 +572,7 @@ function startScene(
       lastDrawn.lat = frame.lateral;
       lastDrawn.state = state;
       lastDrawn.boost = boostKey;
+      lastDrawn.oncoming = oncomingKey(coming);
       lastDrawn.group = `${groupKey(frame.group)}${frame.groupCard}`;
     }
 
@@ -559,6 +581,7 @@ function startScene(
       root.dataset.grade = grade.toFixed(1);
       root.dataset.lateral = lat.pos.toFixed(2);
       root.dataset.distance = frame.distanceM.toFixed(1);
+      root.dataset.oncoming = oncomingKey(coming);
       root.dataset.frames = String(frames);
       root.dataset.frameMs = frameMs.toFixed(3);
       root.dataset.state = state;
@@ -615,7 +638,7 @@ function startScene(
         })
       : null;
   io?.observe(root);
-  lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '' };
+  lastDrawn = { grade: NaN, lat: NaN, state: '', boost: '', group: '', oncoming: '' };
   wake();
 
   return () => {

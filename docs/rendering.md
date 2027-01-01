@@ -283,6 +283,30 @@ other lane and rides the same road back.
 - `bothWays` (`sceneryTurnaround.ts`) puts houses, trees and sights near a turnaround on both ways;
   the stored surroundings have them once.
 
+## Oncoming riders
+
+After a turnaround two riders can be on the same road in opposite directions. `oncoming`
+(`packages/routes/src/oncoming.ts`) decides it: a rider's place is mirrored about the turnarounds
+between them and the local rider; after an odd number of them it lies on the local rider's own leg,
+and they come the other way. Each turnaround knows how far its road is ridden back and which places
+of the two legs are one: by the track (within 18 m, and 30 m of height), or on mapped roads by the
+same way ridden in the other direction. Laps of an out-and-back count. Where a route merely crosses
+itself, or the way back is another road, nobody is oncoming.
+
+`scene/oncoming.ts` runs the riders on between two samples and places them; only the ghost and
+friends on the same route can be oncoming, not simulated groups.
+
+- **Road view:** from the front (`riderFromFront`), on the left, growing, past the rider and out of
+  the picture. They are standing things like all others, so houses, bends and crests hide them.
+  Whoever has just turned is seen from the side for some metres. Made-up cars fade near them.
+- **Side view:** facing left, on the far edge of the far lane and behind everybody else, from right
+  to left. Once past they leave over the left edge within some 16 m.
+- While the local rider turns round, the road view draws nobody on the other lane; they come back
+  over the metres after it. In the side view those who followed the rider ride in from the right.
+
+It is in the picture only. Drafting goes by the distance along the route, where they are far away,
+and so do items, which are aimed by the order in the race.
+
 ## Looking at it
 
 ```sh

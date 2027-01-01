@@ -58,6 +58,8 @@ export { drawnHeadingAt, drawnHeadings } from './roadHeading';
 
 export type { Turnaround } from './turnaround';
 export { gpsTurnarounds, mapLine, turnarounds } from './turnaround';
+export type { Oncoming } from './oncoming';
+export { oncoming } from './oncoming';
 export { bothWays } from './sceneryTurnaround';
 
 export { builtinRoutes, getBuiltinRoute } from './builtin';

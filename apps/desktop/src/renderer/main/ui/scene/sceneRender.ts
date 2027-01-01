@@ -137,6 +137,8 @@ export const LAYERS = {
 
 /** Where everybody else rides who is beside the own rider: the middle of the far lane. */
 const FAR_LANE = -1.1;
+/** And who comes the other way: beyond them, so that they can pass each other. */
+const ONCOMING_LANE = -1.3;
 
 export class SceneRenderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -1565,14 +1567,23 @@ export class SceneRenderer {
   private otherX(o: PlacedRider): number {
     // Behind there is less of the road: the last ones may be half out of the picture.
     const room = o.offset >= 0 ? this.w - this.riderX - this.px * 0.9 : this.riderX - this.px * 0.4;
-    return this.riderX + sideOffsetPx(o, room, this.px * 1.9);
+    const x = this.riderX + sideOffsetPx(o, room, this.px * 1.9);
+    const { inM, outM } = o.oncoming ?? { inM: 0, outM: 0 };
+    return x + inM * (this.w - this.riderX + this.px) - outM * (this.riderX + this.px);
   }
 
   /** The head of a figure drawn with `pose` at the contact point (x, y). */
-  private headBox(pose: Pose, x: number, y: number, scale: number, slope: number): NameBox {
+  private headBox(
+    pose: Pose,
+    x: number,
+    y: number,
+    scale: number,
+    slope: number,
+    facing = 1,
+  ): NameBox {
     const k = this.px * scale;
     const t = Math.atan(slope);
-    const { head } = pose;
+    const head = { x: pose.head.x * facing, y: pose.head.y };
     const hx = x + (head.x * Math.cos(t) - head.y * Math.sin(t)) * k;
     const hy = y - (head.y * Math.cos(t) + head.x * Math.sin(t)) * k;
     const r = BODY.headRadius * 1.4 * k;
@@ -1588,13 +1599,14 @@ export class SceneRenderer {
     y: number,
     scale: number,
     slope: number,
+    facing = 1,
   ): void {
     if (!this.probe) return;
     const k = this.px * scale;
     const t = Math.atan(slope);
     const at = (p: { x: number; y: number }): [number, number] => [
-      x + (p.x * Math.cos(t) - p.y * Math.sin(t)) * k,
-      y - (p.y * Math.cos(t) + p.x * Math.sin(t)) * k,
+      x + (p.x * facing * Math.cos(t) - p.y * Math.sin(t)) * k,
+      y - (p.y * Math.cos(t) + p.x * facing * Math.sin(t)) * k,
     ];
     const box = (points: [number, number][], r: number) => ({
       x0: Math.min(...points.map((p) => p[0])) - r * k,
@@ -1602,7 +1614,7 @@ export class SceneRenderer {
       y0: Math.min(...points.map((p) => p[1])) - r * k,
       y1: Math.max(...points.map((p) => p[1])) + r * k,
     });
-    this.note('part', kind, `${id} head`, this.headBox(pose, x, y, scale, slope));
+    this.note('part', kind, `${id} head`, this.headBox(pose, x, y, scale, slope, facing));
     this.note('part', kind, `${id} rear wheel`, box([at(BIKE.rear)], BIKE.wheelRadius));
     this.note('part', kind, `${id} front wheel`, box([at(BIKE.front)], BIKE.wheelRadius));
     this.note(
@@ -1615,7 +1627,8 @@ export class SceneRenderer {
 
   /**
    * Friends of the group ride, each in their jersey, opaque and on the far lane; and the ghost,
-   * the only one to be seen through. The own rider is drawn after them.
+   * the only one to be seen through. The own rider is drawn after them. Whoever comes the other
+   * way faces left, on the far edge of that lane.
    */
   private others(f: SceneFrame, slope: number): void {
     const ctx = this.ctx;
@@ -1631,9 +1644,12 @@ export class SceneRenderer {
       if (!o.onRoad) continue;
       const x = this.otherX(o);
       if (x < -this.px || x > this.w + this.px) continue;
-      const scale = this.place(x, FAR_LANE, slope, this.tmp) * 0.96;
+      const turned = o.oncoming?.facing ?? 1;
+      const facing = Math.abs(turned) < 0.12 ? (turned < 0 ? -0.12 : 0.12) : turned;
+      const lane = FAR_LANE + ((ONCOMING_LANE - FAR_LANE) * (1 - turned)) / 2;
+      const scale = this.place(x, lane, slope, this.tmp) * 0.96;
       const angles = f.otherAngles.get(o.id);
-      computePose(this.ghostPose, angles?.crank ?? 0, 0, 0, Math.atan(slope));
+      computePose(this.ghostPose, angles?.crank ?? 0, 0, 0, Math.sign(facing) * Math.atan(slope));
       const jersey = o.stale ? p.friendLost : p.friends[friendKits.of(o.id)]!;
       ctx.globalAlpha = o.ghost ? 0.38 : 1;
       this.rider(
@@ -1655,6 +1671,8 @@ export class SceneRenderer {
               skinFar: p.skinFar,
             },
         false,
+        null,
+        facing,
       );
       ctx.globalAlpha = 1;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1665,16 +1683,16 @@ export class SceneRenderer {
           ctx,
           p,
           o.fx,
-          footX + 0.05 * k,
+          footX + 0.05 * k * facing,
           footY - 0.85 * k,
           k,
           f.powerUps?.timeS ?? 0,
           f.reducedMotion,
         );
       }
-      const head = this.headBox(this.ghostPose, footX, footY, scale, slope);
+      const head = this.headBox(this.ghostPose, footX, footY, scale, slope, facing);
       heads.push(head);
-      const kind = o.ghost ? 'ghost' : 'friend';
+      const kind = (o.ghost ? 'ghost' : 'friend') + (o.oncoming ? ' oncoming' : '');
       this.note(
         'standing',
         kind,
@@ -1683,7 +1701,7 @@ export class SceneRenderer {
         o.ghost ? 0.38 : 1,
       );
       this.note('head', kind, o.id, head);
-      if (!o.ghost) this.noteParts(kind, o.id, this.ghostPose, footX, footY, scale, slope);
+      if (!o.ghost) this.noteParts(kind, o.id, this.ghostPose, footX, footY, scale, slope, facing);
       names.push({ x: (head.x0 + head.x1) / 2, y: head.y0 - 3, text: o.name });
     }
     // Names above the heads, the nearest rider's first, clear of all heads and of each other.
@@ -1743,11 +1761,13 @@ export class SceneRenderer {
     c: Colours,
     detailed: boolean,
     damage: Damage | null = null,
+    facing = 1,
   ): void {
     const ctx = this.ctx;
     const k = this.px * scale * this.dpr;
     ctx.setTransform(k, 0, 0, -k, x * this.dpr, y * this.dpr);
     ctx.rotate(Math.atan(slope));
+    if (facing !== 1) ctx.scale(facing, 1);
     if (damage?.flat) {
       // A flat rear tyre: the bike sags at the back (about the front contact) and wobbles.
       const wobble = damage.reduced ? 0 : Math.sin(damage.timeS * 7.5) * 0.012;
