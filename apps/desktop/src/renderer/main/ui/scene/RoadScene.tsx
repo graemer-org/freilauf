@@ -338,10 +338,14 @@ function startRoadScene(
   let shape: RoadShape | null = null;
   let shapeOf: unknown = null;
   let shapeOn = false;
+  let shapeBacks: unknown = null;
   const shapeNow = (): RoadShape | null => {
     const on = app.store.getState().settings?.scenery?.turns !== false;
-    if (scenery !== shapeOf || on !== shapeOn) {
+    // These change when the route's surroundings say which roads it runs on.
+    const backs = turnarounds(track);
+    if (scenery !== shapeOf || on !== shapeOn || backs !== shapeBacks) {
       shapeOf = scenery;
+      shapeBacks = backs;
       shapeOn = on;
       // Where the route turns round it does so with any settings, and without surroundings.
       shape = RoadShape.of(track, on ? scenery?.junctions : null, ROAD.halfWidthM);

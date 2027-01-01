@@ -50,8 +50,11 @@ export {
   simplifyForSharing,
 } from './codec';
 
+export type { RoadMatch, RoadPlace, RoadStretch, RoadWay } from './roads';
+export { matchRoads, riddenWays, roadMatch, roadPlaceAt, setRoads } from './roads';
+
 export type { Turnaround } from './turnaround';
-export { mapLine, turnarounds } from './turnaround';
+export { gpsTurnarounds, mapLine, turnarounds } from './turnaround';
 export { bothWays } from './sceneryTurnaround';
 
 export { builtinRoutes, getBuiltinRoute } from './builtin';
@@ -87,10 +90,12 @@ export type {
   SceneryStructure,
   ScenerySummary,
   SceneryTree,
+  SceneryWay,
   SightKind,
   StructureKind,
   TreeKind,
   WaterKind,
+  WayKind,
 } from './scenery';
 export {
   BUILDING_KINDS,
@@ -109,6 +114,7 @@ export {
   SCENERY_FORMAT_VERSION,
   SIGHT_KINDS,
   WATER_KINDS,
+  WAY_KINDS,
   boundScenery,
   decodeScenery,
   emptyDetails,

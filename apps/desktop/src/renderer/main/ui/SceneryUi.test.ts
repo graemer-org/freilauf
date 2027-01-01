@@ -168,6 +168,7 @@ describe('scenery controls (SSR)', () => {
     junctions: 14,
     signals: 1,
     oldLights: false,
+    noWays: false,
     trees: 210,
     sights: ['Castle'],
     detailsMissing: [],
@@ -215,6 +216,9 @@ describe('scenery controls (SSR)', () => {
     const old = { bytes: 61_000, summary: { ...summary, oldLights: true }, rev: 1 };
     expect(withStatus({ stored: old })).toContain('data-testid="route-scenery-update"');
     expect(withStatus({ stored: old, job: job() })).not.toContain('route-scenery-update');
+    const bare = { bytes: 61_000, summary: { ...summary, noWays: true }, rev: 1 };
+    expect(withStatus({ stored: bare })).toContain('data-testid="route-scenery-update"');
+    expect(withStatus({ stored: bare })).toContain('route-scenery-ways-upgrade');
     const now = withStatus({ stored: { bytes: 61_000, summary, rev: 1 } });
     expect(now).not.toContain('route-scenery-update');
     expect(now).not.toContain('route-scenery-lights-upgrade');
