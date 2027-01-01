@@ -6,7 +6,7 @@
 import { decodeRoute } from '../codec';
 import type { RouteTrack } from '../types';
 import { CATALOGUE_DATA } from './data';
-import index from './index.json';
+import index from './index.json' with { type: 'json' };
 import type { CatalogueItem } from './types';
 
 /** Shown where the routes are listed, and written into exported files. */
