@@ -1,0 +1,181 @@
+{
+  "release": "2026-12-16.0",
+  "terrainZoom": 13,
+  "routes": [
+    {
+      "id": "builtin-stelvio-pass",
+      "name": "Stelvio Pass from Prato",
+      "region": "Ortler Alps",
+      "country": "Italy",
+      "kinds": ["climb"],
+      "description": "From the Venosta valley through Trafoi and up 48 numbered hairpins to one of the highest paved passes in the Alps.",
+      "waypoints": [
+        [46.6177, 10.5946],
+        [46.5287, 10.453]
+      ],
+      "reference": {
+        "distanceKm": 24.3,
+        "ascentM": 1808,
+        "sure": true,
+        "note": "Prato 915 m to the pass 2757 m"
+      }
+    },
+    {
+      "id": "builtin-col-du-tourmalet",
+      "name": "Col du Tourmalet from Luz",
+      "region": "Pyrenees",
+      "country": "France",
+      "kinds": ["climb"],
+      "description": "The western side of the highest paved pass in the French Pyrenees, through Barèges into open mountain pasture.",
+      "waypoints": [
+        [42.8722, -0.003],
+        [42.9071, 0.1207],
+        [42.913, 0.1374],
+        [42.9084, 0.1452]
+      ],
+      "closure": "Mapped as closed to everybody in the winter snapshot; the pass opens about May to November",
+      "reference": {
+        "distanceKm": 19,
+        "ascentM": 1404,
+        "sure": true,
+        "note": "Luz-Saint-Sauveur 711 m to the pass 2115 m"
+      }
+    },
+    {
+      "id": "builtin-haleakala",
+      "name": "Haleakalā from the sea",
+      "region": "Maui, Hawaii",
+      "country": "United States",
+      "kinds": ["climb", "long"],
+      "description": "From the beach at Pāʻia to a volcano's summit without a single descent worth the name: one of the longest paved climbs anywhere.",
+      "waypoints": [
+        [20.9161, -156.3806],
+        [20.7102, -156.2526]
+      ],
+      "reference": {
+        "distanceKm": 57.5,
+        "ascentM": 3050,
+        "sure": true,
+        "note": "Pāʻia to the summit at 3055 m; usually given as 56 to 58 km"
+      }
+    },
+    {
+      "id": "builtin-kesselberg",
+      "name": "Kesselberg from Kochel",
+      "region": "Bavarian Prealps",
+      "country": "Germany",
+      "kinds": ["climb"],
+      "description": "Along the Kochelsee, up the hairpins of the Kesselberg to the pass and down to Urfeld on the Walchensee.",
+      "waypoints": [
+        [47.6585, 11.369],
+        [47.6178, 11.3457]
+      ],
+      "reference": {
+        "ascentM": 260,
+        "sure": false,
+        "note": "Kochelsee about 600 m to the pass at 858 m; the rest is the village and the road along the lake"
+      }
+    },
+    {
+      "id": "builtin-passo-giau",
+      "name": "Passo Giau from Selva di Cadore",
+      "region": "Dolomites",
+      "country": "Italy",
+      "kinds": ["climb"],
+      "description": "Short, steep and hardly ever easing: 29 hairpins from the Fiorentina valley to a grassy saddle under bare rock walls.",
+      "waypoints": [
+        [46.4515, 12.035],
+        [46.4828, 12.0535]
+      ],
+      "reference": {
+        "distanceKm": 10.1,
+        "ascentM": 922,
+        "sure": true,
+        "note": "Selva di Cadore to the pass at 2236 m"
+      }
+    },
+    {
+      "id": "builtin-around-the-sella",
+      "name": "Around the Sella",
+      "region": "Dolomites",
+      "country": "Italy",
+      "kinds": ["rolling", "long"],
+      "description": "Four passes in one lap around the Sella massif: Gardena, Sella, Pordoi and Campolongo, starting in Corvara.",
+      "waypoints": [
+        [46.55, 11.8735],
+        [46.5497, 11.8085],
+        [46.5085, 11.7575],
+        [46.4876, 11.8118],
+        [46.4975, 11.874],
+        [46.5195, 11.874]
+      ],
+      "loop": true,
+      "reference": {
+        "distanceKm": 53,
+        "ascentM": 1700,
+        "sure": true,
+        "note": "Usually given as 52 to 55 km with 1650 to 1780 m"
+      }
+    },
+    {
+      "id": "builtin-amalfi-coast",
+      "name": "Amalfi Coast",
+      "region": "Campania",
+      "country": "Italy",
+      "kinds": ["rolling", "long"],
+      "description": "The coast road from Meta over to Positano, Amalfi and Maiori, carved into the cliffs all the way to Vietri sul Mare.",
+      "waypoints": [
+        [40.6413, 14.4184],
+        [40.672, 14.728]
+      ],
+      "reference": {
+        "distanceKm": 50.4,
+        "sure": true,
+        "note": "Length of the state road SS 163; no climbing figure known"
+      }
+    },
+    {
+      "id": "builtin-wachau",
+      "name": "Wachau along the Danube",
+      "region": "Lower Austria",
+      "country": "Austria",
+      "kinds": ["flat"],
+      "description": "Up the Danube from Krems through the vineyards, past Dürnstein and Spitz to the bridge near Melk, much of it on the riverside cycleway.",
+      "waypoints": [
+        [48.409, 15.596],
+        [48.3955, 15.5205],
+        [48.3655, 15.414],
+        [48.299, 15.407],
+        [48.2408, 15.337]
+      ],
+      "reference": {
+        "distanceKm": 36,
+        "sure": false,
+        "note": "Length of the valley between Krems and Melk"
+      }
+    },
+    {
+      "id": "builtin-valepp",
+      "name": "Valepp loop from the Tegernsee",
+      "region": "Bavarian Prealps",
+      "country": "Germany",
+      "kinds": ["rolling", "long"],
+      "description": "From Rottach-Egern over Sutten into the quiet Valepp, up to the Spitzingsee, down the hairpins to the Schliersee and back to the Tegernsee.",
+      "waypoints": [
+        [47.69, 11.7707],
+        [47.6745, 11.8145],
+        [47.6227, 11.8923],
+        [47.706, 11.875],
+        [47.734, 11.86],
+        [47.748, 11.84],
+        [47.7496, 11.7419],
+        [47.707, 11.7575]
+      ],
+      "loop": true,
+      "reference": {
+        "sure": false,
+        "note": "No published figure known; Spitzingsattel is signed at about 1129 m, Tegernsee 726 m, Schliersee 777 m"
+      }
+    }
+  ]
+}

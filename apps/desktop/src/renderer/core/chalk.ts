@@ -39,11 +39,14 @@ export interface CatalogueSource {
   totalDistanceM: number;
   loop: boolean;
   profile: readonly number[];
+  /** Set on built-in routes on real roads. */
+  region?: string;
 }
 
 /**
  * The routes a phone of the circle may write on: those with a shareable identity (built-in and
- * content-derived ids), the selected one first, ≤ 30, profiles ≤ 200 points.
+ * content-derived ids), the selected one first and the built-in real roads last (there are
+ * many), ≤ 30, profiles ≤ 200 points.
  */
 export function routeCatalogue(
   routes: readonly CatalogueSource[],
@@ -52,7 +55,9 @@ export function routeCatalogue(
   const out: RouteCatalogueEntry[] = [];
   const ordered = [
     ...routes.filter((r) => r.id === selectedId),
-    ...routes.filter((r) => r.id !== selectedId),
+    ...routes
+      .filter((r) => r.id !== selectedId)
+      .sort((a, b) => Number(!!a.region) - Number(!!b.region)),
   ];
   for (const r of ordered) {
     const id = chalkRouteId(r.id);

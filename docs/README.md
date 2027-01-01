@@ -5,6 +5,8 @@
 - [getting-started.md](getting-started.md) — build or install, first start, the start screen and
   the ride view, the countdown, power smoothing, pairing devices (controller buttons and levers),
   battery levels, the overlay and its hotkey, simulation mode, where the log is
+- [built-in-routes.md](built-in-routes.md) — the built-in routes on real roads: the list, how they are
+  generated, data sources and licences (the route data is ODbL)
 - [routes.md](routes.md) — riding real routes from GPX files: importing, what happens to noisy
   elevation, starting part-way or jumping by clicking the profile, difficulty, loops and laps,
   sharing limits, surroundings from OpenStreetMap, the weather (wind) of a day, recording with a

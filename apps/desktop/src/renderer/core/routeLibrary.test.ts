@@ -1,4 +1,4 @@
-import { buildRoute, decodeRoute, parseGpx } from '@freilauf/routes';
+import { buildRoute, builtinRoutes, catalogueItems, decodeRoute, parseGpx } from '@freilauf/routes';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_IMPORTED_ROUTES,
@@ -20,11 +20,15 @@ function gpx(n: number, lat = 46, name: string | null = 'Home loop'): string {
   return `<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">${meta}<trk><trkseg>${pts}</trkseg></trk></gpx>`;
 }
 
+/** How many routes come with the app. */
+const BUILTINS = builtinRoutes().length + catalogueItems().length;
+
 describe('RouteLibrary', () => {
   it('lists the built-in routes first, with thumbnails', () => {
     const lib = new RouteLibrary(null);
     const list = lib.list();
-    expect(list.map((e) => e.source)).toEqual(['builtin', 'builtin', 'builtin', 'builtin']);
+    expect(list.map((e) => e.source)).toEqual(new Array(BUILTINS).fill('builtin'));
+    for (const e of list) expect(e.kinds?.length).toBeGreaterThan(0);
     for (const e of list) {
       expect(e.profile.length).toBeLessThanOrEqual(200);
       expect(e.profile.length).toBeGreaterThan(10);
@@ -70,7 +74,18 @@ describe('RouteLibrary', () => {
     const builtin = lib.list()[0]!;
     const r = lib.add(lib.get(builtin.id)!.track);
     expect(r.ok && r.entry.source).toBe('builtin');
-    expect(lib.list()).toHaveLength(4);
+    expect(lib.list()).toHaveLength(BUILTINS);
+  });
+
+  it('offers real roads with where they are, and credits the data in an exported file', () => {
+    const lib = new RouteLibrary(null);
+    const real = lib.list().filter((e) => e.region);
+    expect(real).toHaveLength(catalogueItems().length);
+    const found = lib.get(real[0]!.id)!;
+    expect(found.track.id).toBe(real[0]!.id);
+    expect(found.track.totalDistanceM).toBeCloseTo(real[0]!.totalDistanceM, -1);
+    expect(lib.export(real[0]!.id)!.text).toContain('© OpenStreetMap contributors (ODbL)');
+    expect(lib.export('builtin-steady-climb')!.text).not.toContain('OpenStreetMap');
   });
 
   it('remembers the start point per route, across restarts, with a reset', () => {
@@ -142,7 +157,7 @@ describe('RouteLibrary', () => {
     expect(lib.remove(r.entry.id)).toBe(false);
     expect(JSON.parse(storage.map.get(ROUTE_INDEX_KEY)!)).toEqual([]);
     expect(storage.map.get(ROUTE_KEY_PREFIX + r.entry.id) ?? '').toBe('');
-    expect(new RouteLibrary(storage).list()).toHaveLength(4);
+    expect(new RouteLibrary(storage).list()).toHaveLength(BUILTINS);
   });
 
   it('keeps a route in memory when storage is full, and says so', () => {
@@ -153,7 +168,7 @@ describe('RouteLibrary', () => {
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.warnings.join()).toMatch(/could not be saved permanently/);
     expect(lib.saveFailed).toBe(true);
-    expect(lib.list()).toHaveLength(5);
+    expect(lib.list()).toHaveLength(BUILTINS + 1);
   });
 
   it('refuses beyond the route count limit', () => {
@@ -172,9 +187,9 @@ describe('RouteLibrary', () => {
     const storage = memoryStorage();
     storage.map.set(ROUTE_INDEX_KEY, JSON.stringify(['route-x', 5, 'route-y']));
     storage.map.set(`${ROUTE_KEY_PREFIX}route-x`, '{"f":"freilauf-route"}');
-    expect(new RouteLibrary(storage).list()).toHaveLength(4);
+    expect(new RouteLibrary(storage).list()).toHaveLength(BUILTINS);
     storage.map.set(ROUTE_INDEX_KEY, '{nope');
-    expect(new RouteLibrary(storage).list()).toHaveLength(4);
+    expect(new RouteLibrary(storage).list()).toHaveLength(BUILTINS);
   });
 
   it('exports the prepared route as GPX', () => {

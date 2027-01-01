@@ -1,9 +1,12 @@
-import type { BuildStats, RouteTimes, RouteTrack } from '@freilauf/routes';
+import type { BuildStats, CatalogueKind, RouteTimes, RouteTrack } from '@freilauf/routes';
 import {
   builtinRoutes,
+  CATALOGUE_ATTRIBUTION,
+  catalogueItems,
   decodeRoute,
   decodeRouteTimes,
   encodeRoute,
+  getCatalogueRoute,
   normalizeRouteStart,
   outline,
   parseGpx,
@@ -32,6 +35,12 @@ export interface RouteEntry {
    * on a profile or the map and remembered (docs/routes.md, "Choosing where to start, and jumping").
    */
   startM?: number;
+  /** Built-in routes only: what the route is good for. */
+  kinds?: readonly CatalogueKind[];
+  /** Built-in routes on real roads only: where it is ("Dolomites, Italy"). */
+  region?: string;
+  /** An idea that goes with the route. */
+  challenge?: string;
 }
 
 export type RouteImportResult =
@@ -68,6 +77,13 @@ export const ROUTE_TIMES_KEY_PREFIX = 'freilauf.routeTimes.v1.';
 
 const ENTRY_POINTS = 200;
 
+/** A real road leaves the app with the credit its data asks for. */
+function credited({ entry, track }: { entry: RouteEntry; track: RouteTrack }): RouteTrack {
+  if (!entry.region) return track;
+  const description = [track.description, `${CATALOGUE_ATTRIBUTION}.`].filter(Boolean).join(' ');
+  return { ...track, description };
+}
+
 function entryFor(track: RouteTrack, source: RouteEntry['source']): RouteEntry {
   return {
     id: track.id,
@@ -83,6 +99,33 @@ function entryFor(track: RouteTrack, source: RouteEntry['source']): RouteEntry {
   };
 }
 
+/** What the made-up built-in routes are good for, like the real ones say themselves. */
+const MADE_UP_KINDS: Readonly<Record<string, readonly CatalogueKind[]>> = {
+  'builtin-rolling-loop': ['rolling'],
+  'builtin-steady-climb': ['climb'],
+  'builtin-punchy-circuit': ['rolling'],
+  'builtin-flat-out-and-back': ['flat'],
+};
+
+interface Builtin {
+  entry: RouteEntry;
+  /** The track, decoded on first use. */
+  track: () => RouteTrack | null;
+}
+
+function builtins(): Builtin[] {
+  return [
+    ...builtinRoutes().map((track) => ({
+      entry: { ...entryFor(track, 'builtin'), kinds: MADE_UP_KINDS[track.id] ?? [] },
+      track: () => track,
+    })),
+    ...catalogueItems().map(({ country, region, ...item }) => ({
+      entry: { ...item, source: 'builtin' as const, region: `${region}, ${country}` },
+      track: () => getCatalogueRoute(item.id),
+    })),
+  ];
+}
+
 interface Stored {
   track: RouteTrack;
   entry: RouteEntry;
@@ -93,7 +136,7 @@ interface Stored {
 /** Built-in routes and the rider's imported ones, kept in localStorage (one key per route). */
 export class RouteLibrary {
   readonly #storage: KeyValueStorage | null;
-  readonly #builtin: { track: RouteTrack; entry: RouteEntry }[];
+  readonly #builtin: readonly Builtin[];
   #imported: Stored[] = [];
   /** Start points by route id (metres > 0), in insertion order. */
   #starts = new Map<string, number>();
@@ -104,7 +147,7 @@ export class RouteLibrary {
 
   constructor(storage: KeyValueStorage | null) {
     this.#storage = storage;
-    this.#builtin = builtinRoutes().map((track) => ({ track, entry: entryFor(track, 'builtin') }));
+    this.#builtin = builtins();
     this.#load();
     this.#loadStarts();
   }
@@ -146,11 +189,12 @@ export class RouteLibrary {
   }
 
   get(id: string): { entry: RouteEntry; track: RouteTrack } | null {
-    return (
-      this.#builtin.find((b) => b.track.id === id) ??
-      this.#imported.find((i) => i.track.id === id) ??
-      null
-    );
+    const builtin = this.#builtin.find((b) => b.entry.id === id);
+    if (builtin) {
+      const track = builtin.track();
+      return track && { entry: builtin.entry, track };
+    }
+    return this.#imported.find((i) => i.track.id === id) ?? null;
   }
 
   /** Characters the imported routes take in storage. */
@@ -215,7 +259,7 @@ export class RouteLibrary {
 
   /** Adds (or replaces, by id) an imported route. Never shadows a built-in. */
   add(track: RouteTrack): RouteImportResult {
-    const builtin = this.#builtin.find((b) => b.track.id === track.id);
+    const builtin = this.#builtin.find((b) => b.entry.id === track.id);
     if (builtin) return { ok: true, entry: builtin.entry, warnings: [] };
     const text = encodeRoute(track);
     const others = this.#imported.filter((i) => i.track.id !== track.id);
@@ -275,7 +319,7 @@ export class RouteLibrary {
     const found = this.get(id);
     if (!found) return null;
     const base = found.track.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'route';
-    return { fileName: `${base}.gpx`, text: routeToGpx(found.track) };
+    return { fileName: `${base}.gpx`, text: routeToGpx(credited(found)) };
   }
 
   #write(key: string, value: string): boolean {

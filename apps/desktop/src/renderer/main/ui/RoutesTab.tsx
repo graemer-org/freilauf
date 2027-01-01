@@ -1,6 +1,12 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
-import { normalizeRouteStart, type SceneryFeatures } from '@freilauf/routes';
+import {
+  CATALOGUE_ATTRIBUTION,
+  CATALOGUE_KINDS,
+  type CatalogueKind,
+  normalizeRouteStart,
+  type SceneryFeatures,
+} from '@freilauf/routes';
 import { chalkRouteId } from '@freilauf/p2p';
 import { ChalkComposer, ChalkList } from './ChalkUi';
 import { useCompanion } from './CheerUi';
@@ -130,8 +136,8 @@ export function RouteDetails({
     [entry, track, total],
   );
   const steepest = useMemo(
-    () => steepestGradient(entry.profile, entry.totalDistanceM, 200),
-    [entry.profile, entry.totalDistanceM],
+    () => steepestGradient(track?.elevationM ?? entry.profile, entry.totalDistanceM, 200),
+    [track, entry.profile, entry.totalDistanceM],
   );
   const label = routeImageLabel(entry);
   // Chalk messages (ADR 0014): only routes with a shareable identity can carry them.
@@ -223,6 +229,11 @@ export function RouteDetails({
         </p>
       )}
       {entry.description && <p className="wo-description">{entry.description}</p>}
+      {entry.challenge && (
+        <p className="wo-description" data-testid="route-challenge">
+          <strong>Challenge:</strong> {entry.challenge}
+        </p>
+      )}
       {chalkId && <ChalkList routeId={chalkId} />}
       {chalkId && writeAt !== null && (
         <ChalkComposer
@@ -378,6 +389,14 @@ function RouteRow({
           {entry.name}
           {shared && <span className="tag tag-accent">Sharing</span>}
         </h3>
+        {entry.source === 'builtin' && (
+          <p className="wo-meta" data-testid="route-where">
+            {[
+              entry.region ?? 'Made-up road',
+              ...(entry.kinds ?? []).map((k) => KIND_LABEL[k]),
+            ].join(' · ')}
+          </p>
+        )}
         {entry.description && <p className="wo-desc">{entry.description}</p>}
         <p className="wo-meta" data-testid="route-summary">
           {routeSummary(entry)}
@@ -570,6 +589,107 @@ export async function importRouteFiles(
   return out;
 }
 
+// ───────────── built-in routes ─────────────
+
+const KIND_LABEL: Readonly<Record<CatalogueKind, string>> = {
+  climb: 'Climb',
+  rolling: 'Rolling',
+  flat: 'Flat',
+  long: 'Long',
+};
+
+const SORTS = {
+  suggested: 'Suggested',
+  shortest: 'Shortest first',
+  longest: 'Longest first',
+  'most-climbing': 'Most climbing first',
+  'least-climbing': 'Least climbing first',
+} as const;
+export type RouteSort = keyof typeof SORTS;
+
+/** The built-in routes of one kind in the chosen order; "suggested" = real roads first. */
+export function arrangeRoutes(
+  routes: readonly RouteEntry[],
+  kind: CatalogueKind | 'all',
+  sort: RouteSort,
+): RouteEntry[] {
+  const order: Record<RouteSort, (a: RouteEntry, b: RouteEntry) => number> = {
+    suggested: (a, b) => Number(!a.region) - Number(!b.region),
+    shortest: (a, b) => a.totalDistanceM - b.totalDistanceM,
+    longest: (a, b) => b.totalDistanceM - a.totalDistanceM,
+    'most-climbing': (a, b) => b.ascentM - a.ascentM,
+    'least-climbing': (a, b) => a.ascentM - b.ascentM,
+  };
+  return routes.filter((r) => kind === 'all' || r.kinds?.includes(kind)).sort(order[sort]);
+}
+
+function BuiltinRoutes({
+  routes,
+  ...rowProps
+}: { routes: readonly RouteEntry[] } & Omit<Parameters<typeof RouteRow>[0], 'entry'>) {
+  const [kind, setKind] = useState<CatalogueKind | 'all'>('all');
+  const [sort, setSort] = useState<RouteSort>('suggested');
+  const shown = useMemo(() => arrangeRoutes(routes, kind, sort), [routes, kind, sort]);
+  const sortId = useId();
+  return (
+    <section aria-labelledby="rt-builtin-title" className="wo-section" data-testid="routes-builtin">
+      <div className="section-head">
+        <h2 id="rt-builtin-title" className="section-title">
+          Built-in routes
+        </h2>
+        <span className="hint">Real roads, and a few made-up ones to try things out.</span>
+      </div>
+      {routes.length === 0 ? (
+        <p className="card wo-empty-line">No built-in routes in this build.</p>
+      ) : (
+        <>
+          <div className="rt-filter">
+            <div className="seg" role="group" aria-label="Kind of route">
+              {(['all', ...CATALOGUE_KINDS] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="seg-item"
+                  aria-pressed={kind === k}
+                  data-testid={`route-kind-${k}`}
+                  onClick={() => setKind(k)}
+                >
+                  {k === 'all' ? 'All' : KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <label htmlFor={sortId} className="rt-sort">
+              Sort by
+              <select
+                id={sortId}
+                value={sort}
+                data-testid="route-sort"
+                onChange={(e) => setSort(e.currentTarget.value as RouteSort)}
+              >
+                {Object.entries(SORTS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <ul className="list card wo-list">
+            {shown.map((e) => (
+              <RouteRow key={e.id} entry={e} {...rowProps} />
+            ))}
+          </ul>
+          <p className="hint rt-credit" data-testid="routes-attribution">
+            {CATALOGUE_ATTRIBUTION}. Heights from public terrain tiles: EU-DEM (Copernicus, European
+            Union), Digitales Geländemodell Österreich, U.S. Geological Survey (3DEP, SRTM,
+            GMTED2010), NOAA (ETOPO1).
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 // ───────────── tab ─────────────
 
 export interface RoutesTabProps {
@@ -700,23 +820,7 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
         </p>
       )}
 
-      <section aria-labelledby="rt-builtin-title" className="wo-section">
-        <div className="section-head">
-          <h2 id="rt-builtin-title" className="section-title">
-            Built-in routes
-          </h2>
-          <span className="hint">Made-up roads to try the feature.</span>
-        </div>
-        {builtin.length === 0 ? (
-          <p className="card wo-empty-line">No built-in routes in this build.</p>
-        ) : (
-          <ul className="list card wo-list">
-            {builtin.map((e) => (
-              <RouteRow key={e.id} entry={e} {...rowProps} />
-            ))}
-          </ul>
-        )}
-      </section>
+      <BuiltinRoutes routes={builtin} {...rowProps} />
 
       {sharing && (
         <section

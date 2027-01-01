@@ -12,7 +12,7 @@ import { MainApp } from './index';
 import type { RouteEntry } from './routesApi';
 import { AppContext } from './hooks';
 import { JumpConfirm } from './RoutePick';
-import { importRouteFiles, MAX_ROUTE_IMPORT_BYTES, RouteDetails } from './RoutesTab';
+import { arrangeRoutes, importRouteFiles, MAX_ROUTE_IMPORT_BYTES, RouteDetails } from './RoutesTab';
 import { syntheticTrack } from './scene/testTrack';
 
 const track = syntheticTrack(
@@ -510,5 +510,36 @@ describe('importRouteFiles', () => {
     expect(out[0]!.name).toBe('Good one');
     expect(out[0]!.messages[0]).toBe('Note: The file has no elevation: the route will be flat.');
     expect(out[1]!.messages).toEqual(['This file has no track points.']);
+  });
+});
+
+describe('built-in routes', () => {
+  const routes = [
+    entry({ id: 'made-up', kinds: ['rolling'], totalDistanceM: 12_000, ascentM: 140 }),
+    entry({
+      id: 'pass',
+      region: 'Alps, Italy',
+      kinds: ['climb'],
+      totalDistanceM: 25_000,
+      ascentM: 1800,
+    }),
+    entry({
+      id: 'volcano',
+      region: 'Maui',
+      kinds: ['climb', 'long'],
+      totalDistanceM: 57_000,
+      ascentM: 3000,
+    }),
+  ];
+  const ids = (...args: Parameters<typeof arrangeRoutes>) =>
+    arrangeRoutes(...args).map((r) => r.id);
+
+  it('are filtered by kind and sorted by distance or climbing', () => {
+    expect(ids(routes, 'all', 'suggested')).toEqual(['pass', 'volcano', 'made-up']);
+    expect(ids(routes, 'climb', 'longest')).toEqual(['volcano', 'pass']);
+    expect(ids(routes, 'long', 'suggested')).toEqual(['volcano']);
+    expect(ids(routes, 'all', 'shortest')).toEqual(['made-up', 'pass', 'volcano']);
+    expect(ids(routes, 'all', 'most-climbing')).toEqual(['volcano', 'pass', 'made-up']);
+    expect(ids(routes, 'flat', 'suggested')).toEqual([]);
   });
 });

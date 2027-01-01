@@ -22,6 +22,7 @@
  */
 import {
   bothWays,
+  type CatalogueKind,
   type RouteTrack,
   type SceneryFeatures,
   type SceneryModel,
@@ -46,6 +47,11 @@ export interface RouteEntry {
   outline: [number, number][];
   /** Where the next ride starts (m along the route); absent = from the beginning. */
   startM?: number;
+  /** Built-in routes: what the route is good for. */
+  kinds?: readonly CatalogueKind[];
+  /** Built-in routes on real roads: where it is. */
+  region?: string;
+  challenge?: string;
 }
 
 export interface SharedRoute {
