@@ -8,7 +8,7 @@ follows the road, you can start anywhere on it, share it with a group (up to abo
 surroundings (houses, junctions, lights) can be loaded from the route's details as for an imported
 route. Historical weather cannot, as nobody rode these on a day.
 
-There are 86 of them. The reference figures are the commonly quoted ones, entered by hand from memory and
+There are 108 of them. The reference figures are the commonly quoted ones, entered by hand from memory and
 **not checked against a published source**; “about” marks the less certain ones. They are a check on
 the result, never an input to it. Four more routes in the list (Flat loop, Rolling loop, Punchy circuit,
 Alpine climb) are made up.
@@ -85,39 +85,61 @@ Alpine climb) are made up.
 | Mauna Kea from Hilo                 | Hawaii, United States                                    | Climb, Long | 54.7 km  | 2801 m   | 54.7 km, 2804 m |
 | Haleakalā from the sea              | Maui, Hawaii, United States                              | Climb, Long | 56.7 km  | 3043 m   | 57.5 km, 3050 m |
 
-### Rolling roads (15)
+### Rolling roads (27)
 
-| Route                                        | Where                        | Kind                 | Distance | Climbing | Reference     |
-| -------------------------------------------- | ---------------------------- | -------------------- | -------- | -------- | ------------- |
-| Vosges crest road                            | Alsace, France               | Rolling, Long        | 69.7 km  | 824 m    | none known    |
-| Corsica west coast, Calvi to Porto           | Corsica, France              | Rolling, Long        | 81.1 km  | 929 m    | none known    |
-| Corniche de l’Estérel                        | Côte d’Azur, France          | Rolling              | 30.9 km  | 210 m    | none known    |
-| Valepp loop from the Tegernsee               | Bavarian Prealps, Germany    | Rolling, Long        | 48.9 km  | 691 m    | none known    |
-| Black Forest High Road                       | Black Forest, Germany        | Rolling, Climb, Long | 56.2 km  | 1183 m   | about 60 km   |
-| Rur lake loop                                | Eifel, Germany               | Rolling              | 53.0 km  | 865 m    | none known    |
-| Ring of Kerry                                | County Kerry, Ireland        | Rolling, Long        | 167.7 km | 1342 m   | about 175 km  |
-| Amalfi Coast                                 | Campania, Italy              | Rolling, Long        | 48.5 km  | 672 m    | 50.4 km       |
-| Around the Sella                             | Dolomites, Italy             | Rolling, Long        | 51.1 km  | 1621 m   | 53 km, 1700 m |
-| Chianti loop from Greve                      | Tuscany, Italy               | Rolling, Long        | 55.0 km  | 1186 m   | none known    |
-| Atlantic Ocean Road                          | Nordmøre, Norway             | Rolling              | 52.2 km  | 289 m    | none known    |
-| Chapman’s Peak and the Cape coast            | Cape Peninsula, South Africa | Rolling              | 48.8 km  | 505 m    | none known    |
-| Cap de Formentor from Port de Pollença       | Mallorca, Spain              | Rolling              | 18.0 km  | 408 m    | none known    |
-| Scotland’s north coast, Durness to Bettyhill | Sutherland, United Kingdom   | Rolling, Long        | 68.3 km  | 834 m    | none known    |
-| Big Sur coast road                           | California, United States    | Rolling, Long        | 118.9 km | 1534 m   | about 120 km  |
+| Route                                        | Where                               | Kind                 | Distance | Climbing | Reference     |
+| -------------------------------------------- | ----------------------------------- | -------------------- | -------- | -------- | ------------- |
+| Round the Attersee                           | Salzkammergut, Austria              | Rolling              | 46.9 km  | 195 m    | about 47 km   |
+| Flemish Ardennes loop from Oudenaarde        | East Flanders, Belgium              | Rolling              | 46.3 km  | 373 m    | none known    |
+| Vosges crest road                            | Alsace, France                      | Rolling, Long        | 69.7 km  | 824 m    | none known    |
+| Corsica west coast, Calvi to Porto           | Corsica, France                     | Rolling, Long        | 81.1 km  | 929 m    | none known    |
+| Corniche de l’Estérel                        | Côte d’Azur, France                 | Rolling              | 30.9 km  | 210 m    | none known    |
+| Round the Forggensee from Füssen             | Allgäu, Germany                     | Rolling              | 34.0 km  | 207 m    | about 32 km   |
+| Five Lakes loop from Starnberg               | Bavarian Alpine foreland, Germany   | Rolling              | 48.3 km  | 461 m    | none known    |
+| Round Lake Starnberg                         | Bavarian Alpine foreland, Germany   | Rolling, Long        | 49.8 km  | 291 m    | about 49 km   |
+| Round the Ammersee                           | Bavarian Alpine foreland, Germany   | Rolling              | 45.4 km  | 212 m    | about 45 km   |
+| Round the Tegernsee                          | Bavarian Prealps, Germany           | Rolling              | 19.0 km  | 141 m    | about 20 km   |
+| Valepp loop from the Tegernsee               | Bavarian Prealps, Germany           | Rolling, Long        | 48.9 km  | 691 m    | none known    |
+| Black Forest High Road                       | Black Forest, Germany               | Rolling, Climb, Long | 56.2 km  | 1183 m   | about 60 km   |
+| Amper and Glonn valley loop from Dachau      | Dachau hinterland, Germany          | Rolling, Long        | 53.7 km  | 265 m    | none known    |
+| Rur lake loop                                | Eifel, Germany                      | Rolling              | 53.0 km  | 865 m    | none known    |
+| Isar valley loop south of Munich             | Munich and the Isar valley, Germany | Rolling, Long        | 58.9 km  | 399 m    | none known    |
+| Kaiserstuhl loop from Breisach               | Upper Rhine, Germany                | Rolling, Long        | 51.5 km  | 400 m    | none known    |
+| Ring of Kerry                                | County Kerry, Ireland               | Rolling, Long        | 167.7 km | 1342 m   | about 175 km  |
+| Amalfi Coast                                 | Campania, Italy                     | Rolling, Long        | 48.5 km  | 672 m    | 50.4 km       |
+| Around the Sella                             | Dolomites, Italy                    | Rolling, Long        | 51.1 km  | 1621 m   | 53 km, 1700 m |
+| Chianti loop from Greve                      | Tuscany, Italy                      | Rolling, Long        | 55.0 km  | 1186 m   | none known    |
+| Crete Senesi loop from Asciano               | Tuscany, Italy                      | Rolling, Long        | 61.5 km  | 715 m    | none known    |
+| Atlantic Ocean Road                          | Nordmøre, Norway                    | Rolling              | 52.2 km  | 289 m    | none known    |
+| Chapman’s Peak and the Cape coast            | Cape Peninsula, South Africa        | Rolling              | 48.8 km  | 505 m    | none known    |
+| Cap de Formentor from Port de Pollença       | Mallorca, Spain                     | Rolling              | 18.0 km  | 408 m    | none known    |
+| Pla de Mallorca loop from Sineu              | Mallorca, Spain                     | Rolling, Long        | 49.3 km  | 320 m    | none known    |
+| Scotland’s north coast, Durness to Bettyhill | Sutherland, United Kingdom          | Rolling, Long        | 68.3 km  | 834 m    | none known    |
+| Big Sur coast road                           | California, United States           | Rolling, Long        | 118.9 km | 1534 m   | about 120 km  |
 
-### Flat roads (9)
+### Flat roads (19)
 
-| Route                                  | Where                                            | Kind       | Distance | Climbing | Reference    |
-| -------------------------------------- | ------------------------------------------------ | ---------- | -------- | -------- | ------------ |
-| Wachau along the Danube                | Lower Austria, Austria                           | Flat       | 34.8 km  | 57 m     | about 36 km  |
-| Round Lake Neusiedl                    | Burgenland and Western Hungary, Austria, Hungary | Flat, Long | 111.1 km | 306 m    | none known   |
-| Loire from Blois to Tours              | Loire valley, France                             | Flat, Long | 57.0 km  | 106 m    | about 63 km  |
-| Moselle from Trier to Cochem           | Moselle valley, Germany                          | Flat, Long | 135.8 km | 361 m    | about 140 km |
-| Rhine gorge from Bingen to Koblenz     | Upper Middle Rhine, Germany                      | Flat, Long | 62.4 km  | 221 m    | about 63 km  |
-| Round the upper Lake Constance         | Lake Constance, Germany, Switzerland, Austria    | Flat, Long | 179.7 km | 592 m    | none known   |
-| Po delta loop from Comacchio           | Po delta, Italy                                  | Flat, Long | 64.1 km  | 55 m     | none known   |
-| IJsselmeer dyke from Hoorn to Lelystad | North Holland and Flevoland, Netherlands         | Flat       | 45.6 km  | 9 m      | none known   |
-| Lake Geneva north shore                | Lake Geneva, Switzerland                         | Flat, Long | 84.1 km  | 260 m    | about 92 km  |
+| Route                                     | Where                                            | Kind       | Distance | Climbing | Reference    |
+| ----------------------------------------- | ------------------------------------------------ | ---------- | -------- | -------- | ------------ |
+| Round Lake Neusiedl                       | Burgenland and Western Hungary, Austria, Hungary | Flat, Long | 111.1 km | 306 m    | none known   |
+| Wachau along the Danube                   | Lower Austria, Austria                           | Flat       | 34.8 km  | 57 m     | about 36 km  |
+| Rhine plain loop from Colmar              | Alsace, France                                   | Flat, Long | 58.3 km  | 50 m     | none known   |
+| Camargue loop from Arles                  | Camargue, France                                 | Flat, Long | 74.8 km  | 38 m     | none known   |
+| Loire from Blois to Tours                 | Loire valley, France                             | Flat, Long | 57.0 km  | 106 m    | about 63 km  |
+| Altmühl from Eichstätt to Beilngries      | Altmühl valley, Germany                          | Flat       | 39.6 km  | 133 m    | none known   |
+| Danube from Regensburg to Straubing       | Bavarian Danube, Germany                         | Flat       | 47.9 km  | 83 m     | none known   |
+| Round the Chiemsee                        | Chiemgau, Germany                                | Flat, Long | 59.6 km  | 163 m    | none known   |
+| Round the upper Lake Constance            | Lake Constance, Germany, Switzerland, Austria    | Flat, Long | 179.7 km | 592 m    | none known   |
+| Moselle from Trier to Cochem              | Moselle valley, Germany                          | Flat, Long | 135.8 km | 361 m    | about 140 km |
+| Erdinger Moos loop by Erding and Freising | Munich gravel plain, Germany                     | Flat, Long | 73.7 km  | 113 m    | none known   |
+| Rhine gorge from Bingen to Koblenz        | Upper Middle Rhine, Germany                      | Flat, Long | 62.4 km  | 221 m    | about 63 km  |
+| Lake Balaton north shore                  | Lake Balaton, Hungary                            | Flat, Long | 66.8 km  | 240 m    | none known   |
+| Lake Garda east shore                     | Lake Garda, Italy                                | Flat, Long | 59.2 km  | 177 m    | none known   |
+| Mincio from Peschiera to Mantua           | Lombardy and Veneto, Italy                       | Flat       | 43.1 km  | 107 m    | about 43 km  |
+| Po delta loop from Comacchio              | Po delta, Italy                                  | Flat, Long | 64.1 km  | 55 m     | none known   |
+| IJsselmeer dyke from Hoorn to Lelystad    | North Holland and Flevoland, Netherlands         | Flat       | 45.6 km  | 9 m      | none known   |
+| Alblasserwaard loop from Kinderdijk       | South Holland, Netherlands                       | Flat, Long | 66.1 km  | 25 m     | none known   |
+| Lake Geneva north shore                   | Lake Geneva, Switzerland                         | Flat, Long | 84.1 km  | 260 m    | about 92 km  |
 
 ## How good is the data?
 

@@ -1,0 +1,460 @@
+[
+  {
+    "id": "builtin-isar-valley-loop",
+    "name": "Isar valley loop south of Munich",
+    "region": "Munich and the Isar valley",
+    "country": "Germany",
+    "kinds": ["rolling", "long"],
+    "description": "Up the left bank of the Isar from Thalkirchen by Schäftlarn to Wolfratshausen, and back by Egling, Straßlach and Grünwald.",
+    "waypoints": [
+      [48.10099, 11.548],
+      [48.06224, 11.52086],
+      [48.02, 11.48685],
+      [47.98503, 11.45597],
+      [47.95053, 11.43498],
+      [47.9129, 11.42224],
+      [47.9231, 11.50677],
+      [47.96217, 11.53484],
+      [48.00451, 11.51285],
+      [48.0398, 11.52329]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-lake-starnberg",
+    "name": "Round Lake Starnberg",
+    "region": "Bavarian Alpine foreland",
+    "country": "Germany",
+    "kinds": ["rolling", "long"],
+    "description": "A full lap from Starnberg, down the quiet east shore to Seeshaupt and back by Bernried, Tutzing and Possenhofen.",
+    "waypoints": [
+      [47.99791, 11.3424],
+      [47.96649, 11.35607],
+      [47.9091, 11.33497],
+      [47.87598, 11.33339],
+      [47.82892, 11.33927],
+      [47.82502, 11.30164],
+      [47.86597, 11.29299],
+      [47.90908, 11.28022],
+      [47.95902, 11.30928]
+    ],
+    "loop": true,
+    "reference": {
+      "distanceKm": 49,
+      "sure": false,
+      "note": "About 46 to 50 km by road and cycle path"
+    }
+  },
+  {
+    "id": "builtin-ammersee",
+    "name": "Round the Ammersee",
+    "region": "Bavarian Alpine foreland",
+    "country": "Germany",
+    "kinds": ["rolling"],
+    "description": "A full lap from Herrsching, by Dießen, Utting and Schondorf and over the north end at Eching and Inning.",
+    "waypoints": [
+      [47.99956, 11.17467],
+      [47.92993, 11.13663],
+      [47.94901, 11.10325],
+      [47.979, 11.098],
+      [48.02598, 11.08602],
+      [48.05302, 11.09114],
+      [48.07731, 11.11465],
+      [48.03886, 11.13703],
+      [48.03642, 11.14011]
+    ],
+    "loop": true,
+    "reference": {
+      "distanceKm": 45,
+      "sure": false,
+      "note": "About 43 to 47 km by road and cycle path"
+    }
+  },
+  {
+    "id": "builtin-five-lakes",
+    "name": "Five Lakes loop from Starnberg",
+    "region": "Bavarian Alpine foreland",
+    "country": "Germany",
+    "kinds": ["rolling"],
+    "description": "Over the hills from Starnberg to Andechs and Herrsching, past Pilsensee, Wörthsee and Weßlinger See and back by Unering.",
+    "waypoints": [
+      [47.99791, 11.3424],
+      [48.001, 11.27513],
+      [47.97397, 11.18517],
+      [47.99969, 11.18165],
+      [48.03325, 11.20773],
+      [48.05044, 11.20871],
+      [48.07584, 11.25012],
+      [48.04627, 11.26385],
+      [48.00519, 11.33255]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-munich-north-erding-freising",
+    "name": "Erdinger Moos loop by Erding and Freising",
+    "region": "Munich gravel plain",
+    "country": "Germany",
+    "kinds": ["flat", "long"],
+    "description": "Across the flat moorland north of Munich from Ismaning to Erding and Freising, and back by Neufahrn and Garching.",
+    "waypoints": [
+      [48.23751, 11.67832],
+      [48.27677, 11.84312],
+      [48.306, 11.90699],
+      [48.35795, 11.88944],
+      [48.40289, 11.79224],
+      [48.40179, 11.74271],
+      [48.36736, 11.70774],
+      [48.31286, 11.66412],
+      [48.28112, 11.67669],
+      [48.24928, 11.65202]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-tegernsee",
+    "name": "Round the Tegernsee",
+    "region": "Bavarian Prealps",
+    "country": "Germany",
+    "kinds": ["rolling"],
+    "description": "A short lap of the lake from Gmund by Tegernsee, Rottach-Egern and Bad Wiessee.",
+    "waypoints": [
+      [47.75019, 11.73871],
+      [47.71208, 11.7577],
+      [47.68914, 11.7701],
+      [47.71643, 11.72007]
+    ],
+    "loop": true,
+    "reference": {
+      "distanceKm": 20,
+      "sure": false,
+      "note": "About 20 km by road and cycle path"
+    }
+  },
+  {
+    "id": "builtin-chiemsee",
+    "name": "Round the Chiemsee",
+    "region": "Chiemgau",
+    "country": "Germany",
+    "kinds": ["flat", "long"],
+    "description": "A full lap on asphalt from Prien, south of the moor by Grassau, then by Chieming, Seebruck and Gstadt.",
+    "waypoints": [
+      [47.85632, 12.34654],
+      [47.81221, 12.37319],
+      [47.83559, 12.48492],
+      [47.84606, 12.53884],
+      [47.89119, 12.53787],
+      [47.93298, 12.47527],
+      [47.89349, 12.41086],
+      [47.88703, 12.39259],
+      [47.88062, 12.34495]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-dachau-amper",
+    "name": "Amper and Glonn valley loop from Dachau",
+    "region": "Dachau hinterland",
+    "country": "Germany",
+    "kinds": ["rolling", "long"],
+    "description": "Down the Amper to Haimhausen, then over the farmland by Weichs, Markt Indersdorf and Schwabhausen.",
+    "waypoints": [
+      [48.26014, 11.43332],
+      [48.29076, 11.4665],
+      [48.31519, 11.55218],
+      [48.38149, 11.41728],
+      [48.36073, 11.37775],
+      [48.30139, 11.35641],
+      [48.25937, 11.36784]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-danube-regensburg-straubing",
+    "name": "Danube from Regensburg to Straubing",
+    "region": "Bavarian Danube",
+    "country": "Germany",
+    "kinds": ["flat"],
+    "description": "Down the Danube plain from Regensburg by Donaustauf and Wörth to Straubing.",
+    "waypoints": [
+      [49.01896, 12.10947],
+      [49.03291, 12.20401],
+      [49.00047, 12.40063],
+      [48.9422, 12.54285],
+      [48.88494, 12.57005]
+    ],
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-lake-garda-east-shore",
+    "name": "Lake Garda east shore",
+    "region": "Lake Garda",
+    "country": "Italy",
+    "kinds": ["flat", "long"],
+    "description": "The whole east shore from Torbole by Malcesine, Garda and Lazise to Peschiera.",
+    "waypoints": [
+      [45.87113, 10.87552],
+      [45.76409, 10.80987],
+      [45.60794, 10.68646],
+      [45.57652, 10.68178],
+      [45.57563, 10.70844],
+      [45.5299, 10.72657],
+      [45.50614, 10.73506],
+      [45.43961, 10.69144]
+    ],
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-altmuehl-eichstaett-beilngries",
+    "name": "Altmühl from Eichstätt to Beilngries",
+    "region": "Altmühl valley",
+    "country": "Germany",
+    "kinds": ["flat"],
+    "description": "Down the winding valley between limestone cliffs, by Walting, Arnsberg and Kipfenberg.",
+    "waypoints": [
+      [48.88919, 11.18242],
+      [48.88777, 11.26506],
+      [48.94855, 11.39406],
+      [49.00023, 11.38959],
+      [49.03394, 11.47186]
+    ],
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-alblasserwaard",
+    "name": "Alblasserwaard loop from Kinderdijk",
+    "region": "South Holland",
+    "country": "Netherlands",
+    "kinds": ["flat", "long"],
+    "description": "From the windmills of Kinderdijk over polders and river dykes by Nieuwpoort, Ameide and Meerkerk.",
+    "waypoints": [
+      [51.88406, 4.64104],
+      [51.88713, 4.68833],
+      [51.91133, 4.80965],
+      [51.93515, 4.86688],
+      [51.9545, 4.95825],
+      [51.92094, 4.99533],
+      [51.90369, 4.94169],
+      [51.87132, 4.78288]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-camargue",
+    "name": "Camargue loop from Arles",
+    "region": "Camargue",
+    "country": "France",
+    "kinds": ["flat", "long"],
+    "description": "Through rice fields and marshes of the Rhône delta to Salin-de-Giraud and back along the Étang de Vaccarès.",
+    "waypoints": [
+      [43.67689, 4.62113],
+      [43.52427, 4.70634],
+      [43.42793, 4.71867],
+      [43.53501, 4.64298],
+      [43.62198, 4.57235]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-lake-balaton-north-shore",
+    "name": "Lake Balaton north shore",
+    "region": "Lake Balaton",
+    "country": "Hungary",
+    "kinds": ["flat", "long"],
+    "description": "From Keszthely below the vineyard hill of Badacsony and along the shore by Révfülöp to Balatonfüred, flat but for a few low rises.",
+    "waypoints": [
+      [46.77001, 17.24806],
+      [46.79033, 17.50453],
+      [46.88028, 17.74219],
+      [46.95458, 17.88343]
+    ],
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-mincio-peschiera-mantua",
+    "name": "Mincio from Peschiera to Mantua",
+    "region": "Lombardy and Veneto",
+    "country": "Italy",
+    "kinds": ["flat"],
+    "description": "From Lake Garda by Monzambano and Borghetto into the Po plain, and along the canals to Mantua.",
+    "waypoints": [
+      [45.43961, 10.69144],
+      [45.38866, 10.69383],
+      [45.35602, 10.72105],
+      [45.3041, 10.70817],
+      [45.24999, 10.735],
+      [45.18894, 10.7367],
+      [45.1599, 10.78993]
+    ],
+    "reference": {
+      "distanceKm": 43,
+      "sure": false,
+      "note": "About 43 to 45 km by the cycle path"
+    },
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-alsace-rhine-plain",
+    "name": "Rhine plain loop from Colmar",
+    "region": "Alsace",
+    "country": "France",
+    "kinds": ["flat", "long"],
+    "description": "From Colmar to the star fort of Neuf-Brisach, north beside the Rhine to Marckolsheim and back by Jebsheim.",
+    "waypoints": [
+      [48.0776, 7.35478],
+      [48.01823, 7.52748],
+      [48.0194, 7.56632],
+      [48.16214, 7.54376],
+      [48.14465, 7.48844]
+    ],
+    "loop": true,
+    "smoothing": {
+      "medianSpanM": 300,
+      "sigmaM": 150
+    }
+  },
+  {
+    "id": "builtin-crete-senesi",
+    "name": "Crete Senesi loop from Asciano",
+    "region": "Tuscany",
+    "country": "Italy",
+    "kinds": ["rolling", "long"],
+    "description": "Over the bare clay hills by Trequanda, Montisi and San Giovanni d’Asso to Buonconvento, and up past Monte Oliveto.",
+    "waypoints": [
+      [43.23397, 11.56001],
+      [43.18779, 11.66784],
+      [43.15344, 11.58995],
+      [43.08697, 11.54939],
+      [43.13896, 11.48313],
+      [43.178, 11.5413]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-pla-de-mallorca",
+    "name": "Pla de Mallorca loop from Sineu",
+    "region": "Mallorca",
+    "country": "Spain",
+    "kinds": ["rolling", "long"],
+    "description": "Between almond groves and market towns of the island’s plain, by Petra, Santa Margalida, Muro and Sa Pobla.",
+    "waypoints": [
+      [39.64392, 3.00996],
+      [39.612, 3.11198],
+      [39.70212, 3.10269],
+      [39.73503, 3.0571],
+      [39.76798, 3.02302],
+      [39.69892, 3.00611]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-flemish-ardennes",
+    "name": "Flemish Ardennes loop from Oudenaarde",
+    "region": "East Flanders",
+    "country": "Belgium",
+    "kinds": ["rolling"],
+    "description": "Along the Scheldt, then over a string of short hills by Ronse and Brakel.",
+    "waypoints": [
+      [50.84254, 3.6039],
+      [50.7855, 3.51348],
+      [50.74614, 3.59975],
+      [50.79804, 3.75859],
+      [50.83494, 3.70019]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-kaiserstuhl",
+    "name": "Kaiserstuhl loop from Breisach",
+    "region": "Upper Rhine",
+    "country": "Germany",
+    "kinds": ["rolling", "long"],
+    "description": "Round the old volcano by Bötzingen and Endingen, then over its vineyard terraces by Oberbergen.",
+    "waypoints": [
+      [48.02904, 7.58301],
+      [48.04334, 7.64744],
+      [48.07584, 7.72444],
+      [48.09376, 7.74315],
+      [48.14977, 7.74732],
+      [48.14066, 7.70319],
+      [48.13233, 7.65323],
+      [48.0951, 7.65588],
+      [48.06728, 7.62369]
+    ],
+    "loop": true
+  },
+  {
+    "id": "builtin-forggensee",
+    "name": "Round the Forggensee from Füssen",
+    "region": "Allgäu",
+    "country": "Germany",
+    "kinds": ["rolling"],
+    "description": "Round the reservoir below the Ammergau Alps, by Schwangau, Roßhaupten and Rieden.",
+    "waypoints": [
+      [47.57096, 10.70117],
+      [47.57565, 10.73523],
+      [47.64494, 10.75668],
+      [47.65383, 10.72429],
+      [47.60505, 10.68515]
+    ],
+    "loop": true,
+    "reference": {
+      "distanceKm": 32,
+      "sure": false,
+      "note": "About 32 km by the lakeside cycle path"
+    }
+  },
+  {
+    "id": "builtin-attersee",
+    "name": "Round the Attersee",
+    "region": "Salzkammergut",
+    "country": "Austria",
+    "kinds": ["rolling"],
+    "description": "A full lap below the Höllengebirge from Seewalchen, by Weyregg, Unterach and Nußdorf.",
+    "waypoints": [
+      [47.95157, 13.58368],
+      [47.90497, 13.57328],
+      [47.83242, 13.5466],
+      [47.8045, 13.48914],
+      [47.87972, 13.52389],
+      [47.91733, 13.54094]
+    ],
+    "loop": true,
+    "reference": {
+      "distanceKm": 47,
+      "sure": false,
+      "note": "About 47 to 49 km by road"
+    }
+  }
+]
