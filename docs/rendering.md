@@ -97,13 +97,15 @@ what is in the way:
 | Wind                     | top left, or the top row                   | top left                                            | no weather                                                    |
 | Draft                    | as the wind, under it                      | top left, under the wind                            | no watts                                                      |
 | Brake                    | top left                                   | top left, under those                               | none                                                          |
+| Way to the next gate     | none                                       | end of the road ahead: near lane, or over the names | none                                                          |
 
 - **Shorter before gone.** If not all have room, first the chips take their short forms, then the
   cards, then everything. Only if that is not enough something is left out: wind, brake, draft, hits,
   ghost, power-up, group, in this order. A quick event is the last to go, and the item slots always
   stay. From windows of 1100 × 760 on, nothing in the test's scenes is left out.
 - **What is there for a moment takes what is left**: a Rumble notice, the marker of what flies in, and a
-  [reminder](reminders.md). Nothing moves or gets shorter for them.
+  [reminder](reminders.md). Nothing moves or gets shorter for them, but for the **way to the next
+  gate** (or feed bag, in a Rumble): it comes last of all, goes aside for everything else, and is left out of a full scene of any size.
 - **They stay put.** They are placed anew only when one comes or goes or is about something else (an
   event that is over, a question), when the scene has another size, or when others come or leave
   on one side of the side view. While only numbers change, they stay; if one grows into another, only that one goes aside.

@@ -246,6 +246,30 @@ describe('the cards and chips over the scene', () => {
     expect(at(0.24).rect.y1).toBeGreaterThan(0.95 * s.height);
   });
 
+  it('say how far the next gate is at the end of the road, never on a rider there', () => {
+    const size = () => ({ width: 75, height: 29 });
+    const pick = (s: SceneShape, cards: Rect[] = []) => placePassing('gate', s, plain, cards, size);
+    for (const [width, height, rem] of SCENES)
+      for (const slope of [-0.2, -0.05, 0, 0.05, 0.2])
+        for (const ahead of [false, true])
+          for (const line of [false, true]) {
+            const s = shape({
+              width,
+              height,
+              rem,
+              view: 'side',
+              near: near({ slope, ahead, line }),
+            });
+            const at = pick(s);
+            if (at) expect(isFree(at.rect, [], drawnZones(s), 0)).toBe(true);
+          }
+    const s = shape({ view: 'side', near: near({ ahead: true }) });
+    expect(pick(s)!.spot.name).toBe('lane');
+    const slot = { x0: 430, x1: 643, y0: 290, y1: 368 };
+    expect(pick(s, [slot])).toMatchObject({ spot: { name: 'ahead' }, rect: { x1: 643 } });
+    expect(pick(shape())).toBeNull();
+  });
+
   it('keep the road ahead free up to the horizon in the road view', () => {
     const cards: Card[] = CARDS.filter((c) => c !== 'itemLeft' && c !== 'itemRight');
     for (const [width, height, rem] of SCENES) {

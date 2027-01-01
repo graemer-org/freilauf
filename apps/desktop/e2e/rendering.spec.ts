@@ -549,7 +549,8 @@ const rumble = () => {
     canActivate: false,
     effect: null,
     challenge: null,
-    upcoming: [],
+    // Beyond the side view: the chip at the end of the road says how far.
+    upcoming: [60],
     raceOffsetM: 0,
     picked: 0,
     used: 0,
@@ -713,6 +714,24 @@ const COMPANY: Record<string, () => Record<string, unknown>> = {
     wind: WIND,
     powerUps: dock(),
   }),
+  'a feed bag beyond the others': () => ({
+    ...group(rider('b', 'Ben', 24), rider('c', 'Cleo', 60), rider('d', 'Dora', -5)),
+    powerUps: rumble(),
+  }),
+  'a gate beyond the others': () => ({
+    ...group(rider('b', 'Ben', 24), rider('c', 'Cleo', 60), rider('d', 'Dora', -5)),
+    powerUps: { ...dock(), held: null, challenge: null },
+  }),
+  'a gate uphill': () => ({
+    ...group(rider('b', 'Ben', 24), rider('c', 'Cleo', 60)),
+    powerUps: { ...dock(), held: null, challenge: null },
+    ride: { gradePercent: 9 },
+  }),
+  'a gate downhill': () => ({
+    ...group(rider('b', 'Ben', 24), rider('c', 'Cleo', 60)),
+    powerUps: { ...dock(), held: null, challenge: null },
+    ride: { gradePercent: -8 },
+  }),
   'downhill with a ghost': () => ({ ghost: GHOST, ride: { gradePercent: -8 } }),
   Rumble: () => ({ ...group(rider('b', 'Ben', 18)), powerUps: rumble() }),
   'Rumble with an event and draft': () => ({
@@ -813,7 +832,7 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
       const chips = [...document.querySelectorAll('[data-testid="reminder"]')];
       const chip = chips[0];
       const cards =
-        '.ev-card, .draft-chip, .wind-chip, .ghost-chip, .scene-brake, .scene-switch, .scene-attribution, .rb-chip, .rb-item, .rb-notice, .rb-incoming, .rb-line, .pu-card, .pu-cue, .pu-gain';
+        '.ev-card, .draft-chip, .wind-chip, .ghost-chip, .scene-brake, .scene-switch, .scene-attribution, .rb-chip, .rb-item, .rb-notice, .rb-incoming, .rb-line, .pu-card, .pu-cue, .pu-gain, .gate-chip';
       const tools = '.ride-top button, .ride-top .badge, .ride-top .dot';
       return {
         chips: chips.length,
@@ -843,6 +862,7 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
     content: '*, *::before { animation: none !important; transition: none !important; }',
   });
   const spots = new Set<string>();
+  let gates = 0;
   const wrong: string[] = [];
   const out = new Set<string>();
   try {
@@ -880,6 +900,10 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
               out.add(`${w} ${view}, ${name}: ${what.split(' ').at(-1)}`);
             // Everything in the scene, against everything else in it.
             const inside = after.others.filter((b) => b.inScene);
+            const gate = inside.some((b) => b.what === 'gate-chip');
+            if (gate) gates++;
+            else if (view === 'side' && /^a (gate|feed bag)/.test(name) && w >= 900)
+              wrong.push(`${where}: no way to the next gate`);
             const cards = after.place === 'scene' ? [...inside, { ...chip, cut: false }] : inside;
             cards.forEach((a, i) => {
               if (a.cut) wrong.push(`${where}: ${a.what} (${a.form}) is cut`);
@@ -929,10 +953,10 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
             if (after.cut) wrong.push(`${where}: the title is cut`);
             for (const b of after.others)
               if (!b.inScene && overlap(chip, b)) wrong.push(`${where} (${key}): on ${b.what}`);
-            // Everything else is where it was.
+            // Everything else is where it was, but for the way to the next gate.
             const place = (l: typeof before): string =>
               l.others
-                .filter((b) => b.inScene)
+                .filter((b) => b.inScene && b.what !== 'gate-chip')
                 .map((b) => `${b.what} ${Math.round(b.x0)} ${Math.round(b.y0)}`)
                 .join();
             if (Math.abs(after.top - before.top) > 0.6 || place(after) !== place(before))
@@ -940,7 +964,7 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
             const small = after.width < 520 || after.height < 300;
             // A full scene, or long words in a rather small one, may leave no room.
             const full =
-              /Rumble|everything|power-ups|all round/.test(name) ||
+              /Rumble|everything|power-ups|all round|^a (gate|feed bag)/.test(name) ||
               (w < 1920 && active === long && /group/.test(name)) ||
               (w < 1280 && (active === long || /^uphill|group and wind/.test(name)));
             if (small ? after.place !== 'row' : !full && after.place !== 'scene')
@@ -954,8 +978,11 @@ test('no card or chip in the scene covers another or the rider, and a reminder m
     await main.getByTestId('scene-view-road').dispatchEvent('click');
   }
   expect(wrong).toEqual([]);
-  // Only small windows have no room for all.
-  expect([...out].filter((o) => Number.parseInt(o) >= 1100)).toEqual([]);
+  expect(gates).toBeGreaterThan(50);
+  // Only small windows have no room for all; the way to the next gate is the first to go.
+  expect([...out].filter((o) => Number.parseInt(o) >= 1100 && !o.endsWith('gate-chip'))).toEqual(
+    [],
+  );
   expect([...spots].sort()).toEqual([
     'row',
     'scene road right',

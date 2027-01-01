@@ -78,7 +78,7 @@ export const CARDS = [
 export type Card = (typeof CARDS)[number];
 
 /** What is there for a moment: it takes what the others leave, so that nothing moves for it. */
-export const PASSING = ['notice', 'incoming', 'reminder'] as const;
+export const PASSING = ['notice', 'incoming', 'reminder', 'gate'] as const;
 export type PassingCard = (typeof PASSING)[number];
 
 /** Left out in this order where the scene is too small for all; the item slots never are. */
@@ -111,6 +111,7 @@ const FORMS_OF: Record<Card | PassingCard, readonly Form[]> = {
   notice: ['full', 'compact'],
   incoming: ['full', 'compact'],
   reminder: ['full', 'compact', 'short'],
+  gate: ['full'],
 };
 
 /** In a small scene these cards are small from the start. */
@@ -376,6 +377,20 @@ export function spotsOf(card: Card | PassingCard, s: SceneShape, around: Around)
         spot('bottom', [0.56 * w, 0.5 * h, right, low], 1, 1),
       ];
       return slope < -STEEP ? [top, ...bottom] : [...bottom, top];
+    }
+    case 'gate': {
+      // Only the side view has it: at the end of the road ahead, on the near lane if that is free,
+      // else over those who ride there.
+      if (road) return [];
+      const { x, y } = sideMeasures(s);
+      const end = Math.min(low, y - slope * (w - x));
+      return [
+        spot('lane', [0.8 * w, end, right, low], 1, 0),
+        // In a small scene at the top, as the names have no room of their own there (othersZone).
+        spot('ahead', [0.8 * w, pad, right, end], 1, h < SCENE_MIN.height ? 0 : 1),
+        high,
+        under,
+      ];
     }
   }
 }

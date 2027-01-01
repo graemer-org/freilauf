@@ -32,6 +32,7 @@ const SELECTOR: Record<Card | PassingCard, string> = {
   notice: '.rb-notice',
   incoming: '.rb-incoming',
   reminder: '.rem-hud[data-seq]',
+  gate: '.gate-chip:not([hidden])',
 };
 
 /** What a card is about: with another content it may be placed anew. */
@@ -188,19 +189,24 @@ function keepPlaces(scene: HTMLElement, root: HTMLElement) {
     for (const c of passing.keys()) if (!brief.has(c)) passing.delete(c);
     const taken = shown(now.values()).map(rectOf);
     for (const [c, el] of [...brief].sort(
-      // Whoever is there already has the first say.
-      ([a], [b]) => Number(passing.has(b)) - Number(passing.has(a)),
+      // Whoever is there already has the first say, but the way to the next gate goes aside for all.
+      ([a], [b]) =>
+        Number(a === 'gate') - Number(b === 'gate') ||
+        Number(passing.has(b)) - Number(passing.has(a)),
     )) {
       const id = el.dataset.seq ?? el.textContent ?? '';
       const was = passing.get(c);
-      const known = was?.el === el && was.id === id && !resized;
+      // The gate's chip is at the end of the road, and goes up and down with it.
+      const moved = resized || (c === 'gate' && tilted);
+      const known = was?.el === el && was.id === id && !moved;
       const seq = Number(el.dataset.seq);
       // A reminder that went to the row above stays there.
       if (known && c === 'reminder' && !was.placed) continue;
       const free = (): boolean =>
         el.dataset.form !== 'none' &&
         inside(rectOf(el)) &&
-        isFree(within(rectOf(el)), taken, drawnZones(shape), 0);
+        // It was placed without the others, so a later one may be right beside it.
+        isFree(within(rectOf(el)), taken, drawnZones(shape), c === 'gate' ? 0.5 * rem - 1 : 0);
       if (!known || !free()) {
         const at = placePassing(c, shape, around, taken, (_, form, max) => measured(el, form, max));
         put(el, at, width, height);
