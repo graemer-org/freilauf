@@ -30,6 +30,8 @@ export interface Source {
    * reason (a pass in winter); says which. Without it a closed road is never used.
    */
   closure?: string;
+  /** Set when the real road is steeper than 14 % over a kilometre; says what is known of it. */
+  steep?: string;
   /** Published figures the result is checked against; `sure` false = only an estimate. */
   reference?: { distanceKm?: number; ascentM?: number; sure: boolean; note: string };
   /** An idea that goes with the route, shown with it ("Six times up is …"). */

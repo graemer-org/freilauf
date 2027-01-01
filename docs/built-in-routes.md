@@ -94,6 +94,7 @@ field that matters:
 - `rank`: optional number; lower comes first in the list. Routes without one follow, ordered by the
   name of the part file and then as written in it.
 - `closure`: why a road that is mapped as closed to everybody is used all the same (see below).
+- `steep`: what is known of a real road steeper than 14 % over a kilometre; raises that limit to 18 %.
 - `marginKm`: widens the area read around a leg (default 3 km + 15 % of its length).
 
 **Waypoints.** Put them on the road itself, on a plain stretch: not in a square, a car park, a side

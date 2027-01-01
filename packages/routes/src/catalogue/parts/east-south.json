@@ -57,6 +57,24 @@
     }
   },
   {
+    "id": "builtin-kitzbueheler-horn",
+    "name": "Kitzbüheler Horn from Kitzbühel",
+    "region": "Kitzbühel Alps",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "After a flat start through the valley, a narrow road climbs at more than 12 percent on average to the summit with its transmitter mast.",
+    "waypoints": [
+      [47.4521, 12.3983],
+      [47.4759, 12.43]
+    ],
+    "reference": {
+      "ascentM": 1196,
+      "sure": false,
+      "note": "About 800 m to the summit at 1996 m; often given as 9.7 km from the foot, here with 2.3 km of valley road before it"
+    },
+    "steep": "The real road averages more than 12 % over its 9.4 km"
+  },
+  {
     "id": "builtin-kaunertal-glacier",
     "name": "Kaunertal Glacier Road from Feichten",
     "region": "Ötztal Alps",
@@ -197,6 +215,25 @@
     }
   },
   {
+    "id": "builtin-monte-zoncolan",
+    "name": "Monte Zoncolan from Ovaro",
+    "region": "Carnic Alps",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "From Ovaro through Liariis and then six kilometres on a narrow road at about 15 percent to the saddle.",
+    "waypoints": [
+      [46.4829, 12.8654],
+      [46.5018, 12.9272]
+    ],
+    "reference": {
+      "distanceKm": 10.1,
+      "ascentM": 1210,
+      "sure": true,
+      "note": "10.1 km and 1210 m from Ovaro to the top at 1730 m"
+    },
+    "steep": "The real road averages about 15 % over six kilometres"
+  },
+  {
     "id": "builtin-col-d-aubisque",
     "name": "Col d’Aubisque from Laruns",
     "region": "Pyrenees",
@@ -286,6 +323,24 @@
       "sure": false,
       "note": "Luz 711 m to the ski station at about 1715 m; lengths from 13.3 to 14.7 km are given, depending on the start"
     }
+  },
+  {
+    "id": "builtin-alto-de-l-angliru",
+    "name": "Alto de l’Angliru from La Vega",
+    "region": "Asturias",
+    "country": "Spain",
+    "kinds": ["climb"],
+    "description": "Moderate as far as Viapará, then six kilometres at about 13 percent with ramps above 20.",
+    "waypoints": [
+      [43.2341, -5.8766],
+      [43.222, -5.9417]
+    ],
+    "reference": {
+      "ascentM": 1266,
+      "sure": true,
+      "note": "12.5 km and 1266 m from the southern edge of La Vega to 1573 m; here from the village centre, 1.3 km earlier"
+    },
+    "steep": "The real road has a kilometre of about 17 % near Cueña les Cabres"
   },
   {
     "id": "builtin-lagos-de-covadonga",
@@ -401,6 +456,25 @@
       "sure": false,
       "note": "Sea level to the Rifugio Sapienza at 1910 m; no sure length known"
     }
+  },
+  {
+    "id": "builtin-mauna-kea",
+    "name": "Mauna Kea from Hilo",
+    "region": "Hawaii",
+    "country": "United States",
+    "kinds": ["climb", "long"],
+    "description": "From the sea across the lava fields of the saddle and up a steep access road to the visitor station, where the asphalt ends.",
+    "waypoints": [
+      [19.7276, -155.0874],
+      [19.7599, -155.4565]
+    ],
+    "reference": {
+      "distanceKm": 54.7,
+      "ascentM": 2804,
+      "sure": true,
+      "note": "Hilo to the visitor station at 2804 m, about 34 miles"
+    },
+    "steep": "The access road is known for long stretches of about 15 %"
   },
   {
     "id": "builtin-pikes-peak",
