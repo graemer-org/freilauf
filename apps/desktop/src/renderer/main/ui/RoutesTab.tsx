@@ -731,7 +731,7 @@ function BuiltinRoutes({
           <p className="hint rt-credit" data-testid="routes-attribution">
             {CATALOGUE_ATTRIBUTION}. Heights from public terrain tiles: EU-DEM (Copernicus, European
             Union), Digitales Geländemodell Österreich, U.S. Geological Survey (3DEP, SRTM,
-            GMTED2010), NOAA (ETOPO1).
+            GMTED2010), NOAA (ETOPO1), © Kartverket.
           </p>
         </>
       )}
