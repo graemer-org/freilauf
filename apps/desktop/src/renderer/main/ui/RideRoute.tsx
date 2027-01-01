@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RouteTrack } from '@freilauf/routes';
-import { normalizeRouteStart } from '@freilauf/routes';
+import { normalizeRouteStart, turnarounds } from '@freilauf/routes';
 import type { LiveState } from '../../../shared/contract';
 import { chalkRouteId } from '@freilauf/p2p';
 import { ChalkComposer } from './ChalkUi';
@@ -91,7 +91,9 @@ function RouteCard({ track }: { track: RouteTrack }) {
   const difficulty = useAppState(routeDifficultyOf);
 
   const profile = useMemo(() => trackProfile(track, 240), [track]);
-  const outline = useMemo(() => trackOutline(track, 400), [track]);
+  // One line where the route turns round; its surroundings may know more such places.
+  const backs = turnarounds(track);
+  const outline = useMemo(() => trackOutline(track, 400, backs), [track, backs]);
   const progress = finished ? 1 : routeProgress(total, d, track.loop);
   const position = trackPosition(track, d);
 

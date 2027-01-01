@@ -8,14 +8,15 @@
  * Built from OpenStreetMap data (sceneryBuild.ts, overpass.ts); docs/adr/0011-osm-scenery.md.
  * Pure: no DOM, no Node APIs. Decoding validates everything (the file is untrusted input).
  */
-import { cleanText, utf8ByteLength } from './geo';
+import { cleanText, packLine, unpackLine, utf8ByteLength } from './geo';
 
 export const SCENERY_FORMAT = 'freilauf-scenery';
 /**
  * 2 adds junctions, road features, town exits and unloaded stretches; 3 adds the details (trees,
  * hedges, sights, street furniture, the class of the ridden road); 4 has one traffic light per
  * intersection of the ridden road and side roads with their bends. Older files are still read,
- * without what they lack, and with their lights thinned out (`oldLights`).
+ * without what they lack, and with their lights thinned out (`oldLights`). Files of version 4 may
+ * hold the ways the route runs on (`ways`); older ones and older apps do without.
  */
 export const SCENERY_FORMAT_VERSION = 4;
 /** Required attribution wherever the data is shown (ODbL). */
@@ -37,6 +38,9 @@ export const MAX_SCENERY_LINES = 8_000;
 export const MAX_SCENERY_SIGHTS = 3_000;
 export const MAX_SCENERY_FURNITURE = 10_000;
 export const MAX_SCENERY_ROADS = 6_000;
+/** The ridden ways: how many, and their points in all (beyond it they end: unmatched there). */
+export const MAX_SCENERY_WAYS = 8_000;
+export const MAX_SCENERY_WAY_POINTS = 60_000;
 /** Longest name on the plate of a sight (characters). */
 export const MAX_SIGHT_NAME = 30;
 /** Longest road name kept on a junction (characters). */
@@ -299,6 +303,27 @@ export interface SceneryDetails {
   roads: SceneryRoad[];
 }
 
+/** What kinds of ways a route can be matched with: the road classes, then the paths. */
+export const WAY_KINDS = [
+  ...ROAD_CLASSES,
+  'cycleway',
+  'path',
+  'footway',
+  'track',
+  'pedestrian',
+  'service',
+] as const;
+export type WayKind = (typeof WAY_KINDS)[number];
+
+/** A mapped way as stored with a route's surroundings: whole, as OpenStreetMap has it. */
+export interface SceneryWay {
+  /** The way's number in OpenStreetMap. */
+  id: number;
+  kind: WayKind;
+  name: string;
+  points: { lat: number; lon: number }[];
+}
+
 export interface SceneryModel {
   routeId: string;
   /** The route length the model was built for (a check on load). */
@@ -322,6 +347,11 @@ export interface SceneryModel {
   missing: { fromM: number; toM: number }[];
   /** Null when the file was made without (versions 1 and 2, or not loaded yet). */
   details: SceneryDetails | null;
+  /**
+   * The mapped ways the route runs on (roads.ts), in the order they were loaded. Null when the
+   * file was made without them: by an older version, or with junctions switched off.
+   */
+  ways: SceneryWay[] | null;
   /** True when the caps dropped features (a very dense route). */
   truncated: boolean;
   /**
@@ -342,6 +372,8 @@ export interface ScenerySummary {
   signals: number;
   /** The lights come from an older version; loading the surroundings again corrects them. */
   oldLights: boolean;
+  /** Loaded with junctions, but before the ridden ways were kept: loading again adds them. */
+  noWays: boolean;
   trees: number;
   /** Names of the sights. */
   sights: string[];
@@ -381,6 +413,7 @@ export function emptyScenery(routeId: string, totalDistanceM: number, loop: bool
     roadFeatures: [],
     missing: [],
     details: null,
+    ways: null,
     truncated: false,
   };
 }
@@ -419,6 +452,7 @@ export function summarizeScenery(m: SceneryModel, bytes: number): ScenerySummary
     junctions: m.junctions?.length ?? null,
     signals: m.roadFeatures.filter((x) => x.kind === 'signals').length,
     oldLights: m.oldLights === true,
+    noWays: m.junctions !== null && m.ways === null,
     trees: m.details?.trees.length ?? 0,
     sights: [...new Set((m.details?.sights ?? []).map((x) => x.name).filter(Boolean))].slice(0, 20),
     detailsMissing: DETAIL_LAYERS.filter((id) => !m.details?.layers.includes(id)),
@@ -509,6 +543,9 @@ export function encodeScenery(m: SceneryModel): string {
     x: m.roadFeatures.map((x) => [kindIndex(ROAD_FEATURE_KINDS, x.kind), m1(x.alongM)]),
     m: m.missing.map((r) => [m1(r.fromM), m1(r.toM)]),
     ...(m.details ? { d: encodeDetails(m.details) } : {}),
+    ...(m.ways
+      ? { y: m.ways.map((w) => [w.id, WAY_KINDS.indexOf(w.kind), w.name, packLine(w.points)]) }
+      : {}),
   });
 }
 
@@ -736,6 +773,8 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
     details = decodeDetails(r.d, lo, hi, stretches);
     if (!details) return fail('bad details');
   }
+  const ways = r.y === undefined ? null : decodeWays(r.y);
+  if (ways === undefined) return fail('bad ways');
   // The lights of older files were made with other rules (see `oldLights`).
   const older = r.version < SCENERY_FORMAT_VERSION && r.j !== undefined;
   const corridor = r.corridorM;
@@ -763,10 +802,31 @@ export function decodeScenery(text: unknown): DecodeSceneryResult {
         : roadFeatures.sort((a, b) => a.alongM - b.alongM),
       missing: missing.sort((a, b) => a.fromM - b.fromM),
       details,
+      ways,
       truncated: r.truncated === true,
       ...(older || r.o === 1 ? { oldLights: true as const } : {}),
     },
   };
+}
+
+/** Undefined when they are not what was stored. */
+function decodeWays(raw: unknown): SceneryWay[] | undefined {
+  if (!Array.isArray(raw) || raw.length > MAX_SCENERY_WAYS) return undefined;
+  const out: SceneryWay[] = [];
+  let points = 0;
+  for (const t of raw as unknown[]) {
+    if (!Array.isArray(t) || t.length !== 4) return undefined;
+    const [id, k, name, line] = t as unknown[];
+    const kind = isInt(k) ? WAY_KINDS[k] : undefined;
+    if (!isInt(id) || !kind || typeof name !== 'string' || !Array.isArray(line)) return undefined;
+    points += line.length / 2;
+    if (points > MAX_SCENERY_WAY_POINTS) return undefined;
+    const pts = unpackLine(line);
+    if (!pts || pts.length < 2) return undefined;
+    if (pts.some((p) => Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180)) return undefined;
+    out.push({ id, kind, name: cleanText(name, MAX_ROAD_NAME), points: pts });
+  }
+  return out;
 }
 
 function decodeBends(raw: unknown): { u: number; v: number }[] | null {

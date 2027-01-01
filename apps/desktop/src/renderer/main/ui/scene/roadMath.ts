@@ -26,7 +26,7 @@
  * road is laid out as it is, square to the view or even coming back. The strip then has
  * `turned` set, and what hides behind a crest is found by depth instead of by order.
  */
-import type { RouteTrack } from '@freilauf/routes';
+import { drawnHeadings, type RouteTrack } from '@freilauf/routes';
 import { arcBoundaries, cameraTurn, type RoadShape, type TurningRound } from './roadTurns';
 import { createTrackPoint, meanOver, sampleTrack, type TrackPoint } from './routeSample';
 
@@ -93,6 +93,17 @@ export function laidOut(rel: number): number {
   const lim = Math.PI / 2;
   return rel > lim ? lim : rel < -lim ? -lim : rel;
 }
+
+/**
+ * On mapped roads the bends are as tight as they are (drawnHeadings in the route package). There
+ * a piece of the strip that turns by more than this is cut into shorter ones, of at least this
+ * length, and its course is followed in steps of at most this (m), however far away it is.
+ */
+const TIGHT = { rad: 0.12, leastM: 1.3, followM: 5 } as const;
+
+/** Into how many pieces a part of the road is cut. */
+const cuts = (len: number, turn: number): number =>
+  Math.max(1, Math.min(Math.floor(len / TIGHT.leastM), Math.ceil(Math.abs(turn) / TIGHT.rad)));
 
 /** Capacity of a strip (boundaries); enough for ROAD_STEPS plus slack. */
 const CAPACITY = 256;
@@ -298,6 +309,7 @@ export class RoadStrip {
   againFrom = 0;
   againTo = 0;
 
+  private readonly grid = new Float64Array(CAPACITY);
   private readonly tp: TrackPoint = createTrackPoint();
   private readonly sp: ScreenPoint = createScreenPoint();
 
@@ -452,6 +464,8 @@ export class RoadStrip {
         s += step;
       }
     }
+    const mapped = drawnHeadings(track) !== null;
+    if (mapped) n = this.cutBends(n, (at) => sampleTrack(track, at, tp).headingRad);
     this.count = n;
 
     // Integrate the road from the rider outwards (Z = 0 at the rider).
@@ -465,9 +479,14 @@ export class RoadStrip {
     let prev = d;
     for (let k = riderIdx + 1; k < n; k++) {
       const len = this.s[k]! - prev;
-      const r = laidOut(sampleTrack(track, prev + len / 2, tp).headingRad - cam.yaw);
-      X += Math.sin(r) * len;
-      Z += Math.max(Math.cos(r), MIN_FORWARD) * len;
+      const parts = mapped ? Math.ceil(len / TIGHT.followM) : 1;
+      const part = len / parts;
+      for (let i = 0; i < parts; i++) {
+        const at = prev + (i + 0.5) * part;
+        const r = laidOut(sampleTrack(track, at, tp).headingRad - cam.yaw);
+        X += Math.sin(r) * part;
+        Z += Math.max(Math.cos(r), MIN_FORWARD) * part;
+      }
       this.X[k] = X;
       this.Z[k] = Z;
       prev = this.s[k]!;
@@ -478,9 +497,14 @@ export class RoadStrip {
     prev = d;
     for (let k = riderIdx; k >= 0; k--) {
       const len = prev - this.s[k]!;
-      const r = laidOut(sampleTrack(track, prev - len / 2, tp).headingRad - cam.yaw);
-      X -= Math.sin(r) * len;
-      Z -= Math.max(Math.cos(r), MIN_FORWARD) * len;
+      const parts = mapped ? Math.ceil(len / TIGHT.followM) : 1;
+      const part = len / parts;
+      for (let i = 0; i < parts; i++) {
+        const at = prev - (i + 0.5) * part;
+        const r = laidOut(sampleTrack(track, at, tp).headingRad - cam.yaw);
+        X -= Math.sin(r) * part;
+        Z -= Math.max(Math.cos(r), MIN_FORWARD) * part;
+      }
       this.X[k] = X;
       this.Z[k] = Z;
       prev = this.s[k]!;
@@ -530,6 +554,27 @@ export class RoadStrip {
         this.visibleFrom[k] = 0;
       }
     }
+  }
+
+  /** Puts more boundaries into tight bends; returns how many there are then. */
+  private cutBends(n: number, headingAt: (s: number) => number): number {
+    if (n < 3) return n;
+    const s = this.s;
+    const grid = this.grid;
+    grid.set(s);
+    let count = 2;
+    // The first piece begins at the rider, all others lie still on the road.
+    let h = headingAt(grid[1]!);
+    for (let k = 2; k < n; k++) {
+      const a = grid[k - 1]!;
+      const b = grid[k]!;
+      const next = headingAt(b);
+      const parts = CAPACITY - count > 2 * (n - k) ? cuts(b - a, next - h) : 1;
+      for (let i = 1; i <= parts && count < CAPACITY; i++)
+        s[count++] = i === parts ? b : a + ((b - a) * i) / parts;
+      h = next;
+    }
+    return count;
   }
 
   private nzAt(s: number): number {
@@ -590,6 +635,8 @@ export class RoadStrip {
     // Turning on the spot takes hardly any road, but is to be round all the same.
     const least = back ? 0.004 : 0.05;
     for (const at of grid) if (n < CAPACITY && at > this.s[n - 1]! + least) this.s[n++] = at;
+    const mapped = drawnHeadings(track) !== null;
+    if (mapped) n = this.cutBends(n, (at) => shape.bendAt(at));
 
     const turn0 = cam.yaw - bendYawOf(cam);
     const dir = (at: number): { x: number; z: number; bx: number; bz: number; t: number } => {
@@ -608,9 +655,13 @@ export class RoadStrip {
     let prev = d;
     for (let k = riderIdx + 1; k < n; k++) {
       const len = this.s[k]! - prev;
-      const v = dir(prev + len / 2);
-      X += v.x * len;
-      Z += v.z * len;
+      const parts = mapped ? Math.ceil(len / TIGHT.followM) : 1;
+      const part = len / parts;
+      for (let i = 0; i < parts; i++) {
+        const v = dir(prev + (i + 0.5) * part);
+        X += v.x * part;
+        Z += v.z * part;
+      }
       this.X[k] = X;
       this.Z[k] = Z;
       prev = this.s[k]!;
@@ -620,9 +671,13 @@ export class RoadStrip {
     prev = d;
     for (let k = riderIdx; k >= 0; k--) {
       const len = prev - this.s[k]!;
-      const v = dir(prev - len / 2);
-      X -= v.x * len;
-      Z -= v.z * len;
+      const parts = mapped ? Math.ceil(len / TIGHT.followM) : 1;
+      const part = len / parts;
+      for (let i = 0; i < parts; i++) {
+        const v = dir(prev - (i + 0.5) * part);
+        X -= v.x * part;
+        Z -= v.z * part;
+      }
       this.X[k] = X;
       this.Z[k] = Z;
       prev = this.s[k]!;

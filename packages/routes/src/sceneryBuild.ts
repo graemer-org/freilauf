@@ -38,6 +38,8 @@ import {
   MAX_SCENERY_ROAD_FEATURES,
   MAX_SCENERY_STRETCHES,
   MAX_SCENERY_STRUCTURES,
+  MAX_SCENERY_WAY_POINTS,
+  MAX_SCENERY_WAYS,
   MAX_STRETCH_M,
   OSM_ATTRIBUTION,
   type PlaceKind,
@@ -53,10 +55,14 @@ import {
   type SceneryRoadFeature,
   type SceneryStretch,
   type SceneryStructure,
+  type SceneryWay,
   type StructureKind,
   thin,
   type WaterKind,
+  WAY_KINDS,
+  type WayKind,
 } from './scenery';
+import { riddenWays } from './roads';
 import {
   type LightJunction,
   lightKind,
@@ -431,6 +437,7 @@ export class SceneryBuilder {
   /** Traffic lights and crossings, and the ways the route may run on. */
   readonly #lights: LightNode[] = [];
   readonly #ways: Way[] = [];
+  readonly #ridable: SceneryWay[] = [];
   /** The junctions of the last build before any were thinned out. */
   #met: LightJunction[] = [];
   readonly #limits: { x: number; y: number; name: string }[] = [];
@@ -587,6 +594,7 @@ export class SceneryBuilder {
       return;
     }
     if (e.type === 'way' && t.highway) {
+      if (this.#features.junctions) this.#addRidable(e.id, e.geometry, t);
       if (isStructure(t))
         this.#addStructure(e.geometry, t.tunnel && t.tunnel !== 'no' ? 'tunnel' : 'bridge');
       else if (this.#features.junctions && atGrade(t)) this.#addRoad(e.geometry, t);
@@ -641,6 +649,31 @@ export class SceneryBuilder {
     const said = t['traffic_signals:direction'];
     const facing = said === 'forward' ? 1 : said === 'backward' ? -1 : 0;
     this.#lights.push({ kind, ...p, key: keyOf(ll), facing });
+  }
+
+  /** A way the route may run on, bridges and tunnels included (roads.ts). */
+  #addRidable(id: number, geometry: readonly LatLon[], tags: OsmTags): void {
+    const kind = (tags.highway ?? '').replace(/_link$/, '') as WayKind;
+    if (!WAY_KINDS.includes(kind)) return;
+    if (!ROAD_CLASSES.includes(kind as RoadClass) && pathPenalty(tags) === null) return;
+    this.#ridable.push({
+      id,
+      kind,
+      name: cleanText(tags.name || tags.ref || '', MAX_ROAD_NAME),
+      points: [...geometry],
+    });
+  }
+
+  /** Those the route does run on. */
+  #ridden(): SceneryWay[] {
+    const out: SceneryWay[] = [];
+    let points = 0;
+    for (const w of riddenWays(this.#track, this.#ridable)) {
+      points += w.points.length;
+      if (points > MAX_SCENERY_WAY_POINTS || out.length >= MAX_SCENERY_WAYS) break;
+      out.push(w);
+    }
+    return out;
   }
 
   #addRoad(geometry: readonly LatLon[], tags: OsmTags): void {
@@ -1554,6 +1587,7 @@ export class SceneryBuilder {
       roadFeatures: this.#roadFeatures(structures),
       missing,
       details: null,
+      ways: this.#features.junctions ? this.#ridden() : null,
       truncated,
     };
     return boundScenery(model);

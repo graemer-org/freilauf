@@ -202,6 +202,7 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
   const partial = isPartial(status);
   const addDetails = !job && !partial && (summary?.detailsMissing.length ?? 0) > 0;
   const oldLights = !job && !partial && summary?.oldLights === true;
+  const noWays = !job && !partial && !oldLights && summary?.noWays === true;
   const state = job ? job.phase : !stored ? 'none' : partial ? 'partial' : 'ready';
   return (
     <div className="rt-scenery" data-testid="route-scenery" data-state={state}>
@@ -254,6 +255,12 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
               junctions and houses again and places them as they are now.
             </p>
           )}
+          {noWays && (
+            <p className="hint" data-testid="route-scenery-ways-upgrade">
+              Loaded before the roads under the route were kept. They tell where it turns round on
+              the same road: “Update junctions” loads the junctions and houses again, with them.
+            </p>
+          )}
           {addDetails && (
             <p className="hint" data-testid="route-scenery-details-upgrade">
               Loaded without single trees, sights, street furniture and the kind of road (which the
@@ -265,7 +272,7 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
             {summary?.truncated ? ' · very dense: the buildings nearest the road are kept' : ''}
           </p>
           <div className="button-row">
-            {oldLights && (
+            {(oldLights || noWays) && (
               <button
                 type="button"
                 className="btn btn-small"

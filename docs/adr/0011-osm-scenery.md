@@ -73,6 +73,13 @@ The answer is not kept. It is turned into what the scenes need, in the route's o
   the nearest cover per side; runs of equal probes become stretches (≤ 2 km each).
 - **Town signs**: where the road enters the built-up area around a `place` node.
 - **Bridges/tunnels**: highway ways tagged so that run along the route.
+- **Ridden ways** (`roads.ts`): the one thing kept in map coordinates, with way ids and whole
+  geometry, for the ways the track is matched with only. A forward pass over the track's samples
+  (Viterbi) chooses between the places on ways within 25 m, each in both directions, and "on no
+  way"; changing ways costs, more when they share no node. The match itself is not stored but
+  worked out again from these ways when a route is selected (about 0.1 s for 100 km). At most
+  8 000 ways and 60 000 points. It gives `roadPlaceAt(track, distance)` → way, distance along it,
+  direction, and the turnarounds. Optional in the file (`y`), so the format version stays 4.
 
 Everything beyond the corridor is dropped. Bounds: ≤ 30 000 buildings, ≤ 20 000 stretches,
 ≤ 400 places and **≤ 2 MB** encoded (compact JSON tuples in decimetres; the buildings farthest

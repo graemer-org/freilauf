@@ -55,10 +55,12 @@ noticeable amount, at most once per second.
   where it started counts as a loop too.
 - **Turnarounds**: where a route turns round and comes back along the same road, the road view has
   you turn round on the road and ride it back, with the houses now on the other side. The map shows
-  one line. A place counts as a turnaround when the way there and the way back stay within 18 m of
-  each other from 40 m to 130 m either side of it, neither drift apart by more than 10 m nor differ
-  in height by more than 6 m; a hairpin's legs do not. Nothing about distance, climbing or gradient
-  changes, and routes imported earlier need no new import.
+  one line. With the route's surroundings loaded, the map tells where that is (see
+  [On the mapped roads](#on-the-mapped-roads)). Without them a place counts as a turnaround when
+  the way there and the way back stay within 18 m of each other from 40 m to 130 m either side of
+  it, neither drift apart by more than 10 m nor differ in height by more than 6 m; a hairpin's legs
+  do not. Nothing about distance, climbing or gradient changes, and routes imported earlier need no
+  new import for this rule.
 - **Point-to-point** routes end at the finish; the ride then carries on along a flat road until
   you stop.
 - **With a workout**: in ERG steps the trainer holds the target power and the route just moves
@@ -249,6 +251,40 @@ Routes → Turn off at junctions** (on) brings back the rounded bend. A turn tha
 a bend on a route loaded earlier may appear after **Load again**.
 
 Level crossings are always open. The side view does not show any of this.
+
+### On the mapped roads
+
+With the surroundings (and **Junctions and traffic lights** on) Freilauf also keeps the roads and
+paths the route runs on, whole, as OpenStreetMap has them, and works out which one each stretch
+follows and in which direction. A road up to 25 m from the track can be the one; staying on a road
+counts for more than being nearest to it for a moment, so a cycle path beside the road or a side
+street passed by does not interfere.
+
+It is used to find **turnarounds**: the same road ridden back in the other direction is one, also
+when the recording wobbles at the far end, goes up to about 45 m off the road there (a driveway, a
+small loop) or has the way back at another height. The road view then goes straight on up to the
+turn instead of round a bend. Two legs of a hairpin are different places on the road and stay a
+bend. Where no mapped road is near, the rule above for the track alone applies.
+
+The **shape of the road** comes from it too: where the track lies on a mapped road, the road view
+bends as that road does, not as the recording wobbles. A straight road is straight, a hairpin is as
+tight as it is, and a turn-off is where the roads meet. Where no mapped road is near, the smoothed
+track is drawn as before; over 25 m the one goes over into the other. How it is worked out is in
+[rendering.md](rendering.md#the-direction-of-the-road).
+
+Distances, heights and gradients stay those of the track, and so do the line on the map and the
+wind. Limits:
+
+- Surroundings loaded by an older version hold no roads. The route's details say so; **Update
+  junctions** loads them, the route itself need not be imported again.
+- Out on the road and back on a cycle path mapped beside it, or on the other carriageway, are two
+  ways on the map: there the rule for the track alone decides.
+- Around a turn the road is drawn straight, for the length of the turn and the detour (up to some
+  120 m either side).
+- A bend is drawn as it is mapped: a road mapped with too few points has its corners rounded, not
+  its real course. Things beside the road keep their distance from the track, so they may stand a
+  few metres nearer to the road or further from it than they are.
+- It has been tested with made-up roads only, not with real map data.
 
 ### Details along the road
 
