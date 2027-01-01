@@ -30,7 +30,7 @@ instance) can be set in Settings (https, or http on localhost).
 
 Loading is **opt-in per route**: an import option ("Load surroundings from OpenStreetMap",
 **off by default**, not remembered) and "Load surroundings" in a stored route's details.
-Built-in routes (in the open ocean) never load anything.
+Made-up built-in routes (in the open ocean) never load anything; the built-in real roads can.
 
 ### 2. Privacy: the corridor and a generic name, nothing else
 

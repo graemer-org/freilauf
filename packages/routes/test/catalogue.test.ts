@@ -1,24 +1,21 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import catalogue from '../src/catalogue/catalogue.json';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   CATALOGUE_KINDS,
   catalogueItems,
   decodeRoute,
   getCatalogueRoute,
   haversineM,
+  loadCatalogueRoute,
 } from '../src';
+import { readParts } from '../scripts/parts';
 import { roadProfile } from '../scripts/roadProfile';
 
 const DATA = new URL('../src/catalogue/data/', import.meta.url);
 const items = catalogueItems();
 
-interface Source {
-  id: string;
-  waypoints: number[][];
-  reference?: { distanceKm?: number; ascentM?: number; sure: boolean };
-}
-const sources = catalogue.routes as Source[];
+const sources = await readParts(fileURLToPath(new URL('../src/catalogue/parts', import.meta.url)));
 
 /** Largest gradient (percent, either way) over a stretch. */
 function steepest(elevationM: readonly number[], stepM: number, spanM: number): number {
@@ -31,7 +28,11 @@ function steepest(elevationM: readonly number[], stepM: number, spanM: number): 
 }
 
 describe('the built-in route catalogue', () => {
-  it('lists every catalogue entry, and has a file for each', () => {
+  beforeAll(async () => {
+    await Promise.all(items.map((i) => loadCatalogueRoute(i.id)));
+  });
+
+  it('lists every catalogue entry, and has a file for each', async () => {
     expect(items.map((i) => i.id)).toEqual(sources.map((s) => s.id));
     expect(readdirSync(DATA).sort()).toEqual(items.map((i) => `${i.id}.json`).sort());
     expect(new Set(items.map((i) => i.name)).size).toBe(items.length);
@@ -41,8 +42,10 @@ describe('the built-in route catalogue', () => {
       expect(i.kinds.length).toBeGreaterThan(0);
       for (const k of i.kinds) expect(CATALOGUE_KINDS).toContain(k);
     }
-    expect(getCatalogueRoute('builtin-nowhere')).toBeNull();
-    expect(getCatalogueRoute('constructor')).toBeNull();
+    for (const id of ['builtin-nowhere', 'constructor']) {
+      expect(getCatalogueRoute(id)).toBeNull();
+      expect(await loadCatalogueRoute(id)).toBeNull();
+    }
   });
 
   it('stays small', () => {

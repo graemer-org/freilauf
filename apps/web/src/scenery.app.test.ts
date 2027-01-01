@@ -110,8 +110,30 @@ describe('App: scenery along routes', () => {
     expect(calls).toHaveLength(0);
     expect(state().scenery?.[r.entry.id]).toBeUndefined();
     expect(state().routeScenery).toBeNull();
-    // Built-in routes never get any.
-    expect(app.loadScenery(state().routes.find((e) => e.source === 'builtin')!.id)).toBe(false);
+    // The made-up built-in routes never get any.
+    expect(app.loadScenery('builtin-steady-climb')).toBe(false);
+    app.dispose();
+  });
+
+  it('loads the surroundings of a built-in real road, whose track is loaded first', async () => {
+    const { app, calls, scenery, state } = await setup();
+    const id = 'builtin-kesselberg';
+    expect(app.routeTrackFor(id)).toBeNull();
+    expect(app.loadScenery(id)).toBe(true);
+    // A later choice wins over one whose track is still on its way.
+    expect(app.selectRoute('builtin-valepp')).toBe(true);
+    expect(app.selectRoute(id)).toBe(true);
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+      expect(state().scenery?.[id]?.stored?.summary?.missingM).toBe(0);
+      expect(state().scenery?.[id]?.job).toBeNull();
+    });
+    expect(state().selectedRouteId).toBe(id);
+    expect(state().routeTrack?.id).toBe(id);
+    expect(state().routeScenery?.routeId).toBe(id);
+    expect(calls.length).toBeGreaterThan(0);
+    expect((await scenery.list()).map((f) => f.routeId)).toEqual([id]);
+    expect((await app.exportRoute(id))?.text).toContain('OpenStreetMap');
     app.dispose();
   });
 

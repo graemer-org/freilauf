@@ -2,9 +2,11 @@
 
 Freilauf comes with routes on real roads, built from open data. They are in the route library
 (start screen → **Route**), each with its region, kind, length and climbing. Filter them by kind —
-**Climb**, **Rolling**, **Flat**, **Long** (about 50 km and more); a route can be several — and sort
-by distance or climbing. They ride like an imported GPX file: the gradient follows the road, you can
-start anywhere on it, share it with a group and export it as GPX.
+**Climb**, **Rolling**, **Flat**, **Long** (about 50 km and more); a route can be several — sort by
+distance or climbing, or search by name or region. They ride like an imported GPX file: the gradient
+follows the road, you can start anywhere on it, share it with a group and export it as GPX. The
+surroundings (houses, junctions, lights) can be loaded from the route's details as for an imported
+route. Historical weather cannot, as nobody rode these on a day.
 
 | Route                          | Where               | Distance | Climbing | Published figures                      |
 | ------------------------------ | ------------------- | -------- | -------- | -------------------------------------- |
@@ -54,46 +56,97 @@ Names are plain geography: no events, races or products.
 
 ## Adding a route
 
-The routes are listed in `packages/routes/src/catalogue/catalogue.json`:
+Routes are listed in `packages/routes/src/catalogue/parts/*.json`. Each file is an array; start one of
+your own when several people add routes at the same time (`parts/alps.json`). An example with every
+field that matters:
 
 ```json
-{
-  "id": "builtin-passo-giau",
-  "name": "Passo Giau from Selva di Cadore",
-  "region": "Dolomites",
-  "country": "Italy",
-  "kinds": ["climb"],
-  "description": "…",
-  "waypoints": [
-    [46.4515, 12.035],
-    [46.4828, 12.0535]
-  ],
-  "reference": { "distanceKm": 10.1, "ascentM": 922, "sure": true, "note": "…" }
-}
+[
+  {
+    "id": "builtin-passo-giau",
+    "name": "Passo Giau from Selva di Cadore",
+    "region": "Dolomites",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "Short, steep and hardly ever easing: 29 hairpins to a grassy saddle.",
+    "waypoints": [
+      [46.4515, 12.035],
+      [46.4828, 12.0535]
+    ],
+    "reference": {
+      "distanceKm": 10.1,
+      "ascentM": 922,
+      "sure": true,
+      "note": "Selva di Cadore to the pass at 2236 m"
+    }
+  }
+]
 ```
 
-- `waypoints` are start, any number of via points, and end as `[lat, lon]`. Each leg is routed on its
-  own and only the roads around it are read, so a route across the Alps works like a short one: give
-  it a via point on every pass and wherever the shortest way is not the one you want.
-- `loop: true` returns to the first waypoint.
-- `marginKm` widens the area read around a leg (default 3 km + 15 % of its length).
-- `closure` says why a public road that is mapped as closed to everybody is used all the same. The map
-  is a snapshot, and passes are marked closed in winter. Without it closed roads are refused.
-- `challenge` is a line shown in the route's details, for an idea that goes with it.
-- `reference` holds published figures. With `sure: true` the tests demand a match within 5 %,
-  otherwise within 10 %.
+- `id`: `builtin-` and up to 48 of a–z, 0–9 and `-`. Ids and names must be unique across all parts.
+- `kinds`: any of `climb`, `rolling`, `flat`, `long` (about 50 km and more).
+- `description`: one or two plain sentences. Names are geography: no events, races or products.
+- `waypoints`: start, any number of via points, and end as `[lat, lon]`.
+- `loop: true` returns to the first waypoint (do not repeat it).
+- `reference`: published figures, never an input to the result. With `sure: true` the tests demand a
+  match within 5 %, otherwise within 10 %. Leave out a figure you do not know.
+- `challenge`: optional line shown in the route's details, for an idea that goes with it.
+- `rank`: optional number; lower comes first in the list. Routes without one follow, ordered by the
+  name of the part file and then as written in it.
+- `closure`: why a road that is mapped as closed to everybody is used all the same (see below).
+- `marginKm`: widens the area read around a leg (default 3 km + 15 % of its length).
 
-Then run the generator (developers only; the app never does this):
+**Waypoints.** Put them on the road itself, on a plain stretch: not in a square, a car park, a side
+street or the middle of a junction. On a dual carriageway mind the direction. Start with just start
+and end, look at the roads taken, and add a via point only where the way goes wrong, one on every
+pass of a longer tour. Each leg is routed on its own and only the roads around it are read, so a route
+across the Alps works like a short one, and short legs are quicker.
+
+**Generate** (developers only; the app never does this). Use the route's id; other routes' data files
+are not touched:
 
 ```sh
-pnpm --filter @freilauf/routes generate                      # all routes
-pnpm --filter @freilauf/routes generate builtin-passo-giau   # one
+pnpm --filter @freilauf/routes generate builtin-passo-giau --cache <dir>
 ```
 
-It prints the roads taken, the figures against the reference and warnings (waypoint off the road,
-unpaved stretches). **Read the list of roads**: a detour through a side street, or a "turns round" warning,
-means a waypoint is on the wrong road. `--cache <dir>` chooses where downloads are kept (default: the system's temp
-directory); the first run reads about 250 MB of file indexes.
+It writes `data/<id>.json` and the index. `--cache` is where downloads are kept (default: the system's
+temp directory); the first run reads about 250 MB of file indexes, so share one directory. The
+sandbox sessions of this project use
+`/tmp/claude-0/s/041648289533/scratchpad/catalogue-data/cache`. Several runs may use it at the same time:
+files are written under a temporary name and then renamed, so nobody reads half a file; at worst two
+runs download the same piece.
+
+**Check** what it prints, then act on it:
+
+| Printed                                      | What to do                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `roads: A 3.1 → B 5.7 …`                     | Read it. A detour, or an unexpected short name in between: move or add a via point.                                 |
+| `8.8 km … (… km: 2.1 %), up … (… m: -2.5 %)` | More than 5 % off a sure reference: a wrong road, or the figure is for another start. Find out which; do not fudge. |
+| `steepest …`                                 | Over about 20 % on 10 m or 14 % on 1 km fails the tests: usually a wrong road.                                      |
+| `! waypoint … is … m off a road`             | Move it onto the road.                                                                                              |
+| `! turns round at …`                         | A spur: the waypoint there is on a side street or the other carriageway. Move it.                                   |
+| `! … km unpaved`                             | Look at the surface. Route around it with a via point, or drop the route if the road really is gravel.              |
+| `✗ No way open to bicycles …; closed: …`     | If bicycles are banned for good, go another way. If the map only shows a winter closure, say so in `closure`.       |
+| `✗ No way at all …`                          | A via point is unreachable, or a larger `marginKm` is needed.                                                       |
+| `✗ Steeper than any road …`                  | The way leaves the road, or a tunnel is missing in the map: try another way.                                        |
+
+Then run `pnpm vitest run packages/routes/test/catalogue` and `pnpm exec prettier --write` on your part
+file.
+
+**Credits.** The first route in Canada, Mexico, Norway, the United Kingdom, Australia or New Zealand
+may bring heights from a source not named yet: add it to the line under the list
+(`routes-attribution` in `RoutesTab.tsx`), to the sources above and to THIRD_PARTY_NOTICES.md.
+
+**After merging** branches that both added routes, `index.json` and `data.ts` conflict. Ignore what is in
+them and rebuild both, without any download:
+
+```sh
+pnpm --filter @freilauf/routes generate --index
+```
+
+It fails, and writes nothing, when a route has no data file, a data file has no route, an id is used
+twice, or a name or description has changed since the route was generated. Changes to other texts
+(`region`, `kinds`, `challenge`, `rank`) need only this command.
 
 What it does:
 
@@ -106,4 +159,5 @@ What it does:
 4. `roadProfile.ts` finds the smoothest profile that explains the samples, trusting each one less the
    steeper the ground around it is.
 5. `build.ts` prepares the track like an imported file, and `codec.ts` stores it (about 500 bytes per
-   km). `index.json` holds what the list needs, so the app decodes a track only when it is opened.
+   km). `index.json` holds what the list needs; a track is a file of its own in the app, loaded when
+   the route is opened or ridden.

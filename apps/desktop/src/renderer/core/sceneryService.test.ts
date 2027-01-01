@@ -138,6 +138,25 @@ describe('SceneryService: the background import queue', () => {
     expect((await t.service.model(a.id))?.routeId).toBe(a.id);
   });
 
+  it('goes on after a restart with a route whose track has to be loaded first', async () => {
+    const a = road(9, 7);
+    const on = disk();
+    const first = setup([a], () => new Promise(() => undefined), on);
+    await first.service.init();
+    first.service.load(a, null, ONE);
+    first.service.dispose();
+    const there: RouteTrack[] = [];
+    const again = setup(there, () => ok(), on, {
+      prepareTrack: async () => void there.push(a),
+    });
+    await again.service.init();
+    await run(20_000);
+    expect(again.service.status(a.id)).toMatchObject({
+      job: null,
+      stored: { summary: { missingM: 0 } },
+    });
+  });
+
   it('never gives up on a busy server: waits longer each time, then finishes', async () => {
     const a = road(9);
     let free = false;

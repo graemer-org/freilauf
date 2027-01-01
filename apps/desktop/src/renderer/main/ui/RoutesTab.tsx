@@ -1,10 +1,11 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import {
   CATALOGUE_ATTRIBUTION,
   CATALOGUE_KINDS,
   type CatalogueKind,
   normalizeRouteStart,
+  type RouteTrack,
   type SceneryFeatures,
 } from '@freilauf/routes';
 import { chalkRouteId } from '@freilauf/p2p';
@@ -124,7 +125,17 @@ export function RouteDetails({
   const sharingId = useAppState(sharingRouteIdOf);
   const riding = useAppState((s) => (s.live?.ride.state ?? 'idle') !== 'idle');
   const jumps = useMemo(() => routeJumps(app), [app]);
-  const track = useMemo(() => jumps?.trackFor(entry.id) ?? null, [jumps, entry.id]);
+  const [loaded, setLoaded] = useState<RouteTrack | null>(null);
+  const known = useMemo(() => jumps?.trackFor(entry.id) ?? null, [jumps, entry.id]);
+  const track = known ?? loaded;
+  useEffect(() => {
+    if (known) return;
+    let gone = false;
+    void jumps?.loadTrack(entry.id).then((t) => !gone && setLoaded(t));
+    return () => {
+      gone = true;
+    };
+  }, [known, jumps, entry.id]);
   const total = entry.totalDistanceM;
   const startM = entry.startM ?? 0;
   // Exact from the track when there is one; from the thumbnail profile otherwise.
@@ -154,8 +165,8 @@ export function RouteDetails({
         : [],
     [app, chalkId, chalkShown, total, chalkRevision],
   );
-  const save = (): void => {
-    const file = actions.exportRoute(entry.id);
+  const save = async (): Promise<void> => {
+    const file = await actions.exportRoute(entry.id).catch(() => null);
     if (!file) {
       app.notify('error', 'This route could not be exported.');
       return;
@@ -270,7 +281,12 @@ export function RouteDetails({
         </div>
       </dl>
       <div className="button-row wo-file-actions">
-        <button type="button" className="btn btn-small" data-testid="route-export" onClick={save}>
+        <button
+          type="button"
+          className="btn btn-small"
+          data-testid="route-export"
+          onClick={() => void save()}
+        >
           Save as GPX file
         </button>
         {sharing &&
@@ -401,7 +417,7 @@ function RouteRow({
         <p className="wo-meta" data-testid="route-summary">
           {routeSummary(entry)}
         </p>
-        {entry.source === 'imported' && <SceneryBadge entry={entry} />}
+        <SceneryBadge entry={entry} />
         {entry.source === 'imported' && <WeatherBadge entry={entry} />}
       </div>
       <div className="wo-preview">
@@ -607,11 +623,18 @@ const SORTS = {
 } as const;
 export type RouteSort = keyof typeof SORTS;
 
-/** The built-in routes of one kind in the chosen order; "suggested" = real roads first. */
+/** For searching: "Haleakala" finds "Haleakalā". */
+const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * The built-in routes of one kind in the chosen order; "suggested" = real roads first, as the
+ * catalogue lists them. `search`: words that must all be in the name or the region.
+ */
 export function arrangeRoutes(
   routes: readonly RouteEntry[],
   kind: CatalogueKind | 'all',
   sort: RouteSort,
+  search = '',
 ): RouteEntry[] {
   const order: Record<RouteSort, (a: RouteEntry, b: RouteEntry) => number> = {
     suggested: (a, b) => Number(!a.region) - Number(!b.region),
@@ -620,7 +643,14 @@ export function arrangeRoutes(
     'most-climbing': (a, b) => b.ascentM - a.ascentM,
     'least-climbing': (a, b) => a.ascentM - b.ascentM,
   };
-  return routes.filter((r) => kind === 'all' || r.kinds?.includes(kind)).sort(order[sort]);
+  const words = plain(search).split(/\s+/).filter(Boolean);
+  return routes
+    .filter((r) => kind === 'all' || r.kinds?.includes(kind))
+    .filter((r) => {
+      const text = plain(`${r.name} ${r.region ?? ''}`);
+      return words.every((w) => text.includes(w));
+    })
+    .sort(order[sort]);
 }
 
 function BuiltinRoutes({
@@ -629,7 +659,11 @@ function BuiltinRoutes({
 }: { routes: readonly RouteEntry[] } & Omit<Parameters<typeof RouteRow>[0], 'entry'>) {
   const [kind, setKind] = useState<CatalogueKind | 'all'>('all');
   const [sort, setSort] = useState<RouteSort>('suggested');
-  const shown = useMemo(() => arrangeRoutes(routes, kind, sort), [routes, kind, sort]);
+  const [search, setSearch] = useState('');
+  const shown = useMemo(
+    () => arrangeRoutes(routes, kind, sort, search),
+    [routes, kind, sort, search],
+  );
   const sortId = useId();
   return (
     <section aria-labelledby="rt-builtin-title" className="wo-section" data-testid="routes-builtin">
@@ -658,6 +692,15 @@ function BuiltinRoutes({
                 </button>
               ))}
             </div>
+            <input
+              type="text"
+              className="rt-search"
+              placeholder="Name or region"
+              aria-label="Search the built-in routes by name or region"
+              data-testid="route-search"
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+            />
             <label htmlFor={sortId} className="rt-sort">
               Sort by
               <select
@@ -674,11 +717,17 @@ function BuiltinRoutes({
               </select>
             </label>
           </div>
-          <ul className="list card wo-list">
-            {shown.map((e) => (
-              <RouteRow key={e.id} entry={e} {...rowProps} />
-            ))}
-          </ul>
+          {shown.length === 0 ? (
+            <p className="card wo-empty-line" role="status" data-testid="routes-no-match">
+              No built-in route matches.
+            </p>
+          ) : (
+            <ul className="list card wo-list">
+              {shown.map((e) => (
+                <RouteRow key={e.id} entry={e} {...rowProps} />
+              ))}
+            </ul>
+          )}
           <p className="hint rt-credit" data-testid="routes-attribution">
             {CATALOGUE_ATTRIBUTION}. Heights from public terrain tiles: EU-DEM (Copernicus, European
             Union), Digitales Geländemodell Österreich, U.S. Geological Survey (3DEP, SRTM,
@@ -820,8 +869,6 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
         </p>
       )}
 
-      <BuiltinRoutes routes={builtin} {...rowProps} />
-
       {sharing && (
         <section
           aria-labelledby="rt-shared-title"
@@ -882,6 +929,8 @@ export function RoutesTab({ onGoToRide }: RoutesTabProps) {
           </ul>
         )}
       </section>
+
+      <BuiltinRoutes routes={builtin} {...rowProps} />
 
       {dragging && (
         <div className="wo-drop" aria-hidden="true">

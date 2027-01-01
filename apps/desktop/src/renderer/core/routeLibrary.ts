@@ -7,6 +7,7 @@ import {
   decodeRouteTimes,
   encodeRoute,
   getCatalogueRoute,
+  loadCatalogueRoute,
   normalizeRouteStart,
   outline,
   parseGpx,
@@ -99,6 +100,11 @@ function entryFor(track: RouteTrack, source: RouteEntry['source']): RouteEntry {
   };
 }
 
+/** Whether the map knows this road: imported routes and the built-in real ones, not made-up ones. */
+export function isRealRoad(entry: Pick<RouteEntry, 'source' | 'region'>): boolean {
+  return entry.source === 'imported' || entry.region !== undefined;
+}
+
 /** What the made-up built-in routes are good for, like the real ones say themselves. */
 const MADE_UP_KINDS: Readonly<Record<string, readonly CatalogueKind[]>> = {
   'builtin-rolling-loop': ['rolling'],
@@ -109,8 +115,9 @@ const MADE_UP_KINDS: Readonly<Record<string, readonly CatalogueKind[]>> = {
 
 interface Builtin {
   entry: RouteEntry;
-  /** The track, decoded on first use. */
+  /** The track, if it is there already (see `load`). */
   track: () => RouteTrack | null;
+  load: () => Promise<RouteTrack | null>;
 }
 
 function builtins(): Builtin[] {
@@ -118,10 +125,12 @@ function builtins(): Builtin[] {
     ...builtinRoutes().map((track) => ({
       entry: { ...entryFor(track, 'builtin'), kinds: MADE_UP_KINDS[track.id] ?? [] },
       track: () => track,
+      load: async () => track,
     })),
     ...catalogueItems().map(({ country, region, ...item }) => ({
       entry: { ...item, source: 'builtin' as const, region: `${region}, ${country}` },
       track: () => getCatalogueRoute(item.id),
+      load: () => loadCatalogueRoute(item.id),
     })),
   ];
 }
@@ -163,9 +172,8 @@ export class RouteLibrary {
 
   /** Where the next ride on route `id` starts (m); 0 = from the beginning. */
   startOf(id: string): number {
-    const found = this.get(id);
-    const m = this.#starts.get(id) ?? 0;
-    return found ? normalizeRouteStart(found.track, m) : 0;
+    const entry = this.entry(id);
+    return entry ? normalizeRouteStart(entry, this.#starts.get(id) ?? 0) : 0;
   }
 
   /**
@@ -174,9 +182,9 @@ export class RouteLibrary {
    * route. The library is not changed by a failed write (saveFailed tells).
    */
   setStart(id: string, distanceM: number): number | null {
-    const found = this.get(id);
-    if (!found) return null;
-    const m = normalizeRouteStart(found.track, distanceM);
+    const entry = this.entry(id);
+    if (!entry) return null;
+    const m = normalizeRouteStart(entry, distanceM);
     this.#starts.delete(id);
     if (m > 0) this.#starts.set(id, Math.round(m * 10) / 10);
     while (this.#starts.size > MAX_ROUTE_STARTS) {
@@ -188,6 +196,22 @@ export class RouteLibrary {
     return this.#starts.get(id) ?? 0;
   }
 
+  /** What is listed about a route; null for an unknown id. */
+  entry(id: string): RouteEntry | null {
+    return (
+      this.#builtin.find((b) => b.entry.id === id)?.entry ??
+      this.#imported.find((i) => i.track.id === id)?.entry ??
+      null
+    );
+  }
+
+  /** As `get`, after loading the track if need be. Rejects when it cannot be loaded. */
+  async load(id: string): Promise<{ entry: RouteEntry; track: RouteTrack } | null> {
+    await this.#builtin.find((b) => b.entry.id === id)?.load();
+    return this.get(id);
+  }
+
+  /** A route with its track; null for a built-in real road not loaded yet (see `load`). */
   get(id: string): { entry: RouteEntry; track: RouteTrack } | null {
     const builtin = this.#builtin.find((b) => b.entry.id === id);
     if (builtin) {

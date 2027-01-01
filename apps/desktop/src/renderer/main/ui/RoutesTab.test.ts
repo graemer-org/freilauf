@@ -143,7 +143,7 @@ function stubApp(s: AppState, methods: Record<string, unknown> = {}): App {
     importRoute: () => ({ ok: false, errors: [] }),
     selectRoute: () => true,
     deleteRoute: noop,
-    exportRoute: () => null,
+    exportRoute: async () => null,
     ...methods,
   } as unknown as App;
 }
@@ -177,6 +177,10 @@ describe('Routes tab (SSR)', () => {
     expect(html).toContain('Loop');
     expect(html).toContain('aria-label="Shape of Hill loop: point-to-point route of 3.0 km');
     expect(html).toContain('aria-label="Elevation profile of Hill loop');
+    // The rider's own come first: the built-in list is long.
+    expect(html.indexOf('data-testid="routes-mine"')).toBeLessThan(
+      html.indexOf('data-testid="routes-builtin"'),
+    );
     expect(html).toContain('data-testid="route-import"');
     expect(html).toContain('accept=".gpx,application/gpx+xml"');
     expect(html).toMatch(/recorded rides/);
@@ -425,7 +429,7 @@ describe('start point and jumps (SSR)', () => {
             importRoute: () => ({ ok: false as const, errors: [] }),
             select: () => undefined,
             remove: () => undefined,
-            exportRoute: () => null,
+            exportRoute: async () => null,
           },
           sharing: null,
         }),
@@ -477,7 +481,7 @@ describe('importRouteFiles', () => {
         importRoute: () => ({ ok: false, errors: [] }),
         select: () => undefined,
         remove: () => undefined,
-        exportRoute: () => null,
+        exportRoute: async () => null,
       },
       [big],
       next,
@@ -499,7 +503,7 @@ describe('importRouteFiles', () => {
           : { ok: false as const, errors: ['This file has no track points.'] },
       select: () => undefined,
       remove: () => undefined,
-      exportRoute: () => null,
+      exportRoute: async () => null,
     };
     const out = await importRouteFiles(
       actions,
@@ -541,5 +545,16 @@ describe('built-in routes', () => {
     expect(ids(routes, 'all', 'shortest')).toEqual(['made-up', 'pass', 'volcano']);
     expect(ids(routes, 'all', 'most-climbing')).toEqual(['volcano', 'pass', 'made-up']);
     expect(ids(routes, 'flat', 'suggested')).toEqual([]);
+  });
+
+  it('are found by words of the name or region, without regard to accents and case', () => {
+    const named = [
+      entry({ id: 'a', name: 'Haleakalā from the sea', region: 'Maui', kinds: ['climb'] }),
+      entry({ id: 'b', name: 'Passo Giau', region: 'Dolomites, Italy', kinds: ['climb'] }),
+    ];
+    expect(ids(named, 'all', 'suggested', 'haleakala')).toEqual(['a']);
+    expect(ids(named, 'all', 'suggested', ' italy GIAU ')).toEqual(['b']);
+    expect(ids(named, 'flat', 'suggested', 'giau')).toEqual([]);
+    expect(ids(named, 'all', 'suggested', '  ')).toEqual(['a', 'b']);
   });
 });

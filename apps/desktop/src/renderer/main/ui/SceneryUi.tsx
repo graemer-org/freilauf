@@ -10,6 +10,7 @@ import {
   type SceneryFeatures,
   type ScenerySummary,
 } from '@freilauf/routes';
+import { isRealRoad } from '../../core/routeLibrary';
 import type { SceneryJobStatus, SceneryStatus } from '../appStore';
 import { useApp, useAppState } from './hooks';
 import { type RouteEntry, sceneryActions, sceneryStatusOf } from './routesApi';
@@ -187,7 +188,7 @@ export function SceneryBadge({ entry }: { entry: RouteEntry }) {
   );
 }
 
-/** In a route's details: status, load / load the rest / remove. Imported routes only. */
+/** In a route's details: status, load / load the rest / remove. Not for made-up routes. */
 export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: boolean }) {
   const app = useApp();
   const status = useAppState((s) => sceneryStatusOf(s, entry.id));
@@ -197,7 +198,7 @@ export function SceneryDetails({ entry, riding }: { entry: RouteEntry; riding: b
   useEffect(() => {
     if (needsSummary) actions.summarize(entry.id);
   }, [needsSummary, actions, entry.id]);
-  if (entry.source !== 'imported') return null;
+  if (!isRealRoad(entry)) return null;
   const summary = stored?.summary ?? null;
   const partial = isPartial(status);
   const addDetails = !job && !partial && (summary?.detailsMissing.length ?? 0) > 0;

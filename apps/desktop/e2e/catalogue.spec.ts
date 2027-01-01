@@ -23,6 +23,11 @@ test('built-in routes: find a climb in the list and ride it', async () => {
     await atStart(main);
     await main.getByTestId('ride-kind-route').click();
 
+    // The rider's own routes come first, then the built-in ones.
+    const top = async (id: string): Promise<number> =>
+      (await main.getByTestId(id).boundingBox())?.y ?? Number.NaN;
+    expect(await top('routes-mine')).toBeLessThan(await top('routes-builtin'));
+
     const rows = main.getByTestId('routes-builtin').getByTestId('route-row');
     const all = await rows.count();
     await expect(main.getByTestId('routes-attribution')).toContainText(
@@ -34,6 +39,13 @@ test('built-in routes: find a climb in the list and ride it', async () => {
     expect(await rows.count()).toBeLessThan(all);
     await expect(rows.first()).toContainText('Haleakalā');
     await shot('picker-climbs');
+
+    await main.getByTestId('route-search').fill('giau');
+    await expect(rows).toHaveCount(1);
+    await rows.first().getByTestId('route-details-toggle').click();
+    await expect(main.getByTestId('route-challenge')).toContainText('8,848 m');
+    await expect(main.getByTestId('route-scenery-load')).toBeVisible();
+    await main.getByTestId('route-search').fill('');
 
     const row = rows.filter({ hasText: 'Col du Tourmalet' });
     await expect(row.getByTestId('route-where')).toHaveText('Pyrenees, France · Climb');

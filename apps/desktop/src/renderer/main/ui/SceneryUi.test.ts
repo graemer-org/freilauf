@@ -70,7 +70,7 @@ function stubApp(s: AppState): App {
     importRoute: () => ({ ok: false, errors: [] }),
     selectRoute: () => true,
     deleteRoute: noop,
-    exportRoute: () => null,
+    exportRoute: async () => null,
     loadScenery: () => true,
     cancelScenery: noop,
     pauseScenery: noop,
@@ -84,7 +84,7 @@ const actions = {
   importRoute: () => ({ ok: false as const, errors: [] }),
   select: () => undefined,
   remove: () => undefined,
-  exportRoute: () => null,
+  exportRoute: async () => null,
 };
 
 const details = (e: RouteEntry, s: AppState): string =>
@@ -142,13 +142,16 @@ describe('scenery controls (SSR)', () => {
     expect(seen).toEqual([{}, {}, { scenery: true }]);
   });
 
-  it('offers loading later in an imported route’s details, never for a built-in one', () => {
+  it('offers loading later in an imported route’s details, and for built-in real roads only', () => {
     const html = details(entry(), state());
     expect(html).toContain('data-testid="route-scenery-load"');
     expect(html).toContain('Load surroundings');
     expect(details(entry({ id: 'builtin-a', source: 'builtin' }), state())).not.toContain(
       'route-scenery',
     );
+    expect(
+      details(entry({ id: 'builtin-a', source: 'builtin', region: 'Dolomites, Italy' }), state()),
+    ).toContain('data-testid="route-scenery-load"');
   });
 
   const job = (over: Partial<SceneryJobStatus> = {}): SceneryJobStatus => ({

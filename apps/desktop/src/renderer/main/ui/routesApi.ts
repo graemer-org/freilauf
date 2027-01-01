@@ -14,9 +14,10 @@
  *   state.sharingRouteId: string | null
  *   app.importRoute(text, fileName?) → { ok: true, entry, warnings } | { ok: false, errors }
  *   app.selectRoute(id | null): boolean
- *   app.deleteRoute(id) · app.exportRoute(id) → { fileName, text } | null
+ *   app.deleteRoute(id) · app.exportRoute(id) → Promise<{ fileName, text } | null>
  *   app.shareRoute(id) · app.stopSharingRoute() · app.useSharedRoute(peerId)
  *   app.setRouteStart(id, m) → m | null · app.jumpTo(m) → m | null · app.routeTrackFor(id)
+ *   app.loadRouteTrack(id) → Promise<track | null>
  *
  * Once these are part of `App`'s type this file can read them directly.
  */
@@ -256,7 +257,7 @@ export interface RouteActions {
   ): RouteImportResult | Promise<RouteImportResult>;
   select(id: string | null): void;
   remove(id: string): void;
-  exportRoute(id: string): { fileName: string; text: string } | null;
+  exportRoute(id: string): Promise<{ fileName: string; text: string } | null>;
 }
 
 export interface RouteSharing {
@@ -278,9 +279,9 @@ export function routeActions(app: App): RouteActions | null {
       imp(text, fileName, options ?? {}) as RouteImportResult,
     select: (id) => void fire(app, () => select(id)),
     remove: (id) => void (del && fire(app, () => del(id))),
-    exportRoute: (id) => {
+    exportRoute: async (id) => {
       if (!exp) return null;
-      const r = fire(app, () => exp(id)) as { fileName: string; text: string } | null | undefined;
+      const r = (await exp(id)) as { fileName: string; text: string } | null | undefined;
       return r && typeof r.text === 'string' ? r : null;
     },
   };
@@ -327,6 +328,8 @@ export interface RouteJumps {
   setStart(id: string, distanceM: number): void;
   /** The full track of a library route (for exact elevation and gradient), if available. */
   trackFor(id: string): RouteTrack | null;
+  /** The same, loaded if need be (the built-in real roads are loaded one by one). */
+  loadTrack(id: string): Promise<RouteTrack | null>;
 }
 
 /** Start points and jumps (docs/routes.md, "Choosing where to start, and jumping"), or null when this build cannot. */
@@ -334,13 +337,16 @@ export function routeJumps(app: App): RouteJumps | null {
   const jump = method(app, 'jumpTo');
   const start = method(app, 'setRouteStart');
   const track = method(app, 'routeTrackFor');
+  const load = method(app, 'loadRouteTrack');
   if (!jump || !start) return null;
+  const usable = (v: unknown): RouteTrack | null => {
+    const t = v as RouteTrack | null | undefined;
+    return t && Array.isArray(t.elevationM) && t.count >= 2 ? t : null;
+  };
   return {
     jumpTo: (d) => void fire(app, () => jump(d)),
     setStart: (id, d) => void fire(app, () => start(id, d)),
-    trackFor: (id) => {
-      const t = track ? (track(id) as RouteTrack | null | undefined) : null;
-      return t && Array.isArray(t.elevationM) && t.count >= 2 ? t : null;
-    },
+    trackFor: (id) => usable(track?.(id)),
+    loadTrack: async (id) => usable(await load?.(id)),
   };
 }
