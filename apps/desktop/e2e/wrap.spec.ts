@@ -49,7 +49,9 @@ test('demo history → Wrap story → every card → save portrait and square im
     await expect(main.getByTestId('wrap-open')).toBeDisabled();
     await main.getByTestId('wrap-demo').check();
     await expect(main.getByTestId('wrap-open')).toBeEnabled();
-    const year = String(new Date().getFullYear());
+    // In January the year to look back on is the one just over; the new one has hardly a ride.
+    const today = new Date();
+    const year = String(today.getFullYear() - (today.getMonth() === 0 ? 1 : 0));
     await main.getByTestId('wrap-period').selectOption(year);
     await main.getByTestId('wrap-open').click();
 

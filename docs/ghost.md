@@ -50,6 +50,10 @@ Without any earlier ride of the route the line says so and offers the import.
   while the gap in seconds keeps growing; when you get there the final gap freezes.
 - **You finish first**: the final gap is fixed the moment you cross the end of the ghost's ride.
 
+On a route that turns round and comes back along the same road, you meet the ghost: when it has turned
+and you have not (or the other way about) it comes towards you on the other side of the road and
+passes you. Its label then shows only its name; the gap in the race is in the chip as always.
+
 ### Jumping along the route during a ghost race
 
 A jump (clicking the profile or the map, [routes.md](routes.md)) moves you; the ghost keeps the

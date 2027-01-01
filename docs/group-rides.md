@@ -75,6 +75,10 @@ own colour. Grey means that their signal is lost at the moment. The road view lo
 shows only those in front of you; the side view shows those behind you, too. The see-through rider
 is never a friend but your [ghost](ghost.md).
 
+On a route that turns round and comes back along the same road, friends on the other leg come
+towards you: from the front on the other side of the road in the road view, from right to left in the
+side view. This needs both of you on the same route. They give no draft in passing.
+
 ## Drafting
 
 Close behind a friend you save air drag, and your trainer gets lighter: see [drafting.md](drafting.md).

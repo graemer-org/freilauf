@@ -11,6 +11,7 @@ import { gapsHidden } from '../../../../shared/powerUps';
 import { GreenWave } from './greenWave';
 import { friendKits } from './friendKit';
 import { GroupSceneState, groupKey, swingOutM } from './groupScene';
+import { oncomingKey, OncomingRiders, type SampledRider } from './oncoming';
 import { EventSceneState, eventKey, eventLight, swerveM } from './eventScene';
 import { type LifeOptions, lifeKey, lifeOf } from './sceneLife';
 import { cameraFor, curveLean, ROAD, riderLateralM } from './roadMath';
@@ -161,6 +162,7 @@ export function describeRoad(live: LiveState | null, track: RouteTrack, distance
  * data-effect (active effect's kind or ''), data-effect-phase and data-gate-ahead (m or ''),
  * and for scenery along the route data-scenery ('on' while drawn), data-buildings and
  * data-trees (drawn in the last frame), data-life (the details drawn, "tree:12 cow:3 …"), and for chalk messages data-chalk (texts drawn) and
+ * data-oncoming (who comes the other way after a turnaround, "ghost@120", m ahead),
  * data-chalk-ahead (m to the nearest, or ''), and for turns at junctions data-turns (turns laid out
  * on this route), data-turn ('corner' | 'ring' | 'back' while the view turns, else '') and data-yaw (heading
  * of the camera, degrees). The OSM attribution shows whenever scenery is drawn.
@@ -268,6 +270,7 @@ function startRoadScene(
   const boost = new PowerUpSceneState();
   const event = new EventSceneState();
   const passing = new GroupSceneState();
+  const oncomers = new OncomingRiders();
   const onLive = (next: LiveState | null): void => {
     if (next === live) return;
     live = next;
@@ -292,7 +295,7 @@ function startRoadScene(
     friendKits.update(riders.map((r) => r.peerId));
     const prev = new Map(others.map((o) => [o.id, o.crank]));
     others = riders
-      .filter((r) => Number.isFinite(r.gapM) && r.gapM > 0)
+      .filter((r) => Number.isFinite(r.gapM))
       .map((r) => ({
         id: r.peerId,
         name: r.name,
@@ -309,7 +312,7 @@ function startRoadScene(
       g &&
       (g.status === 'racing' || g.status === 'finished') &&
       g.aheadM !== null &&
-      g.aheadM > 0
+      Number.isFinite(g.aheadM)
     ) {
       others = [
         ...others,
@@ -324,6 +327,19 @@ function startRoadScene(
       ].sort((a, b) => a.gapM - b.gapM);
       cadences.set('ghost', g.speedMps > 0.5 ? 86 : 0);
     }
+    // Where everybody on this route is on it, for those who come the other way.
+    const sampled: SampledRider[] = [];
+    if (target !== null)
+      for (const o of others) {
+        const friend = o.ghost ? null : riders.find((r) => r.peerId === o.id);
+        if (o.ghost || friend?.sameRoute)
+          sampled.push({
+            id: o.id,
+            distanceM: target + o.gapM,
+            speedMps: (friend ?? g)?.speedMps ?? 0,
+          });
+      }
+    oncomers.setLive(sampled, targetAt);
   };
   let cadences = new Map<string, number>();
   // Scenery of this route (stored; never fetched here). Shown with its attribution.
@@ -338,10 +354,14 @@ function startRoadScene(
   let shape: RoadShape | null = null;
   let shapeOf: unknown = null;
   let shapeOn = false;
+  let shapeBacks: unknown = null;
   const shapeNow = (): RoadShape | null => {
     const on = app.store.getState().settings?.scenery?.turns !== false;
-    if (scenery !== shapeOf || on !== shapeOn) {
+    // These change when the route's surroundings say which roads it runs on.
+    const backs = turnarounds(track);
+    if (scenery !== shapeOf || on !== shapeOn || backs !== shapeBacks) {
       shapeOf = scenery;
+      shapeBacks = backs;
       shapeOn = on;
       // Where the route turns round it does so with any settings, and without surroundings.
       shape = RoadShape.of(track, on ? scenery?.junctions : null, ROAD.halfWidthM);
@@ -441,6 +461,7 @@ function startRoadScene(
     lights: '',
     event: '',
     group: '',
+    oncoming: '',
   };
   const frame: RoadFrame = {
     track,
@@ -564,6 +585,8 @@ function startRoadScene(
         ? Math.ceil((distance - 4) / total) * total
         : Number.NaN
       : total;
+    const coming = oncomers.update(track, distance, t, dt, reducedMotion || !!pose);
+    for (const o of others) o.oncoming = coming.get(o.id) ?? null;
     frame.others = others;
     frame.hideGaps = gapsHidden(live?.powerUps);
     frame.reducedMotion = reducedMotion;
@@ -633,7 +656,8 @@ function startRoadScene(
       drawn.chalk !== chalkKey ||
       drawn.lights !== lightsKey ||
       drawn.event !== eventKey(ev) ||
-      drawn.group !== groupKey(group);
+      drawn.group !== groupKey(group) ||
+      drawn.oncoming !== oncomingKey(coming);
     if (changed) {
       if (probe) view.probe = probe.boxes ??= [];
       const t0 = performance.now();
@@ -655,6 +679,7 @@ function startRoadScene(
         lights: lightsKey,
         event: eventKey(ev),
         group: groupKey(group),
+        oncoming: oncomingKey(coming),
       };
     }
 
@@ -668,6 +693,7 @@ function startRoadScene(
       // Whoever steers beside the wheel ahead is in the wind (docs/drafting.md).
       app.setSide(riderLateralM(lat.pos) - riderLateralM(0));
       ds.group = group ? `${group.kind}:${group.riders.length}` : '';
+      ds.oncoming = oncomingKey(coming);
       ds.distance = distance.toFixed(1);
       ds.heading = deg(headingAt(track, distance)).toFixed(1);
       ds.curve = deg(turnAhead(track, distance, 100)).toFixed(1);

@@ -3,7 +3,13 @@
  * the gradient classes of the profile ahead, and the words. No React, no
  * DOM — unit-tested directly.
  */
-import { mapLine, type RouteTrack } from '@freilauf/routes';
+import {
+  drawnHeadingAt,
+  mapLine,
+  type RouteTrack,
+  type Turnaround,
+  turnarounds,
+} from '@freilauf/routes';
 import { createTrackPoint, routeDistance, sampleTrack } from './scene/routeSample';
 
 const MINUS = '−';
@@ -316,11 +322,15 @@ export function fitOutline(
 }
 
 /** The track's shape as at most `maxPoints` [x, y] points, evenly spaced by distance. */
-export function trackOutline(track: RouteTrack, maxPoints = 400): [number, number][] {
+export function trackOutline(
+  track: RouteTrack,
+  maxPoints = 400,
+  backs: readonly Turnaround[] = turnarounds(track),
+): [number, number][] {
   const n = Math.min(track.count, track.x.length, track.y.length);
   if (n === 0) return [];
   const every = Math.max(1, Math.ceil(n / maxPoints));
-  const { x, y } = mapLine(track);
+  const { x, y } = backs.length > 0 ? mapLine(track) : track;
   const out: [number, number][] = [];
   for (let i = 0; i < n; i += every) out.push([x[i]!, y[i]!]);
   if ((n - 1) % every !== 0) out.push([x[n - 1]!, y[n - 1]!]);
@@ -333,8 +343,10 @@ export function trackPosition(
   distanceM: number,
 ): { x: number; y: number; headingRad: number } {
   const line = { ...track, ...mapLine(track) } as RouteTrack;
-  const p = sampleTrack(line, routeDistance(track, distanceM), createTrackPoint());
-  return { x: p.x, y: p.y, headingRad: p.headingRad };
+  const at = routeDistance(track, distanceM);
+  const p = sampleTrack(line, at, createTrackPoint());
+  // The arrow points the way the road view looks.
+  return { x: p.x, y: p.y, headingRad: drawnHeadingAt(track, at) };
 }
 
 /** Share of the route done, 0…1 (of the current lap on a loop). */

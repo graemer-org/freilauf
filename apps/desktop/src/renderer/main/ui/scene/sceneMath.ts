@@ -321,6 +321,14 @@ export interface PlacedRider {
   fx?: RiderFx;
   /** The ghost rider (docs/ghost.md): drawn translucent. */
   ghost?: boolean;
+  /** Comes the other way after a turnaround (oncoming.ts); `gapM` is then to where they are. */
+  oncoming?: {
+    /** −1: facing left; up to 1 while they turn round. */
+    facing: number;
+    /** 0 … 1: out of the picture over its left edge, and still beyond its right one. */
+    outM: number;
+    inM: number;
+  };
 }
 
 /** From this gap on (m) a rider leaves the picture of the side view, until the range is over. */

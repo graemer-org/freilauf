@@ -25,27 +25,28 @@ interface Placed {
   kind: string;
 }
 
-const cache = new WeakMap<SceneryModel, SceneryModel>();
+const cache = new WeakMap<SceneryModel, { of: readonly Turnaround[]; model: SceneryModel }>();
 
 /** The surroundings with everything near a turnaround on both ways; the same object if it was. */
 export function bothWays(model: SceneryModel, track: RouteTrack): SceneryModel {
+  const of = turnarounds(track);
   let out = cache.get(model);
-  if (!out) {
-    const backs = turnarounds(track).map((t) => ({ t, reachM: ridden(track, t) }));
-    out = backs.length > 0 ? complete(model, track, backs) : model;
+  if (out?.of !== of) {
+    const backs = of.map((t) => ({ t, reachM: ridden(track, t) }));
+    out = { of, model: backs.length > 0 ? complete(model, track, backs) : model };
     cache.set(model, out);
   }
-  return out;
+  return out.model;
 }
 
 /** How far the road is ridden back. */
-function ridden(track: RouteTrack, { atM }: Turnaround): number {
+function ridden(track: RouteTrack, { atM, halfM }: Turnaround): number {
   const room = track.loop ? track.totalDistanceM / 2 : Math.min(atM, track.totalDistanceM - atM);
   let u = 0;
   while (u < Math.min(REACH_M, room)) {
     const a = pointAt(track, atM - u);
     const b = pointAt(track, atM + u);
-    if (u > 40 && Math.hypot(a.x - b.x, a.y - b.y) > SAME_ROAD_M) break;
+    if (u > Math.max(40, halfM) && Math.hypot(a.x - b.x, a.y - b.y) > SAME_ROAD_M) break;
     u += 10;
   }
   return Math.min(u, room);

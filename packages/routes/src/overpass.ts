@@ -9,7 +9,7 @@
  * an earlier part of the route already covers (the way back of an out-and-back, the end of a
  * loop) are not asked for twice.
  */
-import { project, unproject, type Projection } from './geo';
+import { packLine, project, type Projection, unpackLine, unproject } from './geo';
 import { ROAD_CLASSES, SCENERY_CORRIDOR_M } from './scenery';
 import type { RouteTrack } from './types';
 
@@ -529,37 +529,6 @@ const KEPT_TAGS = new Set([
   'waterway',
   'width',
 ]);
-
-const e7 = (v: number): number => Math.round(v * 1e7);
-
-/** Coordinates as integers (1e-7°, OSM's own precision), each the difference to the last. */
-function packLine(g: readonly LatLon[]): number[] {
-  const out: number[] = [];
-  let a = 0;
-  let b = 0;
-  for (const p of g) {
-    const lat = e7(p.lat);
-    const lon = e7(p.lon);
-    out.push(lat - a, lon - b);
-    a = lat;
-    b = lon;
-  }
-  return out;
-}
-
-function unpackLine(v: unknown): { lat: number; lon: number }[] | null {
-  if (!Array.isArray(v) || v.length % 2 !== 0) return null;
-  const out: { lat: number; lon: number }[] = [];
-  let a = 0;
-  let b = 0;
-  for (let i = 0; i < v.length; i += 2) {
-    a += Number(v[i]);
-    b += Number(v[i + 1]);
-    if (!Number.isInteger(a) || !Number.isInteger(b)) return null;
-    out.push({ lat: a / 1e7, lon: b / 1e7 });
-  }
-  return out;
-}
 
 function slimTags(tags: OsmTags): OsmTags {
   const out: OsmTags = {};

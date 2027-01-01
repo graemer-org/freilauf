@@ -74,7 +74,7 @@ import {
   weatherDayLabel,
   windConditionsKey,
 } from '@freilauf/routes';
-import { matchTrackToRoute, overpassServers, routeBaseId } from '@freilauf/routes';
+import { matchTrackToRoute, overpassServers, routeBaseId, setRoads } from '@freilauf/routes';
 import type { GhostTrace, RecordedRide } from '@freilauf/session';
 import {
   conditionsOf,
@@ -1554,6 +1554,8 @@ export class App {
     const stored = id ? this.#scenery.status(id).stored : null;
     this.#sceneryShown = stored?.rev ?? 0;
     if (!id || !stored) {
+      const bare = this.store.getState().routeTrack;
+      if (bare) setRoads(bare, null);
       if (this.store.getState().routeScenery) this.store.setState({ routeScenery: null });
       return;
     }
@@ -1563,6 +1565,8 @@ export class App {
     // Built for this route (same length): otherwise the places would not match the road.
     const fits =
       model && track && Math.abs(model.totalDistanceM - track.totalDistanceM) < 1 + track.stepM;
+    // The ways it runs on tell where it turns round (turnarounds in the route package).
+    if (track) setRoads(track, fits ? model.ways : null);
     this.store.setState({ routeScenery: fits ? model : null });
     // Woods and houses beside the road shelter it from the wind.
     this.#controller?.setWindShelter(fits ? model : null);
