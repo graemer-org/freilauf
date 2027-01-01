@@ -48,7 +48,7 @@ the repository. It is derived from OpenStreetMap and stays under the
 
 Heights are sampled from the public Terrain Tiles; for the routes so far that is EU-DEM (produced
 using Copernicus data and information funded by the European Union), Digitales Geländemodell (DGM)
-Österreich, 3DEP / SRTM / GMTED2010 (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National
+Österreich, Kartverket (Norway), 3DEP / SRTM / GMTED2010 (courtesy of the U.S. Geological Survey) and ETOPO1 (U.S. National
 Oceanic and Atmospheric Administration). The full list of credits is in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 

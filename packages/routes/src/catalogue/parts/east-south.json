@@ -1,0 +1,458 @@
+[
+  {
+    "id": "builtin-grossglockner",
+    "name": "Grossglockner High Alpine Road from Fusch",
+    "region": "Hohe Tauern",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "From Fusch through Ferleiten and up the hairpins to the Edelweissspitze, the highest point of the road, its last stretch paved with cobbles.",
+    "waypoints": [
+      [47.2251, 12.8265],
+      [47.1198, 12.8272],
+      [47.1235, 12.8308]
+    ],
+    "reference": {
+      "distanceKm": 22,
+      "ascentM": 1758,
+      "sure": false,
+      "note": "Fusch 813 m to the Edelweissspitze 2571 m, without a descent; the length is an estimate"
+    }
+  },
+  {
+    "id": "builtin-timmelsjoch",
+    "name": "Timmelsjoch from Sölden",
+    "region": "Ötztal Alps",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "Through the Ötztal past Hochgurgl, with a short descent before the last ramps, to the pass on the Italian border.",
+    "waypoints": [
+      [46.9655, 11.0074],
+      [46.9054, 11.097]
+    ],
+    "reference": {
+      "distanceKm": 22.8,
+      "sure": false,
+      "note": "Sölden about 1360 m to the pass 2474 m, plus the climbing regained after the descent near the toll station; the length is from memory"
+    }
+  },
+  {
+    "id": "builtin-silvretta",
+    "name": "Silvretta High Alpine Road from Partenen",
+    "region": "Montafon",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "From the end of the Montafon up the hairpins past the Vermunt reservoir to the Silvretta reservoir on the Bielerhöhe.",
+    "waypoints": [
+      [46.969, 10.0623],
+      [46.9607, 10.0752],
+      [46.9394, 10.059],
+      [46.9176, 10.0925]
+    ],
+    "closure": "Mapped as closed to everybody in the winter snapshot; the road opens about June to October",
+    "reference": {
+      "distanceKm": 15,
+      "ascentM": 981,
+      "sure": false,
+      "note": "Partenen 1051 m to the Bielerhöhe 2032 m"
+    }
+  },
+  {
+    "id": "builtin-kaunertal-glacier",
+    "name": "Kaunertal Glacier Road from Feichten",
+    "region": "Ötztal Alps",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "Along the Gepatsch reservoir and up through 29 hairpins to the glacier ski area at about 2,750 metres.",
+    "waypoints": [
+      [47.025, 10.7442],
+      [46.8641, 10.7133]
+    ],
+    "reference": {
+      "distanceKm": 26,
+      "ascentM": 1460,
+      "sure": false,
+      "note": "The glacier road is 26 km long; Feichten about 1290 m to the car park 2750 m, plus small dips"
+    }
+  },
+  {
+    "id": "builtin-sudelfeld",
+    "name": "Sudelfeld from Oberaudorf",
+    "region": "Bavarian Prealps",
+    "country": "Germany",
+    "kinds": ["climb"],
+    "description": "From the Inn valley past the Tatzelwurm waterfalls and up the eastern side to the Sudelfeld saddle.",
+    "waypoints": [
+      [47.648, 12.1687],
+      [47.6788, 12.0355]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No published figure known; Oberaudorf about 485 m to the saddle at 1123 m"
+    }
+  },
+  {
+    "id": "builtin-rossfeld",
+    "name": "Rossfeld Panorama Road from Unterau",
+    "region": "Berchtesgaden Alps",
+    "country": "Germany",
+    "kinds": ["climb"],
+    "description": "From the Berchtesgadener Ache through Oberau and up the toll road to its highest stretch on the Austrian border.",
+    "waypoints": [
+      [47.653, 13.0389],
+      [47.6524, 13.0644],
+      [47.6535, 13.0709],
+      [47.6548, 13.0774],
+      [47.6195, 13.0849]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No sure figure known; the top of the road is given as 1540 to 1570 m"
+    }
+  },
+  {
+    "id": "builtin-achensee",
+    "name": "Achensee over the Kanzelkehre from Wiesing",
+    "region": "Tyrol",
+    "country": "Austria",
+    "kinds": ["climb"],
+    "description": "From the Inn valley around the Kanzelkehre bend with its view over the valley, then level to Maurach on the lake.",
+    "waypoints": [
+      [47.4033, 11.7974],
+      [47.411, 11.775],
+      [47.4243, 11.7438]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No published figure known; Wiesing about 560 m, Achensee 929 m"
+    }
+  },
+  {
+    "id": "builtin-spitzingsattel",
+    "name": "Spitzingsattel from Schliersee",
+    "region": "Bavarian Prealps",
+    "country": "Germany",
+    "kinds": ["climb"],
+    "description": "Flat along the Schliersee to Neuhaus, then a steady climb to the saddle above the Spitzingsee.",
+    "waypoints": [
+      [47.736, 11.8594],
+      [47.6728, 11.8861]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No published figure known; Schliersee 784 m, Spitzingsattel signed at about 1129 m"
+    }
+  },
+  {
+    "id": "builtin-passo-pordoi",
+    "name": "Passo Pordoi from Arabba",
+    "region": "Dolomites",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "Thirty-three numbered hairpins through open meadows from Arabba to the pass below the Sass Pordoi.",
+    "waypoints": [
+      [46.4973, 11.8741],
+      [46.4876, 11.8118]
+    ],
+    "reference": {
+      "distanceKm": 9.3,
+      "ascentM": 638,
+      "sure": true,
+      "note": "Arabba 1601 m to the pass 2239 m"
+    }
+  },
+  {
+    "id": "builtin-passo-fedaia",
+    "name": "Passo Fedaia from Caprile",
+    "region": "Dolomites",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "Past the Sottoguda gorge to Malga Ciapela, a long straight steep ramp and a few hairpins to the lake below the Marmolada.",
+    "waypoints": [
+      [46.4403, 11.9906],
+      [46.4538, 11.8883]
+    ],
+    "reference": {
+      "distanceKm": 14,
+      "ascentM": 1057,
+      "sure": false,
+      "note": "Caprile about 1000 m to the pass 2057 m"
+    }
+  },
+  {
+    "id": "builtin-tre-cime",
+    "name": "Tre Cime di Lavaredo from Misurina",
+    "region": "Dolomites",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "From Lake Misurina over a small rise, then about three kilometres at 12 to 13 percent to the Auronzo hut.",
+    "waypoints": [
+      [46.5826, 12.2525],
+      [46.6124, 12.2961]
+    ],
+    "reference": {
+      "distanceKm": 7,
+      "ascentM": 600,
+      "sure": false,
+      "note": "Misurina about 1750 m to the Auronzo hut 2320 m; the climbing includes the dip after the first rise; both figures are estimates"
+    }
+  },
+  {
+    "id": "builtin-col-d-aubisque",
+    "name": "Col d’Aubisque from Laruns",
+    "region": "Pyrenees",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "Through the spa village of Eaux-Bonnes and the ski resort of Gourette to the pass facing the Cirque du Litor.",
+    "waypoints": [
+      [42.9818, -0.4237],
+      [42.9774, -0.415],
+      [42.9766, -0.3398]
+    ],
+    "reference": {
+      "distanceKm": 16.6,
+      "ascentM": 1190,
+      "sure": true,
+      "note": "Laruns about 519 m to the pass 1709 m"
+    }
+  },
+  {
+    "id": "builtin-col-de-peyresourde",
+    "name": "Col de Peyresourde from Bagnères-de-Luchon",
+    "region": "Pyrenees",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "From the centre of Luchon up the Larboust valley, with a last set of hairpins through open pasture.",
+    "waypoints": [
+      [42.7932, 0.5926],
+      [42.8019, 0.4593]
+    ],
+    "reference": {
+      "ascentM": 939,
+      "sure": true,
+      "note": "Luchon 630 m to the pass 1569 m; lengths of 13 to 15 km are given, depending on the start"
+    }
+  },
+  {
+    "id": "builtin-col-d-aspin",
+    "name": "Col d’Aspin from Arreau",
+    "region": "Pyrenees",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "A gentle start along the valley, then steady hairpins over the open slopes above Arreau to the pass.",
+    "waypoints": [
+      [42.9071, 0.358],
+      [42.9202, 0.3463],
+      [42.9239, 0.3592],
+      [42.9424, 0.3273]
+    ],
+    "closure": "Mapped as closed to everybody in the winter snapshot; the pass opens about April to November",
+    "reference": {
+      "distanceKm": 12,
+      "ascentM": 779,
+      "sure": true,
+      "note": "Arreau 704 m to the pass 1489 m"
+    }
+  },
+  {
+    "id": "builtin-hautacam",
+    "name": "Hautacam from Argelès-Gazost",
+    "region": "Pyrenees",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "Out of the Gave de Pau valley and through mountain villages on an uneven gradient to the small ski station.",
+    "waypoints": [
+      [43.0044, -0.0921],
+      [42.9735, -0.0065]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No sure figure known; Argelès-Gazost about 450 m, the ski station 1520 to 1560 m"
+    }
+  },
+  {
+    "id": "builtin-luz-ardiden",
+    "name": "Luz Ardiden from Luz-Saint-Sauveur",
+    "region": "Pyrenees",
+    "country": "France",
+    "kinds": ["climb"],
+    "description": "Through Saint-Sauveur and Sazos, then hairpin after hairpin up a bare mountainside to the ski station.",
+    "waypoints": [
+      [42.8729, -0.0039],
+      [42.885, -0.0615]
+    ],
+    "reference": {
+      "distanceKm": 14.7,
+      "ascentM": 1008,
+      "sure": false,
+      "note": "Luz 711 m to the ski station at about 1715 m; lengths from 13.3 to 14.7 km are given, depending on the start"
+    }
+  },
+  {
+    "id": "builtin-lagos-de-covadonga",
+    "name": "Lagos de Covadonga from Covadonga",
+    "region": "Picos de Europa",
+    "country": "Spain",
+    "kinds": ["climb"],
+    "description": "From the sanctuary of Covadonga up the steep Huesera stretch and over a viewpoint to the Enol lake.",
+    "waypoints": [
+      [43.3084, -5.0546],
+      [43.2734, -4.9881]
+    ],
+    "reference": {
+      "distanceKm": 12.6,
+      "sure": false,
+      "note": "Covadonga about 257 m to the Enol lake at 1070 m, with a descent before the lake"
+    }
+  },
+  {
+    "id": "builtin-pico-veleta",
+    "name": "Pico Veleta from Granada",
+    "region": "Andalusia",
+    "country": "Spain",
+    "kinds": ["climb"],
+    "description": "From Granada over the steep El Purche road to the ski station, then on the old summit road, closed to cars, to just below the top.",
+    "waypoints": [
+      [37.162, -3.5859],
+      [37.0941, -3.3848],
+      [37.0554, -3.3691]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No sure figure for this way; Granada about 700 m, the road ends a little below the summit at 3394 m"
+    }
+  },
+  {
+    "id": "builtin-sa-calobra",
+    "name": "Sa Calobra to the Coll dels Reis",
+    "region": "Mallorca",
+    "country": "Spain",
+    "kinds": ["climb"],
+    "description": "From the cove of Sa Calobra up through dozens of bends and under its own bridge to the Coll dels Reis.",
+    "waypoints": [
+      [39.8492, 2.7991],
+      [39.8249, 2.815]
+    ],
+    "reference": {
+      "distanceKm": 9.5,
+      "ascentM": 670,
+      "sure": false,
+      "note": "The cove to the pass at 682 m; usually given as 9.5 km"
+    }
+  },
+  {
+    "id": "builtin-cap-de-formentor",
+    "name": "Cap de Formentor from Port de Pollença",
+    "region": "Mallorca",
+    "country": "Spain",
+    "kinds": ["rolling"],
+    "description": "Over the first cliffs to Formentor beach, through pine woods and a tunnel and along the ridge to just before the lighthouse.",
+    "waypoints": [
+      [39.9063, 3.0829],
+      [39.9579, 3.2084]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "About 20 km all the way to the lighthouse, 1.6 km further; no sure climbing figure known"
+    }
+  },
+  {
+    "id": "builtin-teide",
+    "name": "Teide from Puerto de la Cruz",
+    "region": "Tenerife",
+    "country": "Spain",
+    "kinds": ["climb"],
+    "description": "The northern side: from the coast through La Orotava and its pine forest to the crater plateau and the highest point of the road, near the cable car.",
+    "waypoints": [
+      [28.4145, -16.5402],
+      [28.407, -16.5298],
+      [28.3914, -16.5176],
+      [28.3881, -16.5163],
+      [28.3865, -16.5106],
+      [28.377, -16.5187],
+      [28.378, -16.513],
+      [28.3769, -16.5102],
+      [28.3734, -16.513],
+      [28.3692, -16.5207],
+      [28.3659, -16.5185],
+      [28.3607, -16.4979],
+      [28.259, -16.609]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No sure figure known; Puerto de la Cruz about 90 m, the road reaches about 2350 m near the Montaña Blanca"
+    }
+  },
+  {
+    "id": "builtin-etna",
+    "name": "Etna from Catania",
+    "region": "Sicily",
+    "country": "Italy",
+    "kinds": ["climb"],
+    "description": "From the harbour of Catania through the town of Nicolosi and across old lava flows to the Rifugio Sapienza.",
+    "waypoints": [
+      [37.5016, 15.0905],
+      [37.6233, 15.0206],
+      [37.6304, 15.0013],
+      [37.6653, 14.9833],
+      [37.6992, 14.9996]
+    ],
+    "reference": {
+      "ascentM": 1900,
+      "sure": false,
+      "note": "Sea level to the Rifugio Sapienza at 1910 m; no sure length known"
+    }
+  },
+  {
+    "id": "builtin-pikes-peak",
+    "name": "Pikes Peak Highway from Cascade",
+    "region": "Colorado",
+    "country": "United States",
+    "kinds": ["climb"],
+    "description": "From Cascade past the Crystal Creek reservoir and above the tree line to the summit at about 4,300 metres.",
+    "waypoints": [
+      [38.8968, -104.9714],
+      [38.84, -105.0439]
+    ],
+    "reference": {
+      "distanceKm": 30.6,
+      "ascentM": 2052,
+      "sure": true,
+      "note": "The toll road is 19 miles long; Cascade about 2250 m to the summit 4302 m, plus small dips"
+    }
+  },
+  {
+    "id": "builtin-mount-blue-sky",
+    "name": "Mount Blue Sky from Idaho Springs",
+    "region": "Colorado",
+    "country": "United States",
+    "kinds": ["climb"],
+    "description": "From Idaho Springs to Echo Lake and on along the summit road, on asphalt to above 4,300 metres.",
+    "waypoints": [
+      [39.7421, -105.514],
+      [39.5878, -105.6424]
+    ],
+    "reference": {
+      "distanceKm": 45,
+      "ascentM": 2012,
+      "sure": true,
+      "note": "28 miles; Idaho Springs about 2295 m to the end of the road at about 4307 m, plus small dips"
+    }
+  },
+  {
+    "id": "builtin-trollstigen",
+    "name": "Trollstigen from Åndalsnes",
+    "region": "Møre og Romsdal",
+    "country": "Norway",
+    "kinds": ["climb"],
+    "description": "From the fjord through the Isterdalen valley and up eleven hairpins across the Stigfossen waterfall to the top of the pass road.",
+    "waypoints": [
+      [62.567, 7.6875],
+      [62.4532, 7.663],
+      [62.4335, 7.6585]
+    ],
+    "reference": {
+      "sure": false,
+      "note": "No sure length known; Åndalsnes at sea level, the pass road is highest at about 850 m"
+    }
+  }
+]
